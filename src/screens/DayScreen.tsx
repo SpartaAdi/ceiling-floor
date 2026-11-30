@@ -42,6 +42,7 @@ export function DayScreen({
   const maxDate = addDays(today, 30) // plan up to a month ahead
   const week = useMemo(() => summarizeWeek(data, weekStartOf(date), today), [data, date, today])
   const { day, blocks, isPreview, template } = useDayView(date)
+  const lastNight = useDayView(addDays(today, -1)).blocks
   const yesterdayFocus = data.days[addDays(today, -1)]?.reflection?.focus
   const priorities = data.weeks[weekStartOf(date)]?.plan?.priorities ?? []
 
@@ -223,7 +224,7 @@ export function DayScreen({
         {/* Right: live focus + timeline */}
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
           <div className="order-1 empty:hidden lg:order-none">
-          {isToday && <NowNext blocks={blocks} now={now} focus={yesterdayFocus} />}
+          {isToday && <NowNext blocks={blocks} now={now} focus={yesterdayFocus} lastNight={lastNight} />}
           </div>
           <div className="order-4 empty:hidden lg:order-none">
           {isToday && <CatchUpCard key={date} date={date} day={day} blocks={blocks} now={now} />}

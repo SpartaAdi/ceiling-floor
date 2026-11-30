@@ -4,7 +4,7 @@ import type { Block, Category, FacetId, Habit, HabitKind, TemplateKey } from '..
 import { FACETS, FACET_BY_ID } from '../lib/facets'
 import { useStore } from '../store/AppStore'
 import { CATEGORIES, CATEGORY_META, TEMPLATE_LABELS } from '../data/defaults'
-import { durationLabel, fmt12, toMin } from '../lib/time'
+import { durationLabel, endMin, fmt12, overnight, toMin } from '../lib/time'
 import { BottomSheet, Card, PageHeader, Time12, cx } from '../components/ui'
 import { MealsEditor } from '../components/MealsEditor'
 
@@ -68,8 +68,9 @@ export function RoutineScreen() {
 
 /** Smart default: a new block starts where the last one ends (1 hour long). */
 const emptyBlock = (blocks: Block[]): Block => {
-  const last = [...blocks].sort((a, b) => toMin(a.end, true) - toMin(b.end, true)).pop()
-  const startMin = last && toMin(last.end, true) < 23 * 60 ? toMin(last.end, true) : 7 * 60
+  const last = [...blocks].sort((a, b) => endMin(a.start, a.end) - endMin(b.start, b.end)).pop()
+  const lastEnd = last ? endMin(last.start, last.end) : 0
+  const startMin = last && lastEnd < 23 * 60 ? lastEnd : 7 * 60
   const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
   return { id: uid('blk'), start: hhmm(startMin), end: hhmm(Math.min(startMin + 60, 23 * 60 + 59)), title: '', details: '', category: 'deep' }
 }
@@ -171,7 +172,9 @@ function BlockFormBody({ tk, initial, onDone }: { tk: TemplateKey; initial: Bloc
   const { upsertBlock, notify } = useStore()
   const [b, setB] = useState<Block>(initial)
   const set = <K extends keyof Block>(k: K, v: Block[K]) => setB((p) => ({ ...p, [k]: v }))
-  const timeOk = toMin(b.end, true) > toMin(b.start)
+  // An end before the start means next morning (e.g. Sleep 10 PM → 6 AM), as long as it lands by noon
+  const nextMorning = overnight(b.start, b.end) && b.end !== b.start && toMin(b.end) <= 12 * 60
+  const timeOk = toMin(b.end, true) > toMin(b.start) || nextMorning
   const valid = b.title.trim().length > 0 && timeOk
 
   return (
@@ -193,7 +196,8 @@ function BlockFormBody({ tk, initial, onDone }: { tk: TemplateKey; initial: Bloc
           <input type="time" required value={b.end} onChange={(e) => set('end', e.target.value)} className={inputCls} />
         </Field>
       </div>
-      {!timeOk && <p className="-mt-1 text-xs text-miss-ink">End must be after start</p>}
+      {!timeOk && <p className="-mt-1 text-xs text-miss-ink">End must be after start • or the next morning, by noon</p>}
+      {nextMorning && <p className="-mt-1 text-xs font-semibold text-floor-ink">Ends next morning • {durationLabel(b.start, b.end)}</p>}
       <Field label="Title • 2–4 words">
         <input
           value={b.title}

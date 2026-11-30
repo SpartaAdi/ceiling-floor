@@ -11,7 +11,7 @@ test('real-time focus, catch-up and night-care nudges', async ({ page, errors: _
   await expect(nowRow).toContainText('Night Care')
   await expect(nowRow).toContainText('NOW')
   await expect(nowRow).toContainText('9:00PM')
-  await expect(timeline(page).locator('li').last()).toContainText('10:00PM12:00AM') // Sleep ends at midnight
+  await expect(timeline(page).locator('li').last()).toContainText('10:00PM5:00AM') // Sleep ends next morning
   const now = page.getByRole('region', { name: 'Now and next' })
   await expect(now).toContainText('Night Care')
   await expect(now).toContainText('9:00 PM – 9:30 PM')

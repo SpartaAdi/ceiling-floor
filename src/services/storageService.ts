@@ -1,3 +1,4 @@
+import { toMin } from '../lib/time'
 import type { AppData, Block, TemplateKey } from '../types'
 import { createDefaultData, upgradeMealPlan } from '../data/defaults'
 
@@ -84,6 +85,7 @@ export function normalize(input: unknown): AppData {
     out.meta = { sections: isObj(m.sections) ? m.sections : {}, tombstones: isObj(m.tombstones) ? (m.tombstones as Record<string, number>) : {} }
   }
   if (input.version !== 2) migrateToV2(out)
+  fixOvernightSleep(out)
   // Newer default habits appear once for existing users (deleting them afterwards sticks)
   for (const id of ['exercise']) {
     const added = out.settings.addedHabits ?? []
@@ -96,6 +98,27 @@ export function normalize(input: unknown): AppData {
     out.settings.addedHabits = [...added, id]
   }
   return out
+}
+
+/**
+ * Sleep used to stop at "23:59" (≈2h). It really ends next morning, so a Sleep
+ * block ending at midnight now ends when that routine's day starts (≈7–8h).
+ * Idempotent: runs on every load, so older synced copies get fixed too.
+ */
+export function fixOvernightSleep(d: AppData) {
+  const fix = (blocks: unknown) => {
+    if (!Array.isArray(blocks)) return
+    const list = blocks as Block[]
+    const wake = list
+      .filter((b) => b.category !== 'rest' && toMin(b.start) < 12 * 60)
+      .map((b) => b.start)
+      .sort()[0] ?? '06:00'
+    for (const b of list) {
+      if (b.category === 'rest' && (b.end === '23:59' || b.end === '00:00') && toMin(b.start) >= 18 * 60) b.end = wake
+    }
+  }
+  Object.values(d.templates).forEach(fix)
+  Object.values(d.days).forEach((day) => fix(day?.blocks))
 }
 
 /** v1 → v2: Reading gets its own category; habits gain facets; Eat Right added. */

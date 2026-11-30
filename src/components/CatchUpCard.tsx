@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronDown, EyeOff, History, X } from 'lucide-react'
 import type { Block, DayLog } from '../types'
-import { nowMin, toMin } from '../lib/time'
+import { endMin, nowMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { Time12 } from './ui'
 
@@ -26,7 +26,7 @@ export function CatchUpCard({ date, day, blocks, now }: { date: string; day?: Da
   if (dismissed || day?.mode) return null
 
   const m = nowMin(now)
-  const pending = blocks.filter((b) => toMin(b.end, true) <= m && !day?.statuses[b.id])
+  const pending = blocks.filter((b) => endMin(b.start, b.end) <= m && !day?.statuses[b.id])
   if (!pending.length) return null
 
   const dismiss = () => {

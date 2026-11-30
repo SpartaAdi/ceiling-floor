@@ -45,6 +45,19 @@ export const toMin = (hhmm: string, isEnd = false) => {
   return isEnd && v >= 1439 ? 1440 : v
 }
 
+/**
+ * Block end in minutes from the block's own midnight. An end at or before the
+ * start runs into the next morning, e.g. Sleep 22:00 → 06:00 ends at 30:00 (8h).
+ */
+export const endMin = (start: string, end: string) => {
+  const s = toMin(start)
+  const e = toMin(end, true)
+  return e <= s ? e + 1440 : e
+}
+
+/** True when a block runs past midnight into the next morning. */
+export const overnight = (start: string, end: string) => toMin(end, true) <= toMin(start)
+
 export const nowMin = (d: Date) => d.getHours() * 60 + d.getMinutes()
 
 /** 24h "HH:MM" → 12h parts. End-of-day "23:59" shows as 12:00 AM (midnight). */
@@ -78,7 +91,7 @@ export const fmtMonth = (key: string) =>
   fromKey(key).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 
 export const durationLabel = (start: string, end: string) => {
-  const mins = toMin(end, true) - toMin(start)
+  const mins = endMin(start, end) - toMin(start)
   if (mins < 60) return `${mins}m`
   const h = Math.floor(mins / 60)
   const m = mins % 60

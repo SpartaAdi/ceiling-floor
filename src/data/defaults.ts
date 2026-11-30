@@ -26,7 +26,7 @@ const WEEKDAY_CEILING: Row[] = [
   ['19:30', '21:00', 'Evening Sitting', 'Triphala • GoML • News • Speech • Journal', 'deep'],
   ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '23:59', 'Sleep', 'Lights out', 'rest'],
+  ['22:00', '05:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 const WEEKDAY_FLOOR: Row[] = [
@@ -38,7 +38,7 @@ const WEEKDAY_FLOOR: Row[] = [
   ['20:00', '21:00', 'Evening Sitting', '1 hr: Journal • Speech • GoML', 'deep'],
   ['21:00', '21:30', 'Night Care', 'Meds • Triphala • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '23:59', 'Sleep', 'Lights out', 'rest'],
+  ['22:00', '06:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 const WEEKEND_CEILING: Row[] = [
@@ -54,7 +54,7 @@ const WEEKEND_CEILING: Row[] = [
   ['20:00', '21:00', 'Evening Sitting', '1 hr: Journal • Speech • GoML', 'deep'],
   ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '23:59', 'Sleep', 'Lights out', 'rest'],
+  ['22:00', '05:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 const WEEKEND_FLOOR: Row[] = [
@@ -67,7 +67,7 @@ const WEEKEND_FLOOR: Row[] = [
   ['18:00', '21:00', 'Family & Fun', 'Bunny • Chess • Movie • Triphala 7:30', 'family'],
   ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '23:59', 'Sleep', 'Lights out', 'rest'],
+  ['22:00', '06:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 export const defaultTemplates = (): Record<TemplateKey, Block[]> => ({

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   AlertTriangle,
@@ -74,10 +74,13 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
     const rangeDays = daysBetween(range[0], range[1]) + 1
     const prevR = previousRange(tf, range)
     const prevDays = prevR ? logsIn(data, prevR) : null
-    const hasPrev = !!prevDays?.some((d) => d.mode)
+    // Compare only once this period has a logged day — an unlogged Monday isn't a −100 pt drop
+    const hasCur = days.some((d) => d.mode)
+    const hasPrev = hasCur && !!prevDays?.some((d) => d.mode)
     const facets = computeFacets(data, days)
     const prevFacets = hasPrev ? computeFacets(data, prevDays!) : null
     return {
+      hasCur,
       range,
       days,
       rangeDays,
@@ -104,7 +107,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
   const growthTarget = GROWTH_FACETS.reduce((a, f) => a + targets[f.id], 0)
 
   return (
-    <>
+    <EarlyCtx.Provider value={!m.hasCur}>
       <PageHeader
         title="Dashboard"
         sub={`${fmtLong(m.range[0])} – ${fmtLong(m.range[1])} · ${m.rangeDays} day${m.rangeDays === 1 ? '' : 's'} • ${m.bd.total} logged`}
@@ -158,7 +161,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
             <div>
               <h2 className="text-lg font-bold text-brand dark:text-white">Life Facets</h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Hours vs weekly target • Partial credit from every ✓ and ✕ • {m.prevFacets ? 'Change vs previous period' : 'No previous period yet'}
+                Hours vs weekly target • Partial credit from every ✓ and ✕ • {m.prevFacets ? 'Change vs previous period' : m.hasCur ? 'No previous period yet' : 'Log a day to compare'}
               </p>
             </div>
           </div>
@@ -199,14 +202,18 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
 
         <BlockReport stats={m.report} />
       </div>
-    </>
+    </EarlyCtx.Provider>
   )
 }
 
 /* ---------- KPI ---------- */
 
+/** True while the chosen period has nothing logged yet (deltas read "Log a day to compare"). */
+const EarlyCtx = createContext(false)
+
 function Delta({ value, fmt, invert = false }: { value: number | null; fmt: (d: number) => string; invert?: boolean }) {
-  if (value === null) return <span className="text-[11px] text-slate-600 dark:text-slate-400">No prior data</span>
+  const early = useContext(EarlyCtx)
+  if (value === null) return <span className="text-[11px] text-slate-600 dark:text-slate-400">{early ? 'Log a day to compare' : 'No prior data'}</span>
   const flat = Math.abs(value) < 0.05
   const good = invert ? value < 0 : value > 0
   return (

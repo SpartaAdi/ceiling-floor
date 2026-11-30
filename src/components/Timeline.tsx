@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Check, X } from 'lucide-react'
 import type { Block, BlockStatus, DayLog } from '../types'
 import { CATEGORY_META } from '../data/defaults'
-import { durationLabel, nowMin, toMin } from '../lib/time'
+import { durationLabel, endMin, nowMin, overnight, toMin } from '../lib/time'
 import { effectiveStatus } from '../lib/stats'
 import { useStore } from '../store/AppStore'
 import { HabitPill } from './HabitStrips'
@@ -22,10 +22,10 @@ function TickButton({ kind, active, onClick, label, disabled }: { kind: 'done' |
         done
           ? active
             ? 'animate-pop border-ceiling-solid bg-ceiling-solid text-white shadow-md shadow-ceiling/30'
-            : 'border-ceiling/30 text-ceiling-ink/80 hover:border-ceiling hover:bg-ceiling/10 hover:text-ceiling-ink'
+            : 'border-transparent bg-ceiling/[0.08] text-ceiling-ink/75 hover:bg-ceiling/15 hover:text-ceiling-ink dark:bg-ceiling/10'
           : active
             ? 'animate-pop border-miss-solid bg-miss-solid text-white shadow-md shadow-miss/30'
-            : 'border-miss/30 text-miss-ink/80 hover:border-miss hover:bg-miss/10 hover:text-miss-ink',
+            : 'border-transparent bg-miss/[0.07] text-miss-ink/70 hover:bg-miss/15 hover:text-miss-ink dark:bg-miss/10',
       )}
     >
       {done ? <Check size={18} strokeWidth={3} /> : <X size={18} strokeWidth={3} />}
@@ -69,6 +69,7 @@ function BlockRow({
         <div className="w-[62px] shrink-0 font-mono sm:w-[76px]">
           <Time12 hhmm={block.start} className="block text-[13px] font-semibold text-brand sm:text-sm dark:text-white" />
           <Time12 hhmm={block.end} end className="block text-xs text-slate-600 dark:text-slate-400" />
+          {overnight(block.start, block.end) && <span className="sr-only">next morning</span>}
         </div>
         <span className={cx('h-10 w-1 shrink-0 rounded-full', cat.dot)} aria-hidden />
         <div className="min-w-0 flex-1">
@@ -118,7 +119,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
   const { data, setBlockStatus, clearBlockStatus, toggleHabit } = useStore()
   const listRef = useRef<HTMLOListElement>(null)
   const m = now ? nowMin(now) : -1
-  const current = live ? blocks.find((b) => m >= toMin(b.start) && m < toMin(b.end, true)) : undefined
+  const current = live ? blocks.find((b) => m >= toMin(b.start) && m < endMin(b.start, b.end)) : undefined
 
   useEffect(() => {
     // Phones show the Now card at the top already — don't yank the page past Welcome/mode
@@ -129,17 +130,39 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
     return () => window.clearTimeout(t)
   }, [live, date])
 
+  const partOf = (b: Block) => {
+    const h = toMin(b.start) / 60
+    return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night'
+  }
+  const parts = new Map<string, { total: number; done: number }>()
+  for (const b of blocks) {
+    const p = parts.get(partOf(b)) ?? { total: 0, done: 0 }
+    p.total++
+    if (day && effectiveStatus(day, b.id) === 'completed') p.done++
+    parts.set(partOf(b), p)
+  }
+
   const eveningOpen = data.habits.filter((h) => h.kind === 'daily' && h.evening && !day?.habits[h.id])
 
   return (
     <ol ref={listRef} aria-label="Timeline" className="flex flex-col gap-2">
-      {blocks.map((b) => {
+      {blocks.map((b, i) => {
+        const part = partOf(b)
+        const header = (i === 0 || partOf(blocks[i - 1]) !== part) && blocks.length > 4 && (
+          <li key={`h-${part}`} className="flex items-baseline justify-between px-1 pb-0.5 pt-2 first:pt-0" aria-label={`${part} • ${parts.get(part)!.done} of ${parts.get(part)!.total} done`}>
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{part}</span>
+            <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+              {parts.get(part)!.done}/{parts.get(part)!.total} done
+            </span>
+          </li>
+        )
         const status = day ? effectiveStatus(day, b.id) : undefined
         const isNow = b.id === current?.id
         const start = toMin(b.start)
-        const end = toMin(b.end, true)
+        const end = endMin(b.start, b.end)
         const showCare = live && b.category === 'care' && m >= start && eveningOpen.length > 0
-        return (
+        return [
+          header,
           <BlockRow
             key={b.id}
             block={b}
@@ -163,8 +186,8 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
                 </div>
               )
             }
-          />
-        )
+          />,
+        ]
       })}
     </ol>
   )

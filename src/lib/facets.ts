@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { BookOpen, Brain, Dumbbell, Heart, HeartPulse, Leaf, Moon, Salad } from 'lucide-react'
 import type { AppData, Block, Category, FacetId, TemplateKey } from '../types'
-import { toMin } from './time'
+import { endMin, toMin } from './time'
 
 export interface FacetDef {
   id: FacetId
@@ -34,7 +34,7 @@ export const ADHERENCE_TARGET = 80
 
 export const facetOfCategory = (c: Category): FacetId | undefined => FACETS.find((f) => f.categories.includes(c))?.id
 
-export const blockMinutes = (b: Block) => Math.max(0, toMin(b.end, true) - toMin(b.start))
+export const blockMinutes = (b: Block) => Math.max(0, endMin(b.start, b.end) - toMin(b.start))
 
 const minutesByFacet = (blocks: Block[]) => {
   const out: Partial<Record<FacetId, number>> = {}

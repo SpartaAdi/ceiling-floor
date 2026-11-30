@@ -3,7 +3,7 @@ import { ArrowRight, CloudRain, Crosshair, Heart, Lightbulb, Moon, Pencil, Spark
 import type { Block, DayLog, FacetId, Reflection } from '../types'
 import { HOUR_FACETS, blockMinutes, facetOfCategory, fmtH } from '../lib/facets'
 import { effectiveStatus } from '../lib/stats'
-import { fmt12, fmtLong, nowMin, toMin } from '../lib/time'
+import { endMin, fmt12, fmtLong, nowMin, overnight, toMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { BottomSheet, Card, Kbd, Label, cx } from './ui'
 
@@ -14,10 +14,14 @@ const fmtDur = (mins: number) => {
 }
 
 /** Live "what now / what next" focal card (today only). */
-export function NowNext({ blocks, now, focus }: { blocks: Block[]; now: Date; focus?: string }) {
-  const m = nowMin(now)
-  const cur = blocks.find((b) => m >= toMin(b.start) && m < toMin(b.end, true))
-  const next = blocks.find((b) => toMin(b.start) > m)
+export function NowNext({ blocks, now, focus, lastNight }: { blocks: Block[]; now: Date; focus?: string; lastNight?: Block[] }) {
+  const clock = nowMin(now)
+  // Early morning: last night's Sleep (e.g. 10 PM → 6 AM) is still running
+  const carried = lastNight?.find((b) => overnight(b.start, b.end) && clock + 1440 < endMin(b.start, b.end))
+  const today = blocks.find((b) => clock >= toMin(b.start) && clock < endMin(b.start, b.end))
+  const cur = today ?? carried
+  const m = !today && carried ? clock + 1440 : clock
+  const next = blocks.find((b) => toMin(b.start) > clock)
   return (
     <section aria-label="Now and next" className="overflow-hidden rounded-2xl bg-brand text-white shadow-lg shadow-brand/20 dark:bg-brand-2">
       {focus && (
@@ -41,10 +45,10 @@ export function NowNext({ blocks, now, focus }: { blocks: Block[]; now: Date; fo
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full rounded-full bg-accent"
-                style={{ width: `${((m - toMin(cur.start)) / (toMin(cur.end, true) - toMin(cur.start))) * 100}%` }}
+                style={{ width: `${((m - toMin(cur.start)) / (endMin(cur.start, cur.end) - toMin(cur.start))) * 100}%` }}
               />
             </div>
-            <p className="mt-1.5 text-xs font-semibold text-accent">{fmtDur(toMin(cur.end, true) - m)} left</p>
+            <p className="mt-1.5 text-xs font-semibold text-accent">{fmtDur(endMin(cur.start, cur.end) - m)} left</p>
           </>
         ) : next ? (
           <>
@@ -63,7 +67,7 @@ export function NowNext({ blocks, now, focus }: { blocks: Block[]; now: Date; fo
             <ArrowRight size={14} className="text-white/50" />
             <span className="text-white/60">Next</span>
             <span className="truncate font-semibold">{next.title}</span>
-            <span className="ml-auto shrink-0 text-xs text-accent">in {fmtDur(toMin(next.start) - m)}</span>
+            <span className="ml-auto shrink-0 text-xs text-accent">in {fmtDur(toMin(next.start) - clock)}</span>
           </div>
         )}
       </div>

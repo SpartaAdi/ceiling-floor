@@ -55,12 +55,12 @@ export function GoalsScreen({ now }: { now: Date }) {
       />
 
       {active.length > 0 && (
-        <div className="mb-5 grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Card className="mb-5 grid grid-cols-4 divide-x divide-slate-100 p-0 py-3 dark:divide-night-line">
           <Stat label="Active" value={active.length} />
           <Stat label="Done" value={count(['done'])} tone="text-ceiling-ink" />
           <Stat label="On track" value={count(['on-track'])} tone="text-ceiling-ink" />
-          <Stat label="Need attention" value={count(['behind', 'off-track'])} tone="text-miss-ink" />
-        </div>
+          <Stat label="Attention" value={count(['behind', 'off-track'])} tone="text-miss-ink" />
+        </Card>
       )}
 
       {active.length > 0 && (
@@ -160,10 +160,10 @@ export function GoalsScreen({ now }: { now: Date }) {
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
-    <Card className="py-3">
-      <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</p>
-      <p className={cx('text-2xl font-bold tabular-nums', tone ?? 'text-brand dark:text-white')}>{value}</p>
-    </Card>
+    <div className="flex flex-col items-center gap-0.5 px-1 text-center">
+      <p className={cx('text-2xl font-bold leading-tight tabular-nums', tone ?? 'text-brand dark:text-white')}>{value}</p>
+      <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">{label}</p>
+    </div>
   )
 }
 
@@ -212,9 +212,10 @@ function GoalCard({ goal, today, onEdit }: { goal: Goal; today: string; onEdit: 
       <GoalBar ev={ev} color={f.color} />
       <p className="text-xs text-slate-600 dark:text-slate-400">{footnote}</p>
 
-      {hist.length > 0 && (
-        <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
-          <span>Past {goal.period === 'week' ? 'weeks' : 'months'}</span>
+      <div className="mt-auto flex items-center gap-1 border-t border-slate-100 pt-2 dark:border-night-line">
+        {goal.kind !== 'manual' && hist.length > 0 && (
+        <div className="mr-auto flex min-w-0 items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+          <span className="whitespace-nowrap">{goal.period === 'week' ? 'Past wks' : 'Past mos'}</span>
           <span className="flex gap-1">
             {hist.map((h) => (
               <span
@@ -226,13 +227,11 @@ function GoalCard({ goal, today, onEdit }: { goal: Goal; today: string; onEdit: 
               </span>
             ))}
           </span>
-          <span className="font-semibold">
+          <span className="whitespace-nowrap font-semibold">
             Hit {hist.filter((h) => h.hit).length}/{hist.length}
           </span>
         </div>
-      )}
-
-      <div className="mt-auto flex items-center gap-1 border-t border-slate-100 pt-3 dark:border-night-line">
+        )}
         {goal.kind === 'manual' && !goal.archived && (
           <div className="mr-auto flex items-center gap-1">
             <IconBtn label={`Decrease ${goal.title}`} onClick={() => bumpGoal(goal.id, today, -1)} disabled={ev.value <= 0}>
