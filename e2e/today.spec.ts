@@ -374,7 +374,8 @@ test('diet: multi-select, egg count, typed foods with quantities, estimates, eat
   await expect(diet).toContainText('7/7')
 
   // Eating out: Tuesday cheat uses the 1/week allowance → a Wednesday cheat goes over
-  await page.keyboard.press('ArrowLeft')
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Tuesday')
   await diet.getByRole('list', { name: 'Meals' }).getByRole('button', { name: 'Choose Dinner + veggies' }).click()
   await sheet('Dinner + veggies').getByRole('checkbox', { name: 'Cheat meal' }).click()
   await sheet('Dinner + veggies').getByRole('button', { name: 'Save' }).click()

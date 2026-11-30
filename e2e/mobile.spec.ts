@@ -199,3 +199,14 @@ test('morning: the Now card asks about last night, and search opens from the hea
   // Sleep was logged on the night it started
   await expect(timeline(page).getByRole('button', { name: 'Sleep done' })).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('changing days never leaves extra copies of the page behind', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T21:05:00')
+  for (const k of ['Next day', 'Next day', 'Previous day', 'Previous day', 'Previous day', 'Next day']) {
+    await page.getByRole('button', { name: k }).tap()
+    await expect(page.locator('nav[aria-label="Jump to"]')).toHaveCount(1)
+  }
+  // Back on today
+  await expect(page.getByRole('list', { name: 'Timeline' })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: /^How did today go\?/ })).toHaveCount(1)
+})

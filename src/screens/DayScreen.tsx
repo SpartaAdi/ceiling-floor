@@ -151,9 +151,9 @@ export function DayScreen({
       )}
 
       <WeekBar week={week} targets={data.settings.targets} selected={date} onSelect={setDate} />
-      <SectionNav key={date} future={future} />
+      <SectionNav key={`nav-${date}`} future={future} />
 
-      <div key={date} className={cx(slide, 'mt-4 flex flex-col gap-4 md:mt-5 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:gap-5')}>
+      <div key={`day-${date}`} className={cx(slide, 'mt-4 flex flex-col gap-4 md:mt-5 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:gap-5')}>
         {/* Left: decide + habits + reflect (phone: interleaved via order-*) */}
         <div className="contents lg:flex lg:flex-col lg:gap-5">
           <div className="order-3 empty:hidden lg:order-none">
