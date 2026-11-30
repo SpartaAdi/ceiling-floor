@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CalendarCheck, ClipboardCheck, Keyboard, LayoutDashboard, ListTodo, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, Target } from 'lucide-react'
+import { CalendarCheck, ClipboardCheck, Keyboard, LayoutDashboard, ListTodo, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, Target } from 'lucide-react'
 import type { Theme } from '../types'
 import { useStore } from '../store/AppStore'
 import { cx } from './ui'
@@ -46,12 +46,14 @@ export function Sidebar({
   tab,
   onChange,
   onShortcuts,
+  onSearch,
   badges = {},
   status,
 }: {
   tab: Tab
   onChange: (t: Tab) => void
   onShortcuts: () => void
+  onSearch: () => void
   badges?: Partial<Record<Tab, string>>
   /** Small status line at the bottom, e.g. sync state */
   status?: ReactNode
@@ -134,6 +136,23 @@ export function Sidebar({
 
       <div className={cx('mt-auto flex flex-col gap-3', collapsed ? 'items-center' : 'px-1')}>
         {status && !collapsed && <div className="px-1">{status}</div>}
+        <button
+          onClick={onSearch}
+          aria-label="Search"
+          title="Search (⌘K)"
+          className={cx(
+            'flex min-h-11 items-center gap-2 rounded-xl text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white',
+            collapsed ? 'w-10 justify-center' : 'px-2',
+          )}
+        >
+          <Search size={16} />
+          {!collapsed && (
+            <>
+              Search
+              <span className="ml-auto rounded border border-white/20 px-1.5 font-mono text-[10px]">⌘K</span>
+            </>
+          )}
+        </button>
         <button
           onClick={onShortcuts}
           aria-label="Shortcuts"

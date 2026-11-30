@@ -8,7 +8,7 @@ describe('dashboard layout', () => {
   it('defaults to headline numbers pinned and every widget shown', () => {
     const l = defaultLayout()
     expect(ids(l)[0]).toBe('kpis')
-    expect(ids(l)).toHaveLength(11)
+    expect(ids(l)).toHaveLength(12)
   })
   it('pinning the calendar puts it right under the other pins', () => {
     const l = togglePin(defaultLayout(), 'calendar')
@@ -33,6 +33,6 @@ describe('dashboard layout', () => {
     expect(l.pinned).toEqual(['calendar'])
     const fixed = resolveLayout({ order: ['wins', 'bogus' as never], pinned: [], hidden: [], smart: true })
     expect(fixed.order[0]).toBe('wins')
-    expect(fixed.order).toHaveLength(11)
+    expect(fixed.order).toHaveLength(12)
   })
 })

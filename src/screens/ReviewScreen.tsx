@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, CloudRain, Lightbulb, Minus, Sprout, Sun, Target, Trophy, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, CloudRain, Lightbulb, Minus, Sparkles, Sprout, Sun, Target, Trophy, type LucideIcon } from 'lucide-react'
 import type { FacetId, WeekPriority } from '../types'
 import { useStore } from '../store/AppStore'
-import { weekReview } from '../lib/review'
+import { weekReview, weekStory } from '../lib/review'
 import { FACETS, FACET_BY_ID, facetTargets, fmtH } from '../lib/facets'
 import { HEALTH_META } from '../lib/stats'
 import { DOW_SHORT, addDays, fmtLong, fromKey, toKey, weekStartOf } from '../lib/time'
@@ -17,6 +17,7 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
   const today = toKey(now)
   const current = weekStartOf(today)
   const r = useMemo(() => weekReview(data, ws, today), [data, ws, today])
+  const story = useMemo(() => weekStory(data, r), [data, r])
   const reviewed = data.weeks[ws]?.review?.completedAt
   const health = r.summary.remaining > 0 ? r.summary.projected : r.summary.actual
   const hm = HEALTH_META[health]
@@ -73,6 +74,18 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
         </Card>
       ) : (
         <div className="flex flex-col gap-5">
+          {story.length > 0 && (
+            <section aria-label="Your week in brief" className="animate-rise rounded-2xl bg-brand p-4 text-white shadow-lg shadow-brand/20 md:p-5 dark:bg-brand-2">
+              <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
+                <Sparkles size={13} /> Your week in brief
+              </p>
+              <ul className="flex flex-col gap-1.5 text-[15px] leading-relaxed">
+                {story.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </section>
+          )}
           {/* Headline numbers */}
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
             <Card className="flex flex-col gap-1">

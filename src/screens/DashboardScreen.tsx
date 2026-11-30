@@ -23,6 +23,7 @@ import {
   ThumbsUp,
   Trophy,
   XCircle,
+  Zap,
 } from 'lucide-react'
 import { useStore } from '../store/AppStore'
 import {
@@ -66,6 +67,8 @@ import { activeGoals, evaluateGoal } from '../lib/goals'
 import { WIDGET_BY_ID, arrange, resolveLayout, type Placed, type Signals } from '../lib/dashboardLayout'
 import type { WidgetId } from '../types'
 import { CustomizeSheet } from '../components/DashboardCustomize'
+import { energyPatterns, type Pattern } from '../lib/patterns'
+import { DayPeek } from '../components/DayPeek'
 
 const UNITS = { full: [2, 6], half: [1, 3], third: [1, 2] } as const
 const MD_SPAN: Record<number, string> = { 1: 'md:col-span-1', 2: 'md:col-span-2' }
@@ -143,6 +146,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
   const growthTarget = GROWTH_FACETS.reduce((a, f) => a + targets[f.id], 0)
 
   const { setDashboard } = useStore()
+  const patterns = useMemo(() => energyPatterns(data, today), [data, today])
   const [customizing, setCustomizing] = useState(false)
   const layout = resolveLayout(data.settings.dashboard)
   const signals = useMemo<Signals>(() => {
@@ -156,12 +160,13 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
     const recentMiss = [0, 1, 2].some((n) => data.days[addDays(today, -n)]?.mode === 'miss')
     if (recentMiss) out.calendar = { score: 1, reason: 'Miss day in the last 3 days' }
     if (!m.wins.length) out.wins = { score: -2 }
+    if (!patterns.length) out.patterns = { score: -2 }
     if (!m.bd.total) {
       out.weekday = { score: -2 }
       out.mix = { score: -2 }
     }
     return out
-  }, [data, today, m])
+  }, [data, today, m, patterns])
   const placed = arrange(layout, signals)
   const packed = pack(placed)
 
@@ -229,6 +234,8 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
         return <GoalsSummary today={today} />
       case 'insights':
         return <InsightsPanel insights={m.insights} />
+      case 'patterns':
+        return <PatternsCard patterns={patterns} />
       case 'trend':
         return <GrowthTrend series={series} target={growthTarget} />
       case 'weekday':
@@ -511,6 +518,33 @@ function InsightsPanel({ insights }: { insights: Insight[] }) {
   )
 }
 
+function PatternsCard({ patterns }: { patterns: Pattern[] }) {
+  const { go } = useNav()
+  return (
+    <Card>
+      <CardTitle title="What lifts your energy" sub="Check-in energy on days with vs without • Last 90 days" right={<Zap size={18} className="text-amber-600 dark:text-accent" />} />
+      {patterns.length ? (
+        <ul className="flex flex-col gap-3">
+          {patterns.map((p) => (
+            <li key={p.title} className="flex items-start gap-2.5">
+              <span className={cx('mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg', p.diff > 0 ? 'bg-ceiling/10 text-ceiling-ink' : 'bg-miss/10 text-miss-ink')}>
+                {p.diff > 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-brand dark:text-white">{p.title}</p>
+                <p className="text-xs tabular-nums text-slate-600 dark:text-slate-400">{p.sub}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState compact icon={<Zap size={22} />} title="Patterns appear as you check in" tip="Rate your energy in Check-in on a few more days • Needs 3+ days on each side" action={{ label: 'Check in today', onClick: () => go('today') }} />
+      )}
+      <p className="mt-4 text-[11px] text-slate-600 dark:text-slate-400">Goes together • not proof of cause</p>
+    </Card>
+  )
+}
+
 /* ---------- Charts ---------- */
 
 function ChartTooltip({ active, payload, label, unit = 'h' }: { active?: boolean; payload?: { name: string; value: number; color?: string; payload?: Record<string, unknown> }[]; label?: string; unit?: string }) {
@@ -691,6 +725,7 @@ function WinsCard({ wins, onOpenDay }: { wins: { date: string; reflection?: { wi
 function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void }) {
   const { data } = useStore()
   const [month, setMonth] = useState(today.slice(0, 8) + '01')
+  const [peek, setPeek] = useState<string | null>(null)
   const cells = useMemo(() => monthGrid(month), [month])
   const shift = (n: number) => {
     const d = fromKey(month)
@@ -700,7 +735,7 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
     <Card className="max-sm:p-3">
       <CardTitle
         title="Calendar"
-        sub={`${fmtMonth(month)} • Click a day to open or plan it`}
+        sub={`${fmtMonth(month)} • Tap a day for a quick look`}
         right={
           <div className="-mr-1 -mt-1 flex">
             <IconBtn label="Previous month" onClick={() => shift(-1)}>
@@ -727,7 +762,7 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
           return (
             <button
               key={k}
-              onClick={() => onPick(k)}
+              onClick={() => (future && !mode ? onPick(k) : setPeek(k))}
               title={mode ? `${MODE_META[mode].label}${day?.energy ? ` • Energy ${day.energy}` : ''}` : plan ? `Planned ${MODE_META[plan].label}` : future ? 'Plan this day' : 'Not logged'}
               aria-label={`${k}${mode ? ` • ${MODE_META[mode].label}` : plan ? ` • Planned ${MODE_META[plan].label}` : ''}`}
               className={cx(
@@ -756,6 +791,7 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
           <span className="size-2.5 rounded-sm border border-dashed border-slate-400" /> Planned
         </span>
       </div>
+      {peek && <DayPeek key={peek} date={peek} today={today} onClose={() => setPeek(null)} onOpen={() => { const d = peek; setPeek(null); onPick(d) }} />}
     </Card>
   )
 }

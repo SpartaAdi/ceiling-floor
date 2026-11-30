@@ -554,3 +554,25 @@ test('Exercise ticks itself from fitness blocks', async ({ page, errors: _ }) =>
   await timeline(page).getByRole('button', { name: 'Gym missed' }).click()
   await expect(ex).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('finished parts of the day fold into one line, ⌘K searches everything', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T18:00:00')
+  await modeTile(page, 'Floor').click()
+  for (const t of ['Home Morning', 'Free & Ready', 'Morning Sitting', 'Breakfast & Office']) await timeline(page).getByRole('button', { name: `${t} done` }).click()
+  // Still open while you're ticking — folds next time you open the day
+  await expect(timeline(page).getByRole('heading', { name: 'Home Morning' })).toBeVisible()
+  await page.reload()
+  const morning = timeline(page).getByRole('button', { name: /^Morning • \d of \d done/ })
+  await expect(morning).toHaveAttribute('aria-expanded', 'false')
+  await expect(timeline(page).getByRole('heading', { name: 'Home Morning' })).toBeHidden()
+  await morning.click()
+  await expect(timeline(page).getByRole('heading', { name: 'Home Morning' })).toBeVisible()
+
+  await page.keyboard.press('Meta+k')
+  const dialog = page.getByRole('dialog', { name: 'Search' })
+  await dialog.getByRole('combobox').fill('dairy milk')
+  await expect(dialog.getByRole('option', { name: /Dairy Milk/ }).first()).toContainText('kcal')
+  await dialog.getByRole('combobox').fill('goals')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Goals')
+})

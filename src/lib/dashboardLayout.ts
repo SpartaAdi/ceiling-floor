@@ -9,6 +9,7 @@ export const WIDGETS: { id: WidgetId; title: string; sub: string; size: WidgetSi
   { id: 'calendar', title: 'Calendar', sub: 'Ceiling • Floor • Miss per day', size: 'half' },
   { id: 'habits', title: 'Habit grid', sub: 'Daily essentials per day', size: 'half' },
   { id: 'insights', title: 'Insights', sub: "What's working • What needs attention", size: 'half' },
+  { id: 'patterns', title: 'What lifts your energy', sub: 'Habits and blocks that go with better days', size: 'half' },
   { id: 'trend', title: 'Growth Hours trend', sub: 'Last 8 weeks', size: 'half' },
   { id: 'weekday', title: 'By weekday', sub: 'Completion per day of week', size: 'third' },
   { id: 'mix', title: 'Day mix', sub: 'Ceiling vs Floor vs Miss', size: 'third' },

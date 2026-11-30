@@ -41,12 +41,12 @@ const toMin = (hhmm: string) => {
   return h * 60 + m
 }
 
-/** Which reminders are due right now for this subscription (at most once per local day each). */
-export function dueReminders(sub: ReminderSub, now: Date): { kind: ReminderKind; date: string }[] {
+/** Which reminders are due right now for this subscription (at most once per local day each). `evening` overrides the evening time (e.g. on review days). */
+export function dueReminders(sub: ReminderSub, now: Date, override: { evening?: string } = {}): { kind: ReminderKind; date: string }[] {
   const { date, minutes } = localNow(now, sub.tz || 'Asia/Kolkata')
   const out: { kind: ReminderKind; date: string }[] = []
   for (const kind of ['morning', 'evening'] as const) {
-    const at = toMin(sub[kind] || (kind === 'morning' ? '09:30' : '21:00'))
+    const at = toMin((kind === 'evening' && override.evening) || sub[kind] || (kind === 'morning' ? '09:30' : '21:00'))
     const last = kind === 'morning' ? sub.last_morning : sub.last_evening
     if (minutes >= at && minutes < at + SEND_WINDOW_MIN && last !== date) out.push({ kind, date })
   }
@@ -74,5 +74,69 @@ export function reminderMessage(kind: ReminderKind | 'test', day?: DayLite | nul
     body: reflected ? 'Mark any misses • Plan tomorrow' : 'Mark any misses • Write your check-in',
     tag: 'evening',
     url: '/',
+  }
+}
+
+/* ---------- Smart reminders ---------- */
+
+/** Minimal saved state the smart rules read. */
+export interface StateLite {
+  days?: Record<string, DayLite>
+  weeks?: Record<string, { review?: { completedAt?: number } }>
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const keyOf = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+const shift = (date: string, n: number) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return keyOf(d)
+}
+/** Monday = 0 … Sunday = 6 */
+const dow = (date: string) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7
+
+/** Week start of the review to nudge about on this date (Sunday → this week, Monday → last week), or null. */
+export function reviewWeekDue(state: StateLite | null, date: string): string | null {
+  const d = dow(date)
+  if (d !== 6 && d !== 0) return null
+  const ws = d === 6 ? shift(date, -6) : shift(date, -7)
+  if (state?.weeks?.[ws]?.review?.completedAt) return null
+  const logged = Array.from({ length: 7 }, (_, i) => state?.days?.[shift(ws, i)]?.mode).some(Boolean)
+  return logged ? ws : null
+}
+
+/** When you usually finish your review (median local time of past reviews), clamped to 7 AM–11 PM. Needs 2+ reviews. */
+export function usualReviewTime(state: StateLite | null, tz: string): string | null {
+  const mins = Object.values(state?.weeks ?? {})
+    .map((w) => w.review?.completedAt)
+    .filter((t): t is number => typeof t === 'number')
+    .map((t) => localNow(new Date(t), tz).minutes)
+    .sort((a, b) => a - b)
+  if (mins.length < 2) return null
+  // Nudge 15 minutes before you usually finish
+  const m = Math.min(23 * 60, Math.max(7 * 60, mins[Math.floor(mins.length / 2)] - 15))
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
+}
+
+/**
+ * Smart text: the evening nudge is skipped when the day is fully logged
+ * (mode, every block ticked, check-in written) and no review is due; it
+ * counts what's still open, and leads with the weekly review when due.
+ * Returns null when there's nothing to nudge about.
+ */
+export function smartMessage(kind: ReminderKind, day: DayLite | null, reviewDue = false) {
+  if (kind === 'morning') return reminderMessage('morning', day)
+  const total = day?.blocks?.length ?? 0
+  const open = total - Object.keys(day?.statuses ?? {}).length
+  const reflected = Object.values(day?.reflection ?? {}).some(Boolean)
+  const allLogged = !!day?.mode && open <= 0 && reflected
+  if (allLogged && !reviewDue) return null
+  if (reviewDue && allLogged) return { title: 'Weekly review time 📋', body: 'Today is logged • 10 minutes to review the week', tag: 'review', url: '/' }
+  const base = reminderMessage('evening', day)
+  const todo = [!day?.mode ? "Pick today's mode" : open > 0 ? `${open} block${open > 1 ? 's' : ''} still open` : null, !reflected ? 'Write your check-in' : null].filter(Boolean).join(' • ')
+  return {
+    ...base,
+    title: reviewDue ? 'Log today • then your weekly review 📋' : base.title,
+    body: todo || base.body,
   }
 }

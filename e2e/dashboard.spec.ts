@@ -39,6 +39,9 @@ test('dashboard with demo data: KPIs, facets, insights, charts, drill-down', asy
 
   // Calendar drill-down opens the day on Today
   await main.getByRole('button', { name: /^2026-11-10 •/ }).click()
+  const peek = page.getByRole('dialog', { name: /10 Nov/ })
+  await expect(peek.getByRole('list', { name: 'Blocks that day' })).toBeVisible()
+  await peek.getByRole('button', { name: 'Open this day' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Tuesday')
   await expect(page.getByText('Editing past day')).toBeVisible()
 })
@@ -49,4 +52,17 @@ test('dashboard empty state is calm', async ({ page, errors: _ }) => {
   await expect(page.getByText('Insights unlock after 3 logged days')).toBeVisible()
   await expect(page.getByText('No logged days yet')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Log today' }).first()).toBeVisible()
+})
+
+test('review brief and energy patterns come from your own data', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-25T20:00')
+  await loadDemo(page)
+  await nav(page, 'Review').click()
+  const brief = page.getByRole('region', { name: 'Your week in brief' })
+  await expect(brief.getByRole('listitem').first()).toContainText(/Ceiling|Floor|Miss/)
+  expect(await brief.getByRole('listitem').count()).toBeGreaterThanOrEqual(2)
+  await nav(page, 'Dashboard').click()
+  const patterns = page.locator('[data-widget="patterns"]')
+  await expect(patterns).toContainText('What lifts your energy')
+  await expect(patterns).toContainText(/Energy is [\d.]+ points? (higher|lower) on days with/)
 })

@@ -133,3 +133,40 @@
   .animate-sheet, .animate-fade, .animate-pop, .animate-page, .animate-rise { animation: none; }
   html { scroll-behavior: auto !important; }
 }
+
+/* ---------- View transitions: pages cross-fade, days slide ---------- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(page) {
+  animation-duration: 0.22s;
+}
+::view-transition-old(page) {
+  animation: vt-out 0.16s ease-in both;
+}
+::view-transition-new(page) {
+  animation: vt-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+
+
+
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; translate: 0 6px; } }
+@keyframes vt-out-left { to { opacity: 0; translate: -24px 0; } }
+@keyframes vt-in-right { from { opacity: 0; translate: 24px 0; } }
+@keyframes vt-out-right { to { opacity: 0; translate: 24px 0; } }
+@keyframes vt-in-left { from { opacity: 0; translate: -24px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* Day change: the new day slides in from the side you moved towards */
+@keyframes from-right { from { opacity: 0; translate: 28px 0; } }
+@keyframes from-left { from { opacity: 0; translate: -28px 0; } }
+@utility animate-from-right { animation: from-right 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@utility animate-from-left { animation: from-left 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-from-right, .animate-from-left { animation: none; }
+}

@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
+import { useNav } from '../nav'
 import type { DayMode } from '../types'
 import { to12 } from '../lib/time'
 
@@ -158,10 +159,25 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   )
 }
 
+/** Phone: search sits top-right of every page (⌘K on desktop). */
+function SearchButton() {
+  const { search } = useNav()
+  return (
+    <button
+      onClick={search}
+      aria-label="Search"
+      className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 md:hidden dark:border-night-line dark:bg-night-card dark:text-slate-300"
+    >
+      <Search size={18} />
+    </button>
+  )
+}
+
 export function PageHeader({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return (
-    <header className="mb-4 flex flex-wrap items-end justify-between gap-3 md:mb-5">
-      <div className="min-w-0">
+    <header className="relative mb-4 flex flex-wrap items-end justify-between gap-3 md:mb-5">
+      <SearchButton />
+      <div className="min-w-0 max-md:pr-12">
         <h1 className="text-xl font-bold tracking-tight text-brand md:text-2xl dark:text-white">{title}</h1>
         {sub && <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{sub}</p>}
       </div>

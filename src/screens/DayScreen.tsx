@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Flag } from 'lucide-react'
 import { FACET_BY_ID } from '../lib/facets'
 import { useDayView, useStore } from '../store/AppStore'
@@ -42,7 +42,15 @@ export function DayScreen({
   const maxDate = addDays(today, 30) // plan up to a month ahead
   const week = useMemo(() => summarizeWeek(data, weekStartOf(date), today), [data, date, today])
   const { day, blocks, isPreview, template } = useDayView(date)
-  const lastNight = useDayView(addDays(today, -1)).blocks
+  // Slide the new day in from the side you moved towards
+  const prevDate = useRef(date)
+  const slide = date === prevDate.current ? '' : date > prevDate.current ? 'animate-from-right' : 'animate-from-left'
+  useEffect(() => {
+    prevDate.current = date
+  }, [date])
+  const yesterday = addDays(today, -1)
+  const lastNightView = useDayView(yesterday)
+  const lastNight = lastNightView.blocks
   const yesterdayFocus = data.days[addDays(today, -1)]?.reflection?.focus
   const priorities = data.weeks[weekStartOf(date)]?.plan?.priorities ?? []
 
@@ -145,7 +153,7 @@ export function DayScreen({
       <WeekBar week={week} targets={data.settings.targets} selected={date} onSelect={setDate} />
       <SectionNav key={date} future={future} />
 
-      <div className="mt-4 flex flex-col gap-4 md:mt-5 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:gap-5">
+      <div key={date} className={cx(slide, 'mt-4 flex flex-col gap-4 md:mt-5 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:gap-5')}>
         {/* Left: decide + habits + reflect (phone: interleaved via order-*) */}
         <div className="contents lg:flex lg:flex-col lg:gap-5">
           <div className="order-3 empty:hidden lg:order-none">
@@ -224,7 +232,7 @@ export function DayScreen({
         {/* Right: live focus + timeline */}
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
           <div className="order-1 empty:hidden lg:order-none">
-          {isToday && <NowNext blocks={blocks} now={now} focus={yesterdayFocus} lastNight={lastNight} />}
+          {isToday && <NowNext blocks={blocks} now={now} focus={yesterdayFocus} lastNight={lastNight} lastNightDate={yesterday} lastNightDay={lastNightView.day} />}
           </div>
           <div className="order-4 empty:hidden lg:order-none">
           {isToday && <CatchUpCard key={date} date={date} day={day} blocks={blocks} now={now} />}

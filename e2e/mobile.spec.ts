@@ -159,3 +159,43 @@ test('Today on the phone: sticky jump bar glides to each section and follows you
   await bar.getByRole('button', { name: 'Timeline' }).tap()
   await expect(timeline(page)).toBeInViewport()
 })
+
+test('swipe a block right for done, left for missed', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T21:05:00')
+  await modeTile(page, 'Floor').tap()
+  const row = timeline(page).locator('li', { hasText: 'Reading' }).locator('> div').last()
+  const swipe = async (dx: number) => {
+    const b = (await row.boundingBox())!
+    const y = b.y + b.height / 2
+    const x = b.x + 120
+    await row.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7, clientX: x, clientY: y, isPrimary: true })
+    for (let i = 1; i <= 6; i++) await row.dispatchEvent('pointermove', { pointerType: 'touch', pointerId: 7, clientX: x + (dx * i) / 6, clientY: y + 2, isPrimary: true })
+    await row.dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 7, clientX: x + dx, clientY: y + 2, isPrimary: true })
+  }
+  await swipe(110)
+  await expect(timeline(page).getByRole('button', { name: 'Reading done' })).toHaveAttribute('aria-pressed', 'true')
+  await swipe(-110)
+  await expect(timeline(page).getByRole('button', { name: 'Reading missed' })).toHaveAttribute('aria-pressed', 'true')
+  // A short drag does nothing
+  await swipe(30)
+  await expect(timeline(page).getByRole('button', { name: 'Reading missed' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('morning: the Now card asks about last night, and search opens from the header', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T21:05:00')
+  await modeTile(page, 'Floor').tap()
+  await page.clock.setSystemTime(new Date('2026-11-19T07:10:00+05:30'))
+  await page.reload()
+  const ask = page.getByRole('group', { name: "Last night's sleep" })
+  await expect(ask).toContainText('Lights out by 10:00 PM last night?')
+  await ask.getByRole('button', { name: 'Yes, on time' }).tap()
+  await expect(ask).toBeHidden()
+
+  await page.getByRole('main').getByRole('button', { name: 'Search' }).tap()
+  const dialog = page.getByRole('dialog', { name: 'Search' })
+  await dialog.getByRole('combobox', { name: 'Search everything' }).fill('yesterday')
+  await dialog.getByRole('option', { name: /18 Nov/ }).tap()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Wednesday')
+  // Sleep was logged on the night it started
+  await expect(timeline(page).getByRole('button', { name: 'Sleep done' })).toHaveAttribute('aria-pressed', 'true')
+})

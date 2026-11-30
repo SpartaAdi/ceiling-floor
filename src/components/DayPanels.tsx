@@ -15,8 +15,12 @@ const fmtDur = (mins: number) => {
 }
 
 /** Live "what now / what next" focal card (today only). */
-export function NowNext({ blocks, now, focus, lastNight }: { blocks: Block[]; now: Date; focus?: string; lastNight?: Block[] }) {
+export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNightDay }: { blocks: Block[]; now: Date; focus?: string; lastNight?: Block[]; lastNightDate?: string; lastNightDay?: DayLog }) {
+  const { setBlockStatus } = useStore()
   const clock = nowMin(now)
+  // Morning check: log last night's sleep once it has actually ended
+  const sleep = lastNight?.find((b) => b.category === 'rest' && overnight(b.start, b.end))
+  const askSleep = !!sleep && !!lastNightDate && clock < 12 * 60 && clock + 1440 >= endMin(sleep.start, sleep.end) && !lastNightDay?.statuses[sleep.id]
   // Early morning: last night's Sleep (e.g. 10 PM → 6 AM) is still running
   const carried = lastNight?.find((b) => overnight(b.start, b.end) && clock + 1440 < endMin(b.start, b.end))
   const today = blocks.find((b) => clock >= toMin(b.start) && clock < endMin(b.start, b.end))
@@ -30,6 +34,23 @@ export function NowNext({ blocks, now, focus, lastNight }: { blocks: Block[]; no
           <Crosshair size={14} className="shrink-0 text-accent" />
           <span className="font-semibold text-white/60">Today's focus</span>
           <span className="truncate font-semibold">{focus}</span>
+        </div>
+      )}
+      {askSleep && sleep && lastNightDate && (
+        <div role="group" aria-label="Last night's sleep" className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-white/5 px-4 py-2.5">
+          <Moon size={15} className="shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="font-semibold">Lights out by {fmt12(sleep.start)} last night?</span>
+          </span>
+          <button
+            onClick={() => setBlockStatus(lastNightDate, sleep.id, 'completed')}
+            className="h-9 min-h-9 rounded-lg bg-ceiling-solid px-3 text-xs font-bold text-white"
+          >
+            Yes, on time
+          </button>
+          <button onClick={() => setBlockStatus(lastNightDate, sleep.id, 'missed')} className="h-9 min-h-9 rounded-lg bg-white/10 px-3 text-xs font-bold text-white hover:bg-white/15">
+            Late
+          </button>
         </div>
       )}
       <div className="p-4">

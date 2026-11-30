@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { Check, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, X } from 'lucide-react'
 import type { Block, BlockStatus, DayLog } from '../types'
 import { CATEGORY_META } from '../data/defaults'
 import { durationLabel, endMin, nowMin, overnight, toMin } from '../lib/time'
@@ -33,6 +33,54 @@ function TickButton({ kind, active, onClick, label, disabled }: { kind: 'done' |
   )
 }
 
+const SWIPE_AT = 72
+
+/** Horizontal swipe on touch screens: right = done, left = missed. Vertical scrolling is untouched. */
+function useSwipe(onSwipe?: (dir: 'left' | 'right') => void) {
+  const [dx, setDx] = useState(0)
+  const start = useRef<{ x: number; y: number; id: number; horizontal?: boolean } | null>(null)
+  const armedRef = useRef(false)
+  const reset = () => {
+    start.current = null
+    armedRef.current = false
+    setDx(0)
+  }
+  const handlers = onSwipe
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return
+          start.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
+        },
+        onPointerMove: (e: React.PointerEvent) => {
+          const s0 = start.current
+          if (!s0 || s0.id !== e.pointerId) return
+          const x = e.clientX - s0.x
+          const y = e.clientY - s0.y
+          if (s0.horizontal === undefined) {
+            if (Math.abs(x) < 10 && Math.abs(y) < 10) return
+            s0.horizontal = Math.abs(x) > Math.abs(y) * 1.4
+            if (!s0.horizontal) return reset()
+          }
+          const v = Math.max(-140, Math.min(140, x))
+          const armed = Math.abs(v) >= SWIPE_AT
+          if (armed !== armedRef.current) {
+            armedRef.current = armed
+            if (armed) navigator.vibrate?.(8)
+          }
+          setDx(v)
+        },
+        onPointerUp: () => {
+          const v = dx
+          const armed = armedRef.current
+          reset()
+          if (armed) onSwipe(v > 0 ? 'right' : 'left')
+        },
+        onPointerCancel: reset,
+      }
+    : {}
+  return { dx, armed: Math.abs(dx) >= SWIPE_AT, handlers }
+}
+
 function BlockRow({
   block,
   status,
@@ -53,11 +101,21 @@ function BlockRow({
   extra?: ReactNode
 }) {
   const cat = CATEGORY_META[block.category] ?? CATEGORY_META.work
+  const swipe = useSwipe(readOnly ? undefined : (dir) => onSet(dir === 'right' ? 'completed' : 'missed'))
   return (
-    <li data-now={isNow || undefined} className="scroll-mt-24">
+    <li data-now={isNow || undefined} className="relative scroll-mt-24">
+      {/* Revealed while swiping: right = done, left = missed */}
+      {swipe.dx !== 0 && (
+        <div aria-hidden className={cx('absolute inset-0 flex items-center rounded-2xl px-5 text-white', swipe.dx > 0 ? 'justify-start bg-ceiling-solid' : 'justify-end bg-miss-solid')}>
+          {swipe.dx > 0 ? <Check size={22} strokeWidth={3} className={cx('transition-transform', swipe.armed && 'scale-125')} /> : <X size={22} strokeWidth={3} className={cx('transition-transform', swipe.armed && 'scale-125')} />}
+        </div>
+      )}
       <div
+        {...swipe.handlers}
+        style={swipe.dx ? { translate: `${swipe.dx}px 0` } : undefined}
         className={cx(
-          'relative flex min-h-[68px] items-center gap-2 overflow-hidden rounded-2xl border bg-white px-3 py-2.5 transition-colors sm:gap-3 sm:px-4 dark:bg-night-card',
+          'relative flex min-h-[68px] touch-pan-y items-center gap-2 overflow-hidden rounded-2xl border bg-white px-3 py-2.5 sm:gap-3 sm:px-4 dark:bg-night-card',
+          swipe.dx === 0 && 'transition-[colors,translate] duration-200',
           isNow
             ? 'border-brand ring-4 ring-brand/10 dark:border-accent dark:ring-accent/15'
             : status === 'missed'
@@ -142,20 +200,56 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
     parts.set(partOf(b), p)
   }
 
+  // Parts of the day already fully logged (and over) start folded into one line
+  const logged = (part: string) => {
+    const list = blocks.filter((b) => partOf(b) === part)
+    return list.length > 0 && list.every((b) => day?.statuses[b.id]) && (!live || list.every((b) => endMin(b.start, b.end) <= m))
+  }
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(blocks.length > 4 ? [...parts.keys()].filter(logged) : []))
+  const toggleFold = (part: string) =>
+    setFolded((f) => {
+      const n = new Set(f)
+      if (n.has(part)) n.delete(part)
+      else n.add(part)
+      return n
+    })
+
   const eveningOpen = data.habits.filter((h) => h.kind === 'daily' && h.evening && !day?.habits[h.id])
 
   return (
     <ol ref={listRef} aria-label="Timeline" className="flex flex-col gap-2">
       {blocks.map((b, i) => {
         const part = partOf(b)
+        const p = parts.get(part)!
+        const isFolded = folded.has(part)
         const header = (i === 0 || partOf(blocks[i - 1]) !== part) && blocks.length > 4 && (
-          <li key={`h-${part}`} className="flex items-baseline justify-between px-1 pb-0.5 pt-2 first:pt-0" aria-label={`${part} • ${parts.get(part)!.done} of ${parts.get(part)!.total} done`}>
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-400">{part}</span>
-            <span className="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-400">
-              {parts.get(part)!.done}/{parts.get(part)!.total} done
-            </span>
+          <li key={`h-${part}`} className="pt-2 first:pt-0">
+            <button
+              type="button"
+              onClick={() => toggleFold(part)}
+              aria-expanded={!isFolded}
+              aria-label={`${part} • ${p.done} of ${p.total} done`}
+              className={cx(
+                'flex min-h-9 w-full items-center gap-2 px-1 text-left',
+                isFolded && 'min-h-12 rounded-2xl border border-slate-200/80 bg-white px-4 dark:border-night-line dark:bg-night-card',
+              )}
+            >
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-400">{part}</span>
+              <span className="ml-auto text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-400">
+                {isFolded ? (
+                  <>
+                    <span className="text-ceiling-ink">✓ {p.done}</span>
+                    {p.total - p.done > 0 && <span className="ml-2 text-miss-ink">✕ {p.total - p.done}</span>}
+                  </>
+                ) : (
+                  `${p.done}/${p.total} done`
+                )}
+              </span>
+              <ChevronDown size={14} className={cx('shrink-0 text-slate-500 transition-transform', isFolded && '-rotate-90')} />
+            </button>
           </li>
         )
+        if (isFolded) return [header]
         const status = day ? effectiveStatus(day, b.id) : undefined
         const isNow = b.id === current?.id
         const start = toMin(b.start)

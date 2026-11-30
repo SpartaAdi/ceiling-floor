@@ -4,7 +4,7 @@
 // Deploy:  npx supabase functions deploy send-reminders --no-verify-jwt
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
-import { dueReminders, reminderMessage, type DayLite, type ReminderSub } from '../_shared/reminders.ts'
+import { dueReminders, localNow, reminderMessage, reviewWeekDue, smartMessage, usualReviewTime, type DayLite, type ReminderSub, type StateLite } from '../_shared/reminders.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
@@ -30,9 +30,9 @@ async function send(row: Row, payload: unknown) {
   }
 }
 
-async function todayFor(userId: string, date: string): Promise<DayLite | null> {
+async function stateFor(userId: string): Promise<StateLite | null> {
   const { data } = await admin.from('app_state').select('data').eq('user_id', userId).maybeSingle()
-  return (data?.data?.days?.[date] as DayLite | undefined) ?? null
+  return (data?.data as StateLite | undefined) ?? null
 }
 
 Deno.serve(async (req) => {
@@ -57,8 +57,14 @@ Deno.serve(async (req) => {
   if (error) return json({ error: error.message }, 500)
   let sent = 0
   for (const r of (rows ?? []) as Row[]) {
-    for (const { kind, date } of dueReminders(r, now)) {
-      const ok = await send(r, reminderMessage(kind, await todayFor(r.user_id, date)))
+    const state = await stateFor(r.user_id)
+    const local = localNow(now, r.tz || 'Asia/Kolkata').date
+    const reviewDue = !!reviewWeekDue(state, local)
+    // On review days the evening nudge moves to when you usually do your review
+    const usual = reviewDue ? usualReviewTime(state, r.tz || 'Asia/Kolkata') : null
+    for (const { kind, date } of dueReminders(r, now, usual ? { evening: usual } : {})) {
+      const msg = smartMessage(kind, (state?.days?.[date] as DayLite | undefined) ?? null, reviewDue)
+      const ok = msg ? await send(r, msg) : false
       // Mark as handled either way so a broken endpoint isn't retried every 5 minutes
       await admin.from('push_subscriptions').update(kind === 'morning' ? { last_morning: date } : { last_evening: date }).eq('id', r.id)
       if (ok) sent++

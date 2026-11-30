@@ -155,7 +155,7 @@ export interface Settings {
   dashboard?: DashboardLayout
 }
 
-export type WidgetId = 'kpis' | 'facets' | 'goals' | 'insights' | 'trend' | 'calendar' | 'habits' | 'weekday' | 'mix' | 'wins' | 'blocks'
+export type WidgetId = 'kpis' | 'facets' | 'goals' | 'insights' | 'trend' | 'calendar' | 'habits' | 'weekday' | 'mix' | 'wins' | 'blocks' | 'patterns'
 
 export interface DashboardLayout {
   /** Every widget in the user's order */

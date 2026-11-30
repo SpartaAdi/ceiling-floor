@@ -1,3 +1,6 @@
+import { transition } from './lib/motion'
+import { SearchDialog } from './components/SearchDialog'
+import type { SearchHit } from './lib/search'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from './store/AppStore'
 import { useNow } from './hooks/useNow'
@@ -12,7 +15,7 @@ import { RoutineScreen } from './screens/RoutineScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { GoalsScreen } from './screens/GoalsScreen'
 import { ReviewScreen } from './screens/ReviewScreen'
-import { toKey } from './lib/time'
+import { endMin, toKey } from './lib/time'
 import { defaultReviewWeek, reviewDue } from './lib/review'
 
 const DashboardScreen = lazy(() => import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen })))
@@ -20,7 +23,8 @@ const DashboardScreen = lazy(() => import('./screens/DashboardScreen').then((m) 
 const TAB_KEY = 'cfm:tab'
 const readTab = (): Tab => {
   try {
-    const t = sessionStorage.getItem(TAB_KEY)
+    // App-icon shortcuts open /?tab=…
+    const t = new URLSearchParams(location.search).get('tab') ?? sessionStorage.getItem(TAB_KEY)
     return t === 'dashboard' || t === 'goals' || t === 'review' || t === 'routine' || t === 'settings' ? t : 'today'
   } catch {
     return 'today'
@@ -43,6 +47,19 @@ function useTheme() {
   }, [theme])
 }
 
+/** Home Screen icon badge = blocks that ended today but aren't ticked yet (iOS 16.4+ installed app, Mac, Android). */
+function useAppBadge(data: ReturnType<typeof useStore>['data'], now: Date) {
+  const today = toKey(now)
+  const m = now.getHours() * 60 + now.getMinutes()
+  const day = data.days[today]
+  const open = (day?.blocks ?? []).filter((b) => endMin(b.start, b.end) <= m && !day?.statuses[b.id]).length
+  useEffect(() => {
+    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+    if (!nav.setAppBadge) return
+    ;(open > 0 ? nav.setAppBadge(open) : nav.clearAppBadge?.())?.catch(() => {})
+  }, [open])
+}
+
 const TAB_KEYS: Record<string, Tab> = { '1': 'today', '2': 'dashboard', '3': 'goals', '4': 'review', '5': 'routine', '6': 'settings' }
 
 export default function App() {
@@ -53,14 +70,20 @@ export default function App() {
   // null = follow "today" (rolls over at midnight)
   const [viewDate, setViewDate] = useState<string | null>(null)
   const [shortcuts, setShortcuts] = useState(false)
+  const [searching, setSearching] = useState(() => new URLSearchParams(location.search).has('search'))
+  useEffect(() => {
+    if (location.search) history.replaceState(null, '', location.pathname)
+  }, [])
+  useAppBadge(data, now)
   // null = default review week (this week on Sunday, else last week)
   const [reviewWs, setReviewWs] = useState<string | null>(null)
   const due = reviewDue(data, today)
   const badges: Partial<Record<Tab, string>> = due ? { review: 'Due' } : {}
   useTheme()
 
-  const go = useCallback((t: Tab) => {
-    setTab(t)
+  const go = useCallback((t: Tab, instant = false) => {
+    if (instant) setTab(t)
+    else transition(() => setTab(t))
     try {
       sessionStorage.setItem(TAB_KEY, t)
     } catch {
@@ -69,6 +92,7 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }, [])
 
+  // Days change instantly (keys can repeat fast); DayScreen slides the new day in
   const setDate = useCallback((d: string) => setViewDate(d === today ? null : d), [today])
 
   // A day planned in advance becomes that mode when it arrives
@@ -96,14 +120,22 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearching((v) => !v)
+        return
+      }
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === '?') {
+      if (e.key === '/') {
+        setSearching(true)
+        e.preventDefault()
+      } else if (e.key === '?') {
         setShortcuts((v) => !v)
         e.preventDefault()
       } else if (TAB_KEYS[e.key]) {
-        go(TAB_KEYS[e.key])
+        go(TAB_KEYS[e.key], true)
         e.preventDefault()
       }
     }
@@ -111,19 +143,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [go])
 
-  const nav = useMemo(() => ({ go, openDay }), [go, openDay])
+  const nav = useMemo(() => ({ go, openDay, search: () => setSearching(true) }), [go, openDay])
+  const onSearchPick = (h: SearchHit) => {
+    if (h.action.kind === 'tab') go(h.action.tab)
+    else if (h.action.kind === 'day') openDay(h.action.date)
+    else openReview(h.action.ws)
+  }
 
   if (!ready) return null
 
   return (
     <NavContext.Provider value={nav}>
     <div className="flex min-h-dvh">
-      <Sidebar tab={tab} onChange={go} onShortcuts={() => setShortcuts(true)} badges={badges} status={<SyncStatus />} />
+      <Sidebar tab={tab} onChange={go} onShortcuts={() => setShortcuts(true)} onSearch={() => setSearching(true)} badges={badges} status={<SyncStatus />} />
       <div className="min-w-0 flex-1">
         {/* Phone status-bar band (keeps iOS status text readable) */}
         <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top)] bg-brand md:hidden" />
         <main className="px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+1rem)] md:px-8 md:pb-12 md:pt-8">
-          <div key={tab} className="animate-page mx-auto max-w-[1400px]">
+          <div key={tab} data-vt-page className="mx-auto max-w-[1400px]">
             {tab === 'today' && <DayScreen now={now} date={viewDate ?? today} setDate={setDate} reviewDue={due} onOpenReview={openReview} />}
             {tab === 'dashboard' && (
               <Suspense fallback={<div className="pt-24 text-center text-sm text-slate-600 dark:text-slate-400">Loading…</div>}>
@@ -140,6 +177,7 @@ export default function App() {
       <BottomTabs tab={tab} onChange={go} badges={badges} status={<SyncStatus dark={false} />} />
       <Toast message={toast} />
       <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} />
+      <SearchDialog open={searching} today={today} onClose={() => setSearching(false)} onPick={onSearchPick} />
     </div>
     </NavContext.Provider>
   )

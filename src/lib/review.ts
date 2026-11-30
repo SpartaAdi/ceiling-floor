@@ -1,6 +1,7 @@
 import type { AppData, DayLog } from '../types'
 import { activeGoals, evaluateGoal } from './goals'
 import { computeFacets, growthHours, lifeScore, logsIn } from './insights'
+import { HOUR_FACETS } from './facets'
 import { blockReport, blockScore, summarizeWeek, weakest } from './stats'
 import { addDays, dowIndex, weekDays, weekStartOf } from './time'
 import { dietAdherence, eatOutsInWeek } from './diet'
@@ -79,4 +80,48 @@ export function reviewDue(data: AppData, today: string): string | null {
   if (data.weeks[ws]?.review?.completedAt) return null
   const logged = weekDays(ws).some((k) => data.days[k]?.mode)
   return logged ? ws : null
+}
+
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const hrs = (h: number) => `${Math.round(h * 2) / 2}h`.replace('.0h', 'h')
+const joinAnd = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+
+/**
+ * "Your week in brief": up to four plain sentences written from the numbers
+ * (no AI) — result, biggest shift and where it happened, best/toughest day, habits.
+ */
+export function weekStory(data: AppData, r: ReturnType<typeof weekReview>): string[] {
+  const out: string[] = []
+  const s = r.summary
+  const parts = [s.ceiling && `${s.ceiling} Ceiling`, s.floor && `${s.floor} Floor`, s.miss && `${s.miss} Miss`].filter(Boolean) as string[]
+  if (parts.length) out.push(`${joinAnd(parts)} day${s.ceiling + s.floor + s.miss === 1 ? '' : 's'} — ${s.remaining > 0 ? 'on course for' : 'closed as'} ${(s.remaining > 0 ? s.projected : s.actual).replace(/^\w/, (c) => c.toUpperCase())} Week.`)
+
+  // Biggest move in an hours area, and the days that drove it
+  if (r.prevFacets) {
+    const moves = HOUR_FACETS.map((f) => ({ f, d: r.facets[f.id].hours - r.prevFacets![f.id].hours })).filter((x) => Math.abs(x.d) >= 1)
+    moves.sort((a, b) => Math.abs(b.d) - Math.abs(a.d))
+    const top = moves[0]
+    if (top) {
+      const logged = r.byDay.filter((d) => d.mode)
+      const perDay = logged.map((d) => ({ key: d.key, h: computeFacets(data, [data.days[d.key]])[top.f.id].hours }))
+      perDay.sort((a, b) => (top.d < 0 ? a.h - b.h : b.h - a.h))
+      const where = perDay.slice(0, 2).map((x) => DOW[dowIndex(x.key)])
+      out.push(`${top.f.label} ${top.d < 0 ? 'fell' : 'rose'} ${hrs(Math.abs(top.d))} vs last week${where.length ? `, ${top.d < 0 ? 'lowest' : 'highest'} on ${joinAnd(where)}` : ''}.`)
+    }
+  }
+
+  if (r.best && r.toughest && r.best.key !== r.toughest.key)
+    out.push(`Best day ${DOW[dowIndex(r.best.key)]} (${r.best.pct}% of blocks) • toughest ${DOW[dowIndex(r.toughest.key)]} (${r.toughest.pct}%).`)
+  else if (r.best) out.push(`Best day ${DOW[dowIndex(r.best.key)]} with ${r.best.pct}% of blocks done.`)
+
+  const daily = r.habits.filter((h) => h.habit.kind === 'daily' && h.of > 0)
+  if (daily.length) {
+    const held = daily.filter((h) => h.done === h.of).map((h) => h.habit.label)
+    const slipped = [...daily].sort((a, b) => a.done / a.of - b.done / b.of)[0]
+    const bits = []
+    if (held.length) bits.push(`${joinAnd(held.slice(0, 3))} held every day`)
+    if (slipped && slipped.done / slipped.of < 0.6) bits.push(`${slipped.habit.label} slipped (${slipped.done}/${slipped.of})`)
+    if (bits.length) out.push(`${bits.join(' • ').replace(/^\w/, (c) => c.toUpperCase())}.`)
+  }
+  return out.slice(0, 4)
 }
