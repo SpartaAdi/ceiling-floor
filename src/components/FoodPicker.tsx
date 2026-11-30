@@ -177,10 +177,10 @@ function CreateFood({ initialName, onSave, onNote, onCancel }: { initialName: st
                 className={cx('flex min-h-11 items-center justify-between gap-2 rounded-xl border-2 px-3 py-1.5 text-left', like?.id === food.id ? 'border-brand bg-white dark:border-accent dark:bg-night-card' : 'border-transparent bg-white/70 dark:bg-night-card/60')}
               >
                 <span className="truncate text-sm font-semibold text-brand dark:text-white">{food.name}</span>
-                <span className="shrink-0 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">{servingHint(food)}</span>
+                <span className="shrink-0 text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{servingHint(food)}</span>
               </button>
             ))}
-            {q.trim().length >= 2 && !matches.length && <p className="text-xs text-slate-500">No close match — try another word, or build it from ingredients.</p>}
+            {q.trim().length >= 2 && !matches.length && <p className="text-xs text-slate-600 dark:text-slate-400">No close match — try another word, or build it from ingredients.</p>}
           </div>
         </div>
       ) : (
@@ -392,7 +392,7 @@ export function FoodPicker({ items, onItems, recent = [], label, placeholder = '
                 placeholder={placeholder}
                 autoComplete="off"
                 enterKeyHint="done"
-                className="h-12 w-full rounded-2xl border-2 border-slate-200 bg-white pl-10 pr-3 text-[15px] text-brand outline-none placeholder:text-slate-400 focus:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:focus:border-accent"
+                className="h-12 w-full rounded-2xl border-2 border-slate-200 bg-white pl-10 pr-3 text-[15px] text-brand outline-none placeholder:text-slate-500 focus:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:focus:border-accent"
               />
             </div>
             <button disabled={!text.trim()} className="h-12 shrink-0 rounded-2xl bg-brand px-4 text-sm font-bold text-white disabled:opacity-40 dark:bg-accent dark:text-brand">
@@ -422,7 +422,7 @@ export function FoodPicker({ items, onItems, recent = [], label, placeholder = '
                       {r.food.name}
                       {r.food.custom && <YoursBadge />}
                     </span>
-                    <span className="block truncate text-[11px] tabular-nums text-slate-500 dark:text-slate-400">{servingHint(r.food, r.qty)}</span>
+                    <span className="block truncate text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{servingHint(r.food, r.qty)}</span>
                   </span>
                   <Plus size={16} className="shrink-0 text-slate-400" />
                 </li>
@@ -439,7 +439,7 @@ export function FoodPicker({ items, onItems, recent = [], label, placeholder = '
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/30 text-brand dark:text-accent">{allowCreate ? <ChefHat size={15} /> : <NotebookPen size={15} />}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-brand dark:text-white">{allowCreate ? `Create “${newName}” as my food` : `Add “${newName}” as a note`}</span>
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">{allowCreate ? 'Like a food you know, or from ingredients' : 'Not counted in estimates'}</span>
+                    <span className="block text-[11px] text-slate-600 dark:text-slate-400">{allowCreate ? 'Like a food you know, or from ingredients' : 'Not counted in estimates'}</span>
                   </span>
                 </li>
               )}
@@ -456,7 +456,7 @@ export function FoodPicker({ items, onItems, recent = [], label, placeholder = '
 
       {!text && !items.length && !creating && recent.length > 0 && (
         <div>
-          <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
             <Clock3 size={11} /> Recent
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -478,7 +478,7 @@ export function FoodPicker({ items, onItems, recent = [], label, placeholder = '
             ] as const
           ).map(([title, ids, Icon]) => (
             <div key={title}>
-              <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 <Icon size={11} /> {title}
               </p>
               <div role="group" aria-label={title} className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
@@ -515,7 +515,7 @@ export function FoodPicker({ items, onItems, recent = [], label, placeholder = '
                       {food?.name ?? e.name}
                       {food?.custom && <YoursBadge />}
                     </span>
-                    <span className="block truncate text-[11px] tabular-nums text-slate-500 dark:text-slate-400">{food ? [brandLabel(food), est(foodN(food.id, e.qty))].filter(Boolean).join(' · ') : 'Note • not counted in estimates'}</span>
+                    <span className="block truncate text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{food ? [brandLabel(food), est(foodN(food.id, e.qty))].filter(Boolean).join(' · ') : 'Note • not counted in estimates'}</span>
                   </span>
                   <span className="flex shrink-0 items-center">
                     {!food && allowCreate && (

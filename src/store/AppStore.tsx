@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppData, Block, BlockStatus, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
+import type { AppData, Block, BlockStatus, DashboardLayout, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
@@ -52,6 +52,7 @@ interface Store {
   clearAll: () => void
   setReminders: (r: Reminders) => void
   setOnboardingDone: (done: boolean) => void
+  setDashboard: (layout: DashboardLayout | undefined) => void
   logMeal: (date: string, slotId: string, log: MealLog | undefined) => void
   setWater: (date: string, glasses: number) => void
   /** Timed food log (anything outside the planned meals) */
@@ -369,6 +370,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setOnboardingDone: (done) =>
         mutate((d) => {
           d.settings.onboardingDone = done || undefined
+        }),
+
+      setDashboard: (layout) =>
+        mutate((d) => {
+          if (layout) d.settings.dashboard = layout
+          else delete d.settings.dashboard
         }),
 
       setReminders: (r) =>

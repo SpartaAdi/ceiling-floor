@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, Lightbulb, Minus, Target, Trophy } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, CloudRain, Lightbulb, Minus, Sprout, Sun, Target, Trophy, type LucideIcon } from 'lucide-react'
 import type { FacetId, WeekPriority } from '../types'
 import { useStore } from '../store/AppStore'
 import { weekReview } from '../lib/review'
@@ -9,6 +9,7 @@ import { DOW_SHORT, addDays, fmtLong, fromKey, toKey, weekStartOf } from '../lib
 import { Card, CardTitle, EmptyState, Label, MODE_META, PageHeader, cx } from '../components/ui'
 import { useNav } from '../nav'
 import { GoalRow } from '../components/GoalBits'
+import { NoteSheet, PromptButton } from '../components/NotePad'
 
 export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs: (ws: string) => void }) {
   const { data } = useStore()
@@ -327,9 +328,12 @@ function ReflectionForm({ ws }: { ws: string }) {
   const { data, setReview, notify } = useStore()
   const review = data.weeks[ws]?.review ?? {}
   const done = !!review.completedAt
+  const [open, setOpen] = useState<QKey | null>(null)
+  const q = QUESTIONS.find((x) => x.key === open)
+  const lastChange = data.weeks[addDays(ws, -7)]?.review?.change
   return (
     <Card>
-      <CardTitle title="Reflect" sub="Rate the week • Three short answers" right={<Trophy size={18} className="text-amber-600 dark:text-accent" />} />
+      <CardTitle title="Reflect" sub="Rate the week • Three questions" right={<Trophy size={18} className="text-amber-600 dark:text-accent" />} />
       <Label>Week rating</Label>
       <div className="mb-4 grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Week rating">
         {RATINGS.map((label, i) => {
@@ -354,11 +358,36 @@ function ReflectionForm({ ws }: { ws: string }) {
           )
         })}
       </div>
-      <div className="flex flex-col gap-3">
-        <Area label="What went well?" value={review.wentWell} onSave={(v) => setReview(ws, { wentWell: v })} placeholder="Wins worth repeating" />
-        <Area label="What got in the way?" value={review.blockers} onSave={(v) => setReview(ws, { blockers: v })} placeholder="Blockers • Triggers" />
-        <Area label="One change for next week" value={review.change} onSave={(v) => setReview(ws, { change: v })} placeholder="Small, specific, doable" />
-      </div>
+      {lastChange && (
+        <p className="mb-2 flex items-start gap-2 rounded-xl bg-accent/15 px-3 py-2 text-xs text-brand dark:text-slate-200">
+          <Target size={14} className="mt-0.5 shrink-0 text-amber-700 dark:text-accent" />
+          <span>
+            <span className="font-semibold">Last week you planned:</span> {lastChange}
+          </span>
+        </p>
+      )}
+      <ul className="flex flex-col gap-2" aria-label="Review questions">
+        {QUESTIONS.map((x) => (
+          <li key={x.key}>
+            <PromptButton title={x.title} sub={x.sub} text={review[x.key]} Icon={x.Icon} onClick={() => setOpen(x.key)} />
+          </li>
+        ))}
+      </ul>
+      {q && (
+        <NoteSheet
+          key={`${ws}-${q.key}`}
+          title={q.title}
+          sub={`${q.sub} • Week of ${fmtLong(ws)}`}
+          placeholder={q.placeholder}
+          initial={review[q.key] ?? ''}
+          max={2000}
+          onClose={() => setOpen(null)}
+          onSave={(v) => {
+            setReview(ws, { [q.key]: v })
+            notify(v ? 'Saved' : 'Cleared')
+          }}
+        />
+      )}
       <button
         onClick={() => {
           setReview(ws, { completedAt: done ? undefined : Date.now() })
@@ -379,23 +408,12 @@ function ReflectionForm({ ws }: { ws: string }) {
   )
 }
 
-function Area({ label, value, onSave, placeholder }: { label: string; value?: string; onSave: (v: string) => void; placeholder: string }) {
-  const [text, setText] = useState(value ?? '')
-  return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
-      <textarea
-        value={text}
-        rows={2}
-        maxLength={240}
-        placeholder={placeholder}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => text.trim() !== (value ?? '') && onSave(text.trim())}
-        className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-brand outline-none placeholder:text-slate-400 focus:border-brand focus:bg-white dark:border-night-line dark:bg-night dark:text-white dark:focus:border-accent"
-      />
-    </label>
-  )
-}
+type QKey = 'wentWell' | 'blockers' | 'change'
+const QUESTIONS: { key: QKey; title: string; sub: string; placeholder: string; Icon: LucideIcon }[] = [
+  { key: 'wentWell', title: 'What went well?', sub: 'Wins worth repeating', placeholder: 'This week, what worked was…', Icon: Sun },
+  { key: 'blockers', title: 'What got in the way?', sub: 'Blockers • Triggers', placeholder: 'What pulled me off plan, and why…', Icon: CloudRain },
+  { key: 'change', title: 'One change for next week', sub: 'Small, specific, doable', placeholder: 'Next week I will…', Icon: Sprout },
+]
 
 function PlanNextWeek({ ws }: { ws: string }) {
   const { data, setPriorities } = useStore()
@@ -451,7 +469,7 @@ function PlanNextWeek({ ws }: { ws: string }) {
                     if (v !== p.note) save(list.map((x, j) => (j === i ? { ...x, note: v } : x)))
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                  className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-brand outline-none focus:border-brand focus:bg-white dark:border-night-line dark:bg-night dark:text-white dark:focus:border-accent"
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-brand outline-none focus:border-brand focus:bg-white dark:border-night-line dark:bg-night dark:text-white dark:placeholder:text-slate-500 dark:focus:border-accent dark:focus:bg-night-card"
                 />
               </li>
             )

@@ -151,6 +151,20 @@ export interface Settings {
   /** First-run checklist dismissed */
   onboardingDone?: boolean
   demoLoaded?: boolean
+  /** Dashboard widget layout (synced, so it matches on every device) */
+  dashboard?: DashboardLayout
+}
+
+export type WidgetId = 'kpis' | 'facets' | 'goals' | 'insights' | 'trend' | 'calendar' | 'habits' | 'weekday' | 'mix' | 'wins' | 'blocks'
+
+export interface DashboardLayout {
+  /** Every widget in the user's order */
+  order: WidgetId[]
+  /** Kept at the top, in order */
+  pinned: WidgetId[]
+  hidden: WidgetId[]
+  /** Unpinned widgets move up when they need attention */
+  smart: boolean
 }
 
 /** Bookkeeping for cross-device sync (set automatically, never by hand). */

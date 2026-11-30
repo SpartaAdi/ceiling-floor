@@ -150,8 +150,8 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
         const part = partOf(b)
         const header = (i === 0 || partOf(blocks[i - 1]) !== part) && blocks.length > 4 && (
           <li key={`h-${part}`} className="flex items-baseline justify-between px-1 pb-0.5 pt-2 first:pt-0" aria-label={`${part} • ${parts.get(part)!.done} of ${parts.get(part)!.total} done`}>
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{part}</span>
-            <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-400">{part}</span>
+            <span className="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-400">
               {parts.get(part)!.done}/{parts.get(part)!.total} done
             </span>
           </li>

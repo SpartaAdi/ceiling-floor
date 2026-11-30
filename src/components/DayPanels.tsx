@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { ArrowRight, CloudRain, Crosshair, Heart, Lightbulb, Moon, Pencil, Sparkles, Sun } from 'lucide-react'
+import { ArrowRight, CloudRain, Crosshair, Heart, Lightbulb, Moon, Sparkles, Sun } from 'lucide-react'
 import type { Block, DayLog, FacetId, Reflection } from '../types'
 import { HOUR_FACETS, blockMinutes, facetOfCategory, fmtH } from '../lib/facets'
 import { effectiveStatus } from '../lib/stats'
 import { endMin, fmt12, fmtLong, nowMin, overnight, toMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { BottomSheet, Card, Kbd, Label, cx } from './ui'
+import { NoteSheet, PromptButton } from './NotePad'
 
 const fmtDur = (mins: number) => {
   const h = Math.floor(mins / 60)
@@ -181,34 +182,7 @@ export function ReflectionCard({ date, day }: { date: string; day?: DayLog }) {
           const text = r[p.key]
           return (
             <li key={p.key}>
-              <button
-                onClick={() => setOpen(p.key)}
-                aria-label={`${p.title}${text ? ' • written' : ''}`}
-                className={cx(
-                  'flex w-full items-start gap-3 rounded-xl border-2 px-3 py-2.5 text-left transition-colors',
-                  text
-                    ? 'border-slate-200 bg-white hover:border-brand dark:border-night-line dark:bg-night dark:hover:border-accent'
-                    : 'border-dashed border-slate-200 hover:border-brand hover:bg-slate-50 dark:border-night-line dark:hover:border-accent dark:hover:bg-night',
-                )}
-              >
-                <span
-                  className={cx(
-                    'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg',
-                    text ? 'bg-ceiling/10 text-ceiling-ink' : 'bg-slate-100 text-slate-600 dark:text-slate-400 dark:bg-night',
-                  )}
-                >
-                  <p.Icon size={15} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-brand dark:text-white">{p.title}</span>
-                  {text ? (
-                    <span className="line-clamp-2 whitespace-pre-line text-xs leading-relaxed text-slate-600 dark:text-slate-300">{text.replace(/\n\s*\n+/g, '\n')}</span>
-                  ) : (
-                    <span className="block text-xs text-slate-600 dark:text-slate-400">{p.sub} • Click to write</span>
-                  )}
-                </span>
-                <Pencil size={14} className="mt-1 shrink-0 text-slate-300" />
-              </button>
+              <PromptButton title={p.title} sub={p.sub} text={text} Icon={p.Icon} onClick={() => setOpen(p.key)} />
             </li>
           )
         })}
@@ -218,9 +192,7 @@ export function ReflectionCard({ date, day }: { date: string; day?: DayLog }) {
   )
 }
 
-const MAX_NOTE = 5000
-
-/** Full-size notepad for one reflection prompt. ⌘/Ctrl + Enter saves; Esc cancels. */
+/** Full-size notepad for one reflection prompt. */
 function WriteDialog({
   date,
   prompt,
@@ -233,52 +205,19 @@ function WriteDialog({
   onClose: () => void
 }) {
   const { setReflection, notify } = useStore()
-  const [text, setText] = useState(initial)
-  const changed = text.trim() !== initial.trim()
-  const save = () => {
-    setReflection(date, prompt.key, text)
-    if (prompt.key === 'bother') setReflection(date, 'why', '') // merged into one field
-    notify(text.trim() ? 'Saved' : 'Cleared')
-    onClose()
-  }
   return (
-    <BottomSheet open onClose={onClose} title={prompt.title} sub={`${prompt.sub} • ${fmtLong(date)}`} wide>
-      <textarea
-        autoFocus
-        value={text}
-        maxLength={MAX_NOTE}
-        placeholder={prompt.placeholder}
-        aria-label={prompt.title}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault()
-            save()
-          }
-        }}
-        className="min-h-[300px] w-full resize-y rounded-2xl border border-slate-200 bg-white p-4 text-[15px] leading-relaxed text-brand outline-none placeholder:text-slate-400 focus:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:focus:border-accent"
-      />
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          {text.length.toLocaleString()}/{MAX_NOTE.toLocaleString()} • <Kbd>⌘</Kbd> <Kbd>Enter</Kbd> to save
-        </span>
-        <div className="ml-auto flex gap-2">
-          <button
-            onClick={onClose}
-            className="h-11 rounded-xl border-2 border-slate-200 px-4 text-sm font-semibold text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-300"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={save}
-            disabled={!changed}
-            className="h-11 rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-2 disabled:opacity-40 dark:bg-accent dark:text-brand"
-          >
-            Save
-          </button>
-        </div>
-      </div>
-    </BottomSheet>
+    <NoteSheet
+      title={prompt.title}
+      sub={`${prompt.sub} • ${fmtLong(date)}`}
+      placeholder={prompt.placeholder}
+      initial={initial}
+      onClose={onClose}
+      onSave={(text) => {
+        setReflection(date, prompt.key, text)
+        if (prompt.key === 'bother') setReflection(date, 'why', '') // merged into one field
+        notify(text ? 'Saved' : 'Cleared')
+      }}
+    />
   )
 }
 

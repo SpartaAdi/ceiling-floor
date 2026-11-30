@@ -12,8 +12,11 @@ import {
   Flame,
   Info,
   Lightbulb,
+  LayoutGrid,
   Minus,
+  Pin,
   ShieldCheck,
+  SlidersHorizontal,
   Sprout,
   Target,
   ThumbsDown,
@@ -60,6 +63,39 @@ import { Card, CardTitle, EmptyState, MODE_META, PageHeader, Segmented, cx } fro
 import { useNav } from '../nav'
 import { GoalRow } from '../components/GoalBits'
 import { activeGoals, evaluateGoal } from '../lib/goals'
+import { WIDGET_BY_ID, arrange, resolveLayout, type Placed, type Signals } from '../lib/dashboardLayout'
+import type { WidgetId } from '../types'
+import { CustomizeSheet } from '../components/DashboardCustomize'
+
+const UNITS = { full: [2, 6], half: [1, 3], third: [1, 2] } as const
+const MD_SPAN: Record<number, string> = { 1: 'md:col-span-1', 2: 'md:col-span-2' }
+const XL_SPAN: Record<number, string> = { 2: 'xl:col-span-2', 3: 'xl:col-span-3', 4: 'xl:col-span-4', 5: 'xl:col-span-5', 6: 'xl:col-span-6' }
+
+/** Lay widgets into rows (2 columns on tablet, 6 units on desktop); the last widget in a short row stretches so there are no gaps. */
+function pack(placed: Placed[]) {
+  const spans = (cols: number, unit: 0 | 1) => {
+    const out: number[] = []
+    let row: number[] = []
+    let used = 0
+    const close = () => {
+      if (row.length) out[row[row.length - 1]] += cols - used
+      row = []
+      used = 0
+    }
+    placed.forEach((p, i) => {
+      const w = UNITS[WIDGET_BY_ID[p.id].size][unit]
+      if (used + w > cols) close()
+      out[i] = w
+      row.push(i)
+      used += w
+    })
+    close()
+    return out
+  }
+  const md = spans(2, 0)
+  const xl = spans(6, 1)
+  return placed.map((p, i) => ({ ...p, md: md[i], xl: xl[i] }))
+}
 
 const MODE_HEX = { ceiling: '#10B981', floor: '#F59E0B', miss: '#F43F5E' }
 
@@ -106,6 +142,110 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
   const targets = facetTargets(data)
   const growthTarget = GROWTH_FACETS.reduce((a, f) => a + targets[f.id], 0)
 
+  const { setDashboard } = useStore()
+  const [customizing, setCustomizing] = useState(false)
+  const layout = resolveLayout(data.settings.dashboard)
+  const signals = useMemo<Signals>(() => {
+    const out: Signals = {}
+    const attention = activeGoals(data).filter((g) => ['behind', 'off-track'].includes(evaluateGoal(data, g, today).status)).length
+    if (attention) out.goals = { score: 3, reason: `${attention} goal${attention > 1 ? 's' : ''} need${attention > 1 ? '' : 's'} attention` }
+    const bad = m.insights.filter((i) => i.tone === 'bad').length
+    if (bad) out.insights = { score: 2, reason: `${bad} thing${bad > 1 ? 's' : ''} to fix` }
+    const low = weakest(m.report)[0]
+    if (low && low.total >= 3 && low.pct < 60) out.blocks = { score: 1, reason: `${low.title} missed most` }
+    const recentMiss = [0, 1, 2].some((n) => data.days[addDays(today, -n)]?.mode === 'miss')
+    if (recentMiss) out.calendar = { score: 1, reason: 'Miss day in the last 3 days' }
+    if (!m.wins.length) out.wins = { score: -2 }
+    if (!m.bd.total) {
+      out.weekday = { score: -2 }
+      out.mix = { score: -2 }
+    }
+    return out
+  }, [data, today, m])
+  const placed = arrange(layout, signals)
+  const packed = pack(placed)
+
+  const widget = (id: WidgetId): ReactNode => {
+    switch (id) {
+      case 'kpis':
+        return (
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+              <Kpi
+                icon={<Target size={18} className="text-brand dark:text-accent" />}
+                label="Life Score"
+                value={m.life === null ? '—' : `${m.life}`}
+                unit={m.life === null ? '' : '/100'}
+                sub="Avg execution • All facets"
+                delta={m.life !== null && m.prevLife !== null ? m.life - m.prevLife : null}
+                deltaFmt={(d) => `${d > 0 ? '+' : ''}${d} pts`}
+              />
+              <Kpi
+                icon={<Sprout size={18} className="text-ceiling-ink" />}
+                label="Growth Hours"
+                value={fmtH(m.growth)}
+                sub={`Deep • Fitness • Mind • Reading`}
+                delta={m.prevGrowth !== null ? m.growth - m.prevGrowth : null}
+                deltaFmt={(d) => `${d > 0 ? '+' : '−'}${fmtH(Math.abs(d))}`}
+              />
+              <Kpi
+                icon={<CheckCircle2 size={18} className="text-ceiling-ink" />}
+                label="Ceiling Rate"
+                value={`${m.bd.pCeiling}%`}
+                sub={`${m.bd.ceiling} Ceiling • ${m.bd.floor} Floor • ${m.bd.miss} Miss`}
+                delta={m.prevBd && m.prevBd.total ? m.bd.pCeiling - m.prevBd.pCeiling : null}
+                deltaFmt={(d) => `${d > 0 ? '+' : ''}${d} pts`}
+              />
+              <Kpi icon={<Flame size={18} className="text-floor-ink" />} label="Non-Miss Streak" value={`${streak.current}`} unit=" days" sub={`Best • ${streak.best} days`} />
+              <Kpi icon={<Trophy size={18} className="text-amber-600 dark:text-accent" />} label="Green Weeks" value={`${gw.green}`} sub={`${gw.total} weeks closed`} />
+            </div>
+        )
+      case 'facets':
+        return (
+            <section>
+              <div className="mb-3 flex items-end justify-between">
+                <div>
+                  <h2 className="text-lg font-bold text-brand dark:text-white">Life Facets</h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Hours vs weekly target • Partial credit from every ✓ and ✕ • {m.prevFacets ? 'Change vs previous period' : m.hasCur ? 'No previous period yet' : 'Log a day to compare'}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {FACETS.map((f) => (
+                  <FacetCard
+                    key={f.id}
+                    def={f}
+                    stat={m.facets[f.id]}
+                    prev={m.prevFacets?.[f.id] ?? null}
+                    rangeDays={m.rangeDays}
+                    target={targets[f.id]}
+                    series={series}
+                  />
+                ))}
+              </div>
+            </section>
+        )
+      case 'goals':
+        return <GoalsSummary today={today} />
+      case 'insights':
+        return <InsightsPanel insights={m.insights} />
+      case 'trend':
+        return <GrowthTrend series={series} target={growthTarget} />
+      case 'weekday':
+        return <WeekdayChart rows={m.weekday} />
+      case 'mix':
+        return <DayMix bd={m.bd} mc={m.mc} />
+      case 'wins':
+        return <WinsCard wins={m.wins} onOpenDay={onOpenDay} />
+      case 'calendar':
+        return <Heatmap today={today} onPick={onOpenDay} />
+      case 'habits':
+        return <HabitMatrix today={today} />
+      case 'blocks':
+        return <BlockReport stats={m.report} />
+    }
+  }
+
   return (
     <EarlyCtx.Provider value={!m.hasCur}>
       <PageHeader
@@ -123,85 +263,37 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
         }
       />
 
-      <div className="flex flex-col gap-5">
-        {/* KPI row */}
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
-          <Kpi
-            icon={<Target size={18} className="text-brand dark:text-accent" />}
-            label="Life Score"
-            value={m.life === null ? '—' : `${m.life}`}
-            unit={m.life === null ? '' : '/100'}
-            sub="Avg execution • All facets"
-            delta={m.life !== null && m.prevLife !== null ? m.life - m.prevLife : null}
-            deltaFmt={(d) => `${d > 0 ? '+' : ''}${d} pts`}
-          />
-          <Kpi
-            icon={<Sprout size={18} className="text-ceiling-ink" />}
-            label="Growth Hours"
-            value={fmtH(m.growth)}
-            sub={`Deep • Fitness • Mind • Reading`}
-            delta={m.prevGrowth !== null ? m.growth - m.prevGrowth : null}
-            deltaFmt={(d) => `${d > 0 ? '+' : '−'}${fmtH(Math.abs(d))}`}
-          />
-          <Kpi
-            icon={<CheckCircle2 size={18} className="text-ceiling-ink" />}
-            label="Ceiling Rate"
-            value={`${m.bd.pCeiling}%`}
-            sub={`${m.bd.ceiling} Ceiling • ${m.bd.floor} Floor • ${m.bd.miss} Miss`}
-            delta={m.prevBd && m.prevBd.total ? m.bd.pCeiling - m.prevBd.pCeiling : null}
-            deltaFmt={(d) => `${d > 0 ? '+' : ''}${d} pts`}
-          />
-          <Kpi icon={<Flame size={18} className="text-floor-ink" />} label="Non-Miss Streak" value={`${streak.current}`} unit=" days" sub={`Best • ${streak.best} days`} />
-          <Kpi icon={<Trophy size={18} className="text-amber-600 dark:text-accent" />} label="Green Weeks" value={`${gw.green}`} sub={`${gw.total} weeks closed`} />
-        </div>
-
-        {/* Life facets */}
-        <section>
-          <div className="mb-3 flex items-end justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-brand dark:text-white">Life Facets</h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                Hours vs weekly target • Partial credit from every ✓ and ✕ • {m.prevFacets ? 'Change vs previous period' : m.hasCur ? 'No previous period yet' : 'Log a day to compare'}
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {FACETS.map((f) => (
-              <FacetCard
-                key={f.id}
-                def={f}
-                stat={m.facets[f.id]}
-                prev={m.prevFacets?.[f.id] ?? null}
-                rangeDays={m.rangeDays}
-                target={targets[f.id]}
-                series={series}
-              />
-            ))}
-          </div>
-        </section>
-
-        <GoalsSummary today={today} />
-
-        {/* Insights + weekly trend */}
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <InsightsPanel insights={m.insights} />
-          <GrowthTrend series={series} target={growthTarget} />
-        </div>
-
-        {/* Weekday + day mix + wins */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <WeekdayChart rows={m.weekday} />
-          <DayMix bd={m.bd} mc={m.mc} />
-          <WinsCard wins={m.wins} onOpenDay={onOpenDay} />
-        </div>
-
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          <Heatmap today={today} onPick={onOpenDay} />
-          <HabitMatrix today={today} />
-        </div>
-
-        <BlockReport stats={m.report} />
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate text-xs text-slate-600 dark:text-slate-400">
+          {layout.smart ? 'Pinned first • Then what needs attention' : 'Pinned first • Then your order'}
+        </p>
+        <button
+          onClick={() => setCustomizing(true)}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-brand hover:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:hover:border-accent"
+        >
+          <SlidersHorizontal size={15} /> Customize
+        </button>
       </div>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-6">
+        {packed.map(({ id, pinned, reason, md, xl }) => (
+          <div key={id} data-widget={id} className={cx('flex min-w-0 flex-col', MD_SPAN[md], XL_SPAN[xl])}>
+            {(pinned || reason) && (
+              <p className={cx('mb-1.5 flex items-center gap-1 px-1 text-[11px] font-semibold', reason ? 'text-floor-ink' : 'text-slate-600 dark:text-slate-400')}>
+                {reason ? <ArrowUpRight size={12} /> : <Pin size={11} />}
+                {reason ?? 'Pinned'}
+              </p>
+            )}
+            <div className="flex-1 [&>*]:h-full">{widget(id)}</div>
+          </div>
+        ))}
+        {packed.length === 0 && (
+          <div className="md:col-span-2 xl:col-span-6">
+            <EmptyState icon={<LayoutGrid size={22} />} title="Every widget is hidden" tip="Show the reports you want back on your dashboard" action={{ label: 'Customize', onClick: () => setCustomizing(true) }} />
+          </div>
+        )}
+      </div>
+      {customizing && <CustomizeSheet layout={layout} placed={placed} onChange={setDashboard} onClose={() => setCustomizing(false)} />}
     </EarlyCtx.Provider>
   )
 }

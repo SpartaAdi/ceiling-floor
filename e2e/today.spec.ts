@@ -178,7 +178,7 @@ test('check-in: prompts open a writing dialog, save long notes, feed tomorrow', 
   await prompts.getByRole('button', { name: /^What's bothering me & why/ }).click()
   await page.getByRole('textbox', { name: "What's bothering me & why" }).fill('should not save')
   await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect(prompts.getByRole('button', { name: /^What's bothering me & why/ })).toContainText('Click to write')
+  await expect(prompts.getByRole('button', { name: /^What's bothering me & why/ })).toContainText('Tap to write')
 
   // ⌘+Enter saves
   await prompts.getByRole('button', { name: /^Focus for tomorrow/ }).click()

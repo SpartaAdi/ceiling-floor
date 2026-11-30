@@ -100,7 +100,7 @@ export function WeekBar({
                 {fromKey(d.key).getDate()}
               </span>
               <span className={cx('text-[9px] font-semibold uppercase', m ? m.text : p ? cx(p.text, 'opacity-80') : 'text-transparent')}>
-                {m?.label ?? (p ? <><span className="md:hidden">{p.label}</span><span className="hidden md:inline">Plan {p.label}</span></> : '—')}
+                {m?.label ?? (p ? <><span className="md:hidden">{p.label}</span><span className="hidden md:inline">Plan {p.label}</span></> : '\u00a0')}
               </span>
             </button>
           )

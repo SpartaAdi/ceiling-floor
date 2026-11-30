@@ -102,7 +102,7 @@ export function DayScreen({
                 onClick={() => setDate(today)}
                 disabled={isToday}
                 title="Jump to today (T)"
-                className="flex h-10 items-center gap-1.5 border-x border-slate-200 px-3 text-sm font-semibold text-brand disabled:text-slate-400 dark:border-night-line dark:text-white dark:disabled:text-slate-500"
+                className="flex h-10 items-center gap-1.5 border-x border-slate-200 px-3 text-sm font-semibold text-brand disabled:text-slate-500 dark:border-night-line dark:text-white dark:disabled:text-slate-400"
               >
                 <CalendarDays size={15} /> Today
               </button>

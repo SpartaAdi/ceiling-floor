@@ -20,10 +20,19 @@ test('weekly review: nudge, scorecard, reflect, plan next week', async ({ page, 
 
   // Reflect
   await main.getByRole('radiogroup', { name: 'Week rating' }).getByRole('radio', { name: /^4/ }).click()
-  await main.getByLabel('What went well?').fill('Deep blocks before noon')
-  await main.getByLabel('What got in the way?').fill('Late nights')
-  await main.getByLabel('One change for next week').fill('Phone out by 21:30')
-  await main.getByLabel('One change for next week').blur()
+  const answers: [string, string][] = [
+    ['What went well?', 'Deep blocks before noon'],
+    ['What got in the way?', 'Late nights'],
+    ['One change for next week', 'Phone out by 21:30'],
+  ]
+  for (const [q, a] of answers) {
+    await main.getByRole('button', { name: q, exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: q })
+    await sheet.getByRole('textbox', { name: q }).fill(a)
+    await sheet.getByRole('button', { name: 'Save' }).click()
+    await expect(sheet).toBeHidden()
+    await expect(main.getByRole('button', { name: `${q} • written` })).toContainText(a)
+  }
 
   // Plan next week: replace demo priorities with Fitness
   for (const name of ['Deep Work', 'Reading']) {
@@ -41,7 +50,7 @@ test('weekly review: nudge, scorecard, reflect, plan next week', async ({ page, 
 
   // Persisted + priorities show on Today
   await page.reload()
-  await expect(main.getByLabel('What went well?')).toHaveValue('Deep blocks before noon')
+  await expect(main.getByRole('button', { name: 'What went well? • written' })).toContainText('Deep blocks before noon')
   await nav(page, 'Today').click()
   await expect(page.getByText('Weekly review due')).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Week Priorities' })).toBeVisible()
@@ -49,12 +58,12 @@ test('weekly review: nudge, scorecard, reflect, plan next week', async ({ page, 
 
   // Week navigation
   await nav(page, 'Review').click()
-  await main.getByRole('button', { name: 'Previous week' }).click()
+  await main.getByRole('button', { name: 'Previous week', exact: true }).click()
   await expect(main.getByText(/^Reviewed/)).toBeVisible() // demo week 2 back is reviewed
-  await main.getByRole('button', { name: 'Next week' }).click()
-  await main.getByRole('button', { name: 'Next week' }).click()
+  await main.getByRole('button', { name: 'Next week', exact: true }).click()
+  await main.getByRole('button', { name: 'Next week', exact: true }).click()
   await expect(main.locator('header').getByText('This week', { exact: true })).toBeVisible()
-  await expect(main.getByRole('button', { name: 'Next week' })).toBeDisabled()
+  await expect(main.getByRole('button', { name: 'Next week', exact: true })).toBeDisabled()
 })
 
 test('review on an empty week explains what to do', async ({ page, errors: _ }) => {

@@ -134,7 +134,7 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
             <Meter key={m.key} label={m.label} unit={m.unit} value={total[m.key]} range={targets[m.key]} />
           ))}
         </div>
-        <p className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+        <p className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400">
           <Sparkles size={11} /> Rough estimates from portions • No weighing needed
         </p>
       </section>
@@ -216,7 +216,7 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
                     <span className="block truncate text-xs text-slate-600 dark:text-slate-400">
                       {summary || (suggestLight ? 'Ate out earlier • Light dinner suggested' : slot.details)}
                     </span>
-                    {n.kcal > 0 && <span className="block text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{est(n)}</span>}
+                    {n.kcal > 0 && <span className="block text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-400">{est(n)}</span>}
                   </span>
                 </button>
                 {state === 'open' ? (
@@ -343,7 +343,7 @@ function MealSheet({ date, slot, suggestLight, eatOutsUsed, onClose }: { date: s
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-brand dark:text-white">{adjustFood && on ? `${o.label} • ${qtyLabel(adjustFood, s)}` : o.label}</span>
                       {o.details && <span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-400">{o.details}</span>}
-                      {n.kcal > 0 && <span className="block text-[11px] tabular-nums text-slate-500 dark:text-slate-400">{est(n)}</span>}
+                      {n.kcal > 0 && <span className="block text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{est(n)}</span>}
                       {tag && <span className={cx('mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold', tag.c)}>{tag.t}</span>}
                     </span>
                   </button>
