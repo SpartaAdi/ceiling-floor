@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppData, Block, BlockStatus, DashboardLayout, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
+import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
@@ -10,6 +10,7 @@ import { defaultMealPlan } from '../data/defaults'
 import { mergeData, stampChanges } from '../sync/merge'
 import { withDemoData, withoutDemoData } from '../lib/demo'
 import { setCustomFoods, type Food } from '../data/foods'
+import { setCategorySettings } from '../lib/categories'
 
 type Draft = (d: AppData) => void
 
@@ -53,6 +54,10 @@ interface Store {
   setReminders: (r: Reminders) => void
   setOnboardingDone: (done: boolean) => void
   setDashboard: (layout: DashboardLayout | undefined) => void
+  addCategory: (c: CustomCategory) => void
+  /** Your own: deleted. Built-in: hidden from the picker. Blocks keep their category. */
+  removeCategory: (id: string) => void
+  restoreCategories: () => void
   logMeal: (date: string, slotId: string, log: MealLog | undefined) => void
   setWater: (date: string, glasses: number) => void
   /** Timed food log (anything outside the planned meals) */
@@ -79,6 +84,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const toastTimer = useRef<number | undefined>(undefined)
   // Personal foods are searchable/estimable everywhere (cheap; runs on every render)
   setCustomFoods(data.myFoods)
+  setCategorySettings(data.settings.categories, data.settings.hiddenCategories)
 
   useEffect(() => {
     storage.load().then((loaded) => {
@@ -370,6 +376,24 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setOnboardingDone: (done) =>
         mutate((d) => {
           d.settings.onboardingDone = done || undefined
+        }),
+
+      addCategory: (c) =>
+        mutate((d) => {
+          d.settings.categories = [...(d.settings.categories ?? []).filter((x) => x.id !== c.id), c]
+        }),
+
+      removeCategory: (id) =>
+        mutate((d) => {
+          if (d.settings.categories?.some((x) => x.id === id)) {
+            d.settings.categories = d.settings.categories.filter((x) => x.id !== id)
+            if (!d.settings.categories.length) delete d.settings.categories
+          } else d.settings.hiddenCategories = [...new Set([...(d.settings.hiddenCategories ?? []), id])]
+        }),
+
+      restoreCategories: () =>
+        mutate((d) => {
+          delete d.settings.hiddenCategories
         }),
 
       setDashboard: (layout) =>

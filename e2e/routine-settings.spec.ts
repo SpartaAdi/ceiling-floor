@@ -18,7 +18,7 @@ test('routine editor: add, edit, delete blocks; snapshots protect history', asyn
   await dlg.getByLabel('End').fill('23:30')
   await dlg.getByLabel(/^Title/).fill('Stretch Break')
   await dlg.getByLabel(/^Details/).fill('Neck • Back')
-  await dlg.getByRole('button', { name: 'Fitness' }).click()
+  await dlg.getByRole('radio', { name: 'Fitness' }).click()
   await dlg.getByRole('button', { name: 'Save block' }).click()
   await expect(page.getByText('Weekday Ceiling • 15 blocks')).toBeVisible()
 
@@ -149,4 +149,51 @@ test('meal plan editor: change options and water target, reset to chart', async 
   await page.getByRole('button', { name: 'Reset to my chart' }).click()
   await page.getByRole('button', { name: 'Tap to confirm' }).click()
   await expect(page.locator('input[value="Classic thali"]')).toBeVisible()
+})
+
+test('categories: Relax is built in, add your own, remove and restore', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T12:00:00')
+  await nav(page, 'Routine').click()
+  await page.getByRole('button', { name: 'Add block' }).click()
+  const dlg = page.getByRole('dialog', { name: 'New block' })
+  const cats = dlg.getByRole('radiogroup', { name: 'Category' })
+  await expect(cats.getByRole('radio', { name: 'Relax' })).toBeVisible()
+
+  // Add "Chores" that counts toward Family hours
+  await dlg.getByRole('button', { name: 'New' }).click()
+  const form = dlg.getByRole('group', { name: 'New category' })
+  await form.getByLabel('Category name').fill('Relax')
+  await expect(form.getByText('You already have “Relax”')).toBeVisible()
+  await expect(form.getByRole('button', { name: 'Add category' })).toBeDisabled()
+  await form.getByLabel('Category name').fill('Chores')
+  await form.getByRole('radio', { name: 'Colour #F97316' }).click()
+  await form.getByRole('radio', { name: 'Family' }).click()
+  await form.getByRole('button', { name: 'Add category' }).click()
+  await expect(cats.getByRole('radio', { name: 'Chores' })).toHaveAttribute('aria-checked', 'true')
+
+  await dlg.getByLabel(/^Title/).fill('House chores')
+  await dlg.getByLabel('Start').fill('23:00')
+  await dlg.getByLabel('End').fill('23:30')
+  await dlg.getByRole('button', { name: 'Save block' }).click()
+  await expect(page.getByRole('button', { name: 'Edit House chores' })).toBeVisible()
+
+  // Remove a built-in and your own (two taps each); Sleep is locked
+  await page.getByRole('button', { name: 'Add block' }).click()
+  await dlg.getByRole('button', { name: 'Edit categories' }).click()
+  const edit = dlg.getByRole('group', { name: 'Category' })
+  await expect(edit.getByRole('button', { name: 'Remove Sleep' })).toHaveCount(0)
+  await edit.getByRole('button', { name: 'Remove Office' }).click()
+  await edit.getByRole('button', { name: 'Confirm remove Office' }).click()
+  await edit.getByRole('button', { name: 'Remove Chores' }).click()
+  await expect(dlg.getByText(/1 block use it/)).toBeVisible()
+  await edit.getByRole('button', { name: 'Confirm remove Chores' }).click()
+  await dlg.getByRole('button', { name: 'Done' }).click()
+  await expect(cats.getByRole('radio', { name: 'Office' })).toHaveCount(0)
+  await expect(cats.getByRole('radio', { name: 'Chores' })).toHaveCount(0)
+
+  // Restore built-ins; survives a reload
+  await dlg.getByRole('button', { name: 'Edit categories' }).click()
+  await dlg.getByRole('button', { name: 'Restore 1 removed' }).click()
+  await dlg.getByRole('button', { name: 'Done' }).click()
+  await expect(cats.getByRole('radio', { name: 'Office' })).toBeVisible()
 })

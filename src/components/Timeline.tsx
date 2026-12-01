@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, X } from 'lucide-react'
 import type { Block, BlockStatus, DayLog } from '../types'
-import { CATEGORY_META } from '../data/defaults'
+import { categoryMeta } from '../lib/categories'
 import { durationLabel, endMin, nowMin, overnight, toMin } from '../lib/time'
 import { effectiveStatus } from '../lib/stats'
 import { useStore } from '../store/AppStore'
@@ -100,7 +100,7 @@ function BlockRow({
   onSet: (s: BlockStatus) => void
   extra?: ReactNode
 }) {
-  const cat = CATEGORY_META[block.category] ?? CATEGORY_META.work
+  const cat = categoryMeta(block.category)
   const swipe = useSwipe(readOnly ? undefined : (dir) => onSet(dir === 'right' ? 'completed' : 'missed'))
   return (
     <li data-now={isNow || undefined} className="relative scroll-mt-24">
@@ -129,7 +129,7 @@ function BlockRow({
           <Time12 hhmm={block.end} end className="block text-xs text-slate-600 dark:text-slate-400" />
           {overnight(block.start, block.end) && <span className="sr-only">next morning</span>}
         </div>
-        <span className={cx('h-10 w-1 shrink-0 rounded-full', cat.dot)} aria-hidden />
+        <span className="h-10 w-1 shrink-0 rounded-full" style={{ background: cat.color }} aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3

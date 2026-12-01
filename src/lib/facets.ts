@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import { BookOpen, Brain, Dumbbell, Heart, HeartPulse, Leaf, Moon, Salad } from 'lucide-react'
 import type { AppData, Block, Category, FacetId, TemplateKey } from '../types'
 import { endMin, toMin } from './time'
+import { customFacet } from './categories'
 
 export interface FacetDef {
   id: FacetId
@@ -32,7 +33,7 @@ export const HOUR_FACETS = FACETS.filter((f) => f.metric === 'hours')
 export const GROWTH_FACETS = FACETS.filter((f) => f.growth)
 export const ADHERENCE_TARGET = 80
 
-export const facetOfCategory = (c: Category): FacetId | undefined => FACETS.find((f) => f.categories.includes(c))?.id
+export const facetOfCategory = (c: Category): FacetId | undefined => FACETS.find((f) => f.categories.includes(c))?.id ?? customFacet(c)
 
 export const blockMinutes = (b: Block) => Math.max(0, endMin(b.start, b.end) - toMin(b.start))
 

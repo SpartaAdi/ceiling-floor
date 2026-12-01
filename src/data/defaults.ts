@@ -1,4 +1,4 @@
-import type { AppData, Block, Category, Habit, MealPlan, Settings, TemplateKey } from '../types'
+import type { AppData, Block, BuiltInCategory, Category, Habit, MealPlan, Settings, TemplateKey } from '../types'
 
 type Row = [start: string, end: string, title: string, details: string, category: Category]
 
@@ -230,17 +230,19 @@ export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
   'weekend-floor': 'Weekend Floor',
 }
 
-export const CATEGORY_META: Record<Category, { label: string; dot: string }> = {
-  deep: { label: 'Deep Work', dot: 'bg-blue-700' },
-  fitness: { label: 'Fitness', dot: 'bg-teal-600' },
-  mind: { label: 'Mindfulness', dot: 'bg-orange-700' },
-  learning: { label: 'Reading', dot: 'bg-lime-600' },
-  health: { label: 'Health', dot: 'bg-cyan-500' },
-  care: { label: 'Self-care', dot: 'bg-cyan-300' },
-  family: { label: 'Family', dot: 'bg-pink-500' },
-  meal: { label: 'Meals', dot: 'bg-yellow-700' },
-  work: { label: 'Office', dot: 'bg-slate-400' },
-  rest: { label: 'Sleep', dot: 'bg-slate-600' },
+/** Built-in categories. Colours are hex so your own categories render the same way. */
+export const CATEGORY_META: Record<BuiltInCategory, { label: string; color: string }> = {
+  deep: { label: 'Deep Work', color: '#1D4ED8' },
+  fitness: { label: 'Fitness', color: '#0D9488' },
+  mind: { label: 'Mindfulness', color: '#C2410C' },
+  learning: { label: 'Reading', color: '#65A30D' },
+  health: { label: 'Health', color: '#06B6D4' },
+  care: { label: 'Self-care', color: '#67E8F9' },
+  family: { label: 'Family', color: '#EC4899' },
+  meal: { label: 'Meals', color: '#A16207' },
+  work: { label: 'Office', color: '#94A3B8' },
+  relax: { label: 'Relax', color: '#38BDF8' },
+  rest: { label: 'Sleep', color: '#475569' },
 }
 
-export const CATEGORIES = Object.keys(CATEGORY_META) as Category[]
+export const BUILT_IN_CATEGORIES = Object.keys(CATEGORY_META) as BuiltInCategory[]

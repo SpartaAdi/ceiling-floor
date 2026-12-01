@@ -4,7 +4,8 @@ export type DayType = 'weekday' | 'weekend'
 export type TemplateKey = 'weekday-ceiling' | 'weekday-floor' | 'weekend-ceiling' | 'weekend-floor'
 export type BlockStatus = 'completed' | 'missed'
 
-export type Category =
+/** Built-in block categories; your own categories use ids like "cat-…". */
+export type BuiltInCategory =
   | 'deep'
   | 'fitness'
   | 'mind'
@@ -15,6 +16,19 @@ export type Category =
   | 'meal'
   | 'work'
   | 'rest'
+  | 'relax'
+
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export type Category = BuiltInCategory | (string & {})
+
+/** A category you added in Routine (synced with settings). */
+export interface CustomCategory {
+  id: string
+  label: string
+  color: string // hex
+  /** Life area its hours count toward on the dashboard (optional) */
+  facet?: FacetId
+}
 
 /** Major life areas the dashboard reports on. */
 export type FacetId = 'deep' | 'fitness' | 'mind' | 'learning' | 'family' | 'health' | 'nutrition' | 'sleep'
@@ -151,6 +165,10 @@ export interface Settings {
   /** First-run checklist dismissed */
   onboardingDone?: boolean
   demoLoaded?: boolean
+  /** Categories you added for routine blocks */
+  categories?: CustomCategory[]
+  /** Built-in categories you removed from the picker */
+  hiddenCategories?: string[]
   /** Dashboard widget layout (synced, so it matches on every device) */
   dashboard?: DashboardLayout
 }

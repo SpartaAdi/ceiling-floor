@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Moon, Pencil, Plus, RotateCcw, Trash2, Clock } from 'lucide-react'
-import type { Block, Category, FacetId, Habit, HabitKind, TemplateKey } from '../types'
+import type { Block, FacetId, Habit, HabitKind, TemplateKey } from '../types'
 import { FACETS, FACET_BY_ID } from '../lib/facets'
 import { useStore } from '../store/AppStore'
-import { CATEGORIES, CATEGORY_META, TEMPLATE_LABELS } from '../data/defaults'
+import { TEMPLATE_LABELS } from '../data/defaults'
+import { categoryMeta } from '../lib/categories'
+import { CategoryPicker } from '../components/CategoryPicker'
 import { durationLabel, endMin, fmt12, overnight, toMin } from '../lib/time'
 import { BottomSheet, Card, PageHeader, Time12, cx } from '../components/ui'
 import { MealsEditor } from '../components/MealsEditor'
@@ -109,7 +111,7 @@ function TemplateEditor({ tk }: { tk: TemplateKey }) {
                 <Time12 hhmm={b.start} className="block text-[13px] font-semibold text-brand dark:text-white" />
                 <Time12 hhmm={b.end} end className="block text-[11px] text-slate-600 dark:text-slate-400" />
               </div>
-              <span className={cx('h-9 w-1 shrink-0 rounded-full', CATEGORY_META[b.category]?.dot)} />
+              <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: categoryMeta(b.category).color }} />
               <button onClick={() => setEditing(b)} className="min-w-0 flex-1 text-left">
                 <div className="truncate text-[15px] font-semibold text-brand dark:text-white">{b.title}</div>
                 <div className="truncate text-xs text-slate-600 dark:text-slate-400">
@@ -216,28 +218,7 @@ function BlockFormBody({ tk, initial, onDone }: { tk: TemplateKey; initial: Bloc
           className={inputCls}
         />
       </Field>
-      <div>
-        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">Category</span>
-        <div className="flex flex-wrap gap-1.5">
-          {CATEGORIES.map((c: Category) => (
-            <button
-              type="button"
-              key={c}
-              onClick={() => set('category', c)}
-              aria-pressed={b.category === c}
-              className={cx(
-                'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium',
-                b.category === c
-                  ? 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand'
-                  : 'border-slate-200 text-slate-600 dark:border-night-line dark:text-slate-300',
-              )}
-            >
-              <span className={cx('size-2 rounded-full', CATEGORY_META[c].dot)} />
-              {CATEGORY_META[c].label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <CategoryPicker value={b.category} onChange={(c) => set('category', c)} />
       <button
         disabled={!valid}
         className="mt-2 min-h-12 rounded-2xl bg-brand text-sm font-bold text-white disabled:opacity-40 dark:bg-accent dark:text-brand"
