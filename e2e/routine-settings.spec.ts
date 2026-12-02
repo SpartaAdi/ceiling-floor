@@ -90,12 +90,12 @@ test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, 
 
   await page.getByRole('button', { name: /Clear All Data/ }).click()
   await page.getByRole('button', { name: /Tap again to confirm/ }).click()
-  await expect(page.getByText('0 logged days • Stored on device')).toBeVisible()
+  await expect(page.getByText('0 logged days • Last backup never')).toBeVisible()
 
   await page.locator('input[type=file]').setInputFiles(file)
   await expect(page.getByText('Replace all data?')).toBeVisible()
   await page.getByRole('button', { name: 'Replace' }).click()
-  await expect(page.getByText('1 logged days • Stored on device')).toBeVisible()
+  await expect(page.getByText('1 logged day • Last backup never')).toBeVisible()
 
   const bad = testInfo.outputPath('bad.json')
   writeFileSync(bad, '"not a backup"')
@@ -244,4 +244,33 @@ test('life areas: edit, add, delete and restore — Time Invested follows', asyn
   await page.reload()
   await page.getByRole('tab', { name: 'Life areas' }).click()
   await expect(list).toContainText('Books')
+})
+
+test('back up to iCloud or Drive opens the share sheet with the backup file; Today reminds weekly', async ({ page, errors: _ }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { shared: { name: string; size: number }[] }
+    w.shared = []
+    Object.defineProperty(navigator, 'canShare', { value: (d: { files?: File[] }) => !!d.files?.length, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: async (d: { files: File[] }) => void w.shared.push({ name: d.files[0].name, size: d.files[0].size }), configurable: true })
+  })
+  await openAt(page, '2026-11-18T12:00:00')
+  // 3 logged days and no backup yet → weekly reminder on Today
+  for (let i = 0; i < 3; i++) {
+    await modeTile(page, 'Floor').click()
+    await page.getByRole('button', { name: 'Previous day' }).click()
+  }
+  await page.keyboard.press('t')
+  const nudge = page.getByRole('region', { name: 'Backup reminder' })
+  await expect(nudge).toContainText('Last backup • Never')
+  await nudge.getByRole('button', { name: 'Back up' }).click()
+  await expect(page.getByRole('status')).toContainText('Backup saved')
+  await expect(nudge).toBeHidden()
+  const shared = await page.evaluate(() => (window as unknown as { shared: { name: string; size: number }[] }).shared)
+  expect(shared[0].name).toBe('ceiling-floor-backup-2026-11-18.json')
+  expect(shared[0].size).toBeGreaterThan(1000)
+
+  await nav(page, 'Settings').click()
+  await expect(page.getByText('3 logged days • Last backup today')).toBeVisible()
+  await page.getByRole('button', { name: /Back up to iCloud or Drive/ }).click()
+  await expect(page.getByRole('status')).toContainText('Backup saved')
 })

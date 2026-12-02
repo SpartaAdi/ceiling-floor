@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { Check, Trash2 } from 'lucide-react'
+import type { Block } from '../types'
+import { useStore } from '../store/AppStore'
+import { durationLabel, overnight, toMin } from '../lib/time'
+import { CategoryPicker } from './CategoryPicker'
+import { BottomSheet, cx } from './ui'
+
+const uid = () => `adhoc-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const inputCls =
+  'min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-brand outline-none placeholder:text-slate-500 focus:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:placeholder:text-slate-400 dark:focus:border-accent'
+const label = 'mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400'
+
+/** A fresh one-off block: the half hour that just ended (today), or 9–10 AM on other days. */
+export function newAdhocBlock(nowMinutes: number | null): Block {
+  const end = nowMinutes === null ? 10 * 60 : Math.max(30, Math.floor(nowMinutes / 15) * 15)
+  return { id: uid(), start: hhmm(end - 30), end: hhmm(end), title: '', details: '', category: 'relax', adhoc: true }
+}
+
+/**
+ * Quick add: log something unplanned on this day only (a walk, a call, a
+ * nap). Counts toward its category's life area; your templates stay as they are.
+ */
+export function QuickAddSheet({ date, initial, isNew, nowMinutes, onClose }: { date: string; initial: Block; isNew: boolean; nowMinutes: number | null; onClose: () => void }) {
+  const { data, addDayBlock, removeDayBlock, notify } = useStore()
+  const [b, setB] = useState<Block>(initial)
+  const prev = data.days[date]?.statuses[initial.id]
+  const ended = nowMinutes === null || toMin(b.end, true) <= nowMinutes || overnight(b.start, b.end)
+  // New blocks follow the times (ended → done) until you flip the switch yourself
+  const [manual, setManual] = useState<boolean | null>(isNew ? null : prev === 'completed')
+  const done = manual ?? ended
+  const [armed, setArmed] = useState(false)
+  const set = <K extends keyof Block>(k: K, v: Block[K]) => setB((p) => ({ ...p, [k]: v }))
+  const nextMorning = overnight(b.start, b.end) && b.end !== b.start && toMin(b.end) <= 12 * 60
+  const timeOk = toMin(b.end, true) > toMin(b.start) || nextMorning
+  const ok = b.title.trim().length > 0 && timeOk
+
+  return (
+    <BottomSheet open onClose={onClose} title={isNew ? 'Add a block' : 'Edit added block'} sub="This day only • Your routine stays as it is">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!ok) return
+          addDayBlock(date, { ...b, title: b.title.trim(), details: b.details.trim() }, done ? 'completed' : prev === 'missed' && !done ? 'missed' : undefined)
+          notify(isNew ? `${b.title.trim()} added` : 'Saved')
+          onClose()
+        }}
+      >
+        <label className="block">
+          <span className={label}>What did you do?</span>
+          <input autoFocus={isNew} value={b.title} maxLength={24} onChange={(e) => set('title', e.target.value)} placeholder="Evening walk, Call with Mom…" aria-label="Block title" className={inputCls} />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className={label}>Start</span>
+            <input type="time" required value={b.start} onChange={(e) => set('start', e.target.value)} aria-label="Start" className={inputCls} />
+          </label>
+          <label className="block">
+            <span className={label}>End</span>
+            <input type="time" required value={b.end} onChange={(e) => set('end', e.target.value)} aria-label="End" className={inputCls} />
+          </label>
+        </div>
+        {!timeOk ? (
+          <p className="-mt-1 text-xs text-miss-ink">End must be after start • or the next morning, by noon</p>
+        ) : (
+          <p className="-mt-1 text-xs text-slate-600 dark:text-slate-400">{nextMorning ? 'Ends next morning • ' : ''}{durationLabel(b.start, b.end)}</p>
+        )}
+        <label className="block">
+          <span className={label}>Note • optional</span>
+          <input value={b.details} maxLength={60} onChange={(e) => set('details', e.target.value)} placeholder="Park loop • No phone" aria-label="Block note" className={inputCls} />
+        </label>
+        <CategoryPicker value={b.category} onChange={(c) => set('category', c)} />
+        <button
+          type="button"
+          role="switch"
+          aria-checked={done}
+          onClick={() => setManual(!done)}
+          className="flex min-h-12 items-center gap-3 rounded-2xl border border-slate-200 px-3 text-left dark:border-night-line"
+        >
+          <span className={cx('flex size-7 items-center justify-center rounded-lg', done ? 'bg-ceiling-solid text-white' : 'bg-slate-100 text-slate-500 dark:bg-night')}>
+            <Check size={15} strokeWidth={3} />
+          </span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-brand dark:text-white">{done ? 'Done • counts toward its life area' : 'Not done yet • tick it later'}</span>
+        </button>
+        <div className="mt-1 flex gap-2">
+          {!isNew && (
+            <button
+              type="button"
+              aria-label={armed ? `Confirm delete ${initial.title}` : `Delete ${initial.title}`}
+              onClick={() => {
+                if (!armed) return setArmed(true)
+                removeDayBlock(date, initial.id)
+                notify(`${initial.title} removed`)
+                onClose()
+              }}
+              className={cx('flex h-12 items-center justify-center gap-1.5 rounded-2xl px-4 text-sm font-semibold', armed ? 'bg-miss-solid text-white' : 'border-2 border-slate-200 text-miss-ink dark:border-night-line')}
+            >
+              <Trash2 size={15} /> {armed ? 'Tap to delete' : 'Delete'}
+            </button>
+          )}
+          <button disabled={!ok} className="h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-white disabled:opacity-40 dark:bg-accent dark:text-brand">
+            {isNew ? 'Add block' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </BottomSheet>
+  )
+}

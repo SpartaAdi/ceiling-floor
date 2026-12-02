@@ -50,6 +50,9 @@ for (const [dev, vp] of [['phone', { width: 393, height: 852 }], ['desktop', { w
     const sheet = async (label, open) => { try { await open(); await p.waitForTimeout(500); await scan(label); await p.keyboard.press('Escape'); await p.waitForTimeout(400) } catch (e) { report[`${dev}/${scheme}/${label}`] = ['COULD NOT OPEN ' + e.message.split('\n')[0]] } }
     for (const s of ['Today', 'Dashboard', 'Goals', 'Review', 'Routine', 'Settings']) { await go(s); await scan(s) }
     await go('Today')
+    await sheet('QuickAdd', () => click(p.getByRole('button', { name: 'Add something you did' })))
+    await click(p.getByRole('group', { name: 'Day off' }).getByRole('button', { name: 'Travel' })); await p.waitForTimeout(300); await scan('TodayTravel')
+    await click(p.getByRole('group', { name: 'Day off' }).getByRole('button', { name: /Travel • Undo/ })); await p.waitForTimeout(300)
     await sheet('LogFood', () => click(p.getByRole('button', { name: 'Log food or drink' })))
     await sheet('CheckinNote', () => click(p.getByRole('button', { name: /^Something positive today/ })))
     await go('Review')

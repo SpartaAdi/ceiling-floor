@@ -1,4 +1,4 @@
-import type { AppData, DayLog, DayMode, Targets, WeekHealth } from '../types'
+import type { AppData, DayLog, DayMode, OffDay, Targets, WeekHealth } from '../types'
 import { addDays, fromKey, toKey, weekDays, weekStartOf } from './time'
 
 /* ---------- Day helpers ---------- */
@@ -16,6 +16,7 @@ export const blockScore = (day?: DayLog) => {
 export const effectiveStatus = (day: DayLog, blockId: string) => {
   const s = day.statuses[blockId]
   if (s) return s
+  if (day.off) return undefined // travel / sick: unticked isn't a miss
   if (day.mode === 'miss' || day.date < toKey(new Date())) return 'missed'
   return undefined
 }
@@ -31,7 +32,11 @@ export const classifyWeek = (ceiling: number, miss: number, t: Targets): WeekHea
 
 export interface WeekSummary {
   weekStart: string
-  days: { key: string; mode?: DayMode; plan?: DayMode; future: boolean; isToday: boolean }[]
+  days: { key: string; mode?: DayMode; off?: OffDay; plan?: DayMode; future: boolean; isToday: boolean }[]
+  /** Travel / sick days this week */
+  offDays: number
+  /** Ceiling days needed for Green this week (after off days) */
+  target: number
   ceiling: number
   floor: number
   miss: number
@@ -49,10 +54,14 @@ export interface WeekSummary {
 }
 
 export function summarizeWeek(data: AppData, weekStart: string, todayKey: string): WeekSummary {
-  const t = data.settings.targets
+  const base = data.settings.targets
+  const offDays = weekDays(weekStart).filter((k) => data.days[k]?.off).length
+  // Travel / sick days shrink the week: the Ceiling target scales to the days you had
+  const t = offDays ? { ...base, ceiling: Math.round((base.ceiling * (7 - offDays)) / 7) } : base
   const days = weekDays(weekStart).map((key) => ({
     key,
     mode: data.days[key]?.mode,
+    off: data.days[key]?.off,
     plan: data.days[key]?.mode ? undefined : data.days[key]?.plan,
     future: key > todayKey,
     isToday: key === todayKey,
@@ -62,7 +71,7 @@ export function summarizeWeek(data: AppData, weekStart: string, todayKey: string
   const floor = count('floor')
   const miss = count('miss')
   const logged = ceiling + floor + miss
-  const open = days.filter((d) => !d.mode && d.key >= todayKey)
+  const open = days.filter((d) => !d.mode && !d.off && d.key >= todayKey)
   const remaining = open.length
   const planned = {
     ceiling: open.filter((d) => d.plan === 'ceiling').length,
@@ -76,6 +85,8 @@ export function summarizeWeek(data: AppData, weekStart: string, todayKey: string
   return {
     weekStart,
     days,
+    offDays,
+    target: t.ceiling,
     ceiling,
     floor,
     miss,
@@ -179,14 +190,19 @@ export function nonMissStreak(data: AppData, todayKey: string) {
   let key = data.days[todayKey]?.mode ? todayKey : addDays(todayKey, -1)
   let current = 0
   while (true) {
-    const m = data.days[key]?.mode
+    const day = data.days[key]
+    if (day?.off) {
+      key = addDays(key, -1) // travel / sick days pause the streak, they don't break it
+      continue
+    }
+    const m = day?.mode
     if (!m || m === 'miss') break
     current++
     key = addDays(key, -1)
   }
   // Best streak across all history
   const keys = Object.keys(data.days)
-    .filter((k) => data.days[k].mode)
+    .filter((k) => data.days[k].mode || data.days[k].off)
     .sort()
   let best = 0
   let run = 0
@@ -194,6 +210,12 @@ export function nonMissStreak(data: AppData, todayKey: string) {
   for (const k of keys) {
     const m = data.days[k].mode
     const contiguous = prev && addDays(prev, 1) === k
+    if (!m) {
+      // off day: bridges the gap without counting
+      if (!contiguous) run = 0
+      prev = k
+      continue
+    }
     if (m === 'miss') run = 0
     else run = contiguous ? run + 1 : 1
     best = Math.max(best, run)
@@ -261,6 +283,22 @@ export const weakest = (stats: BlockStat[]) =>
     .slice(0, 3)
 
 /* ---------- Habits ---------- */
+
+/**
+ * Days in a row a daily habit was done, up to today (today counts once ticked;
+ * not yet ticked today doesn't break it). Travel / sick days pause, not break.
+ */
+export function habitStreak(data: AppData, habitId: string, todayKey: string) {
+  let key = data.days[todayKey]?.habits[habitId] ? todayKey : addDays(todayKey, -1)
+  let n = 0
+  for (let guard = 0; guard < 3660; guard++) {
+    const day = data.days[key]
+    if (day?.habits[habitId]) n++
+    else if (!day?.off) break
+    key = addDays(key, -1)
+  }
+  return n
+}
 
 export function habitWeek(data: AppData, weekStart: string, todayKey: string) {
   const keys = weekDays(weekStart)

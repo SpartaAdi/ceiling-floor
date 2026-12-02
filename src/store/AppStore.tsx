@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, LifeArea, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
+import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, LifeArea, OffDay, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
-import { applyDayMode, ensureDay, ensureSnapshot, resetDayLog, setDayPlan } from '../lib/dayLogic'
+import { addDayBlock, applyDayMode, copyMeals, ensureDay, ensureSnapshot, removeDayBlock, resetDayLog, setDayOff, setDayPlan } from '../lib/dayLogic'
 import { periodFor } from '../lib/goals'
 import { syncEatRight, syncExercise } from '../lib/diet'
 import { defaultMealPlan } from '../data/defaults'
@@ -55,6 +55,11 @@ interface Store {
   setReminders: (r: Reminders) => void
   setOnboardingDone: (done: boolean) => void
   setDashboard: (layout: DashboardLayout | undefined) => void
+  setDayOff: (date: string, off: OffDay | undefined) => void
+  addDayBlock: (date: string, block: Block, status?: BlockStatus) => void
+  removeDayBlock: (date: string, id: string) => void
+  copyMeals: (from: string, to: string) => void
+  markBackedUp: () => void
   /** Save your whole life-area list (undefined = back to defaults) */
   saveLifeAreas: (areas: LifeArea[] | undefined) => void
   addCategory: (c: CustomCategory) => void
@@ -380,6 +385,35 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setOnboardingDone: (done) =>
         mutate((d) => {
           d.settings.onboardingDone = done || undefined
+        }),
+
+      setDayOff: (date, off) =>
+        mutate((d) => {
+          setDayOff(d, date, off)
+          syncExercise(d, date)
+        }),
+
+      addDayBlock: (date, block, status) =>
+        mutate((d) => {
+          addDayBlock(d, date, block, status)
+          syncExercise(d, date)
+        }),
+
+      removeDayBlock: (date, id) =>
+        mutate((d) => {
+          removeDayBlock(d, date, id)
+          syncExercise(d, date)
+        }),
+
+      copyMeals: (from, to) =>
+        mutate((d) => {
+          copyMeals(d, from, to)
+          syncEatRight(d, to)
+        }),
+
+      markBackedUp: () =>
+        mutate((d) => {
+          d.settings.lastBackupAt = Date.now()
         }),
 
       saveLifeAreas: (areas) =>

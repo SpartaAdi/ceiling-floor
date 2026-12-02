@@ -21,8 +21,9 @@ export interface FacetStat {
 
 const tracked = (d: DayLog) => !!d.mode || Object.values(d.habits).some(Boolean) || !!d.energy
 
-export function computeFacets(data: AppData, days: DayLog[]): Record<FacetId, FacetStat> {
+export function computeFacets(data: AppData, allDays: DayLog[]): Record<FacetId, FacetStat> {
   const out = {} as Record<FacetId, FacetStat>
+  const days = allDays.filter((d) => !d.off) // travel / sick days don't count for or against
   for (const f of FACETS)
     out[f.id] = { id: f.id, plannedMin: 0, doneMin: 0, hours: 0, blockPct: null, habitPct: null, habitDone: 0, habitPossible: 0, score: null }
 

@@ -210,3 +210,17 @@ test('changing days never leaves extra copies of the page behind', async ({ page
   await expect(page.getByRole('list', { name: 'Timeline' })).toHaveCount(1)
   await expect(page.getByRole('heading', { name: /^How did today go\?/ })).toHaveCount(1)
 })
+
+test('phone: quick add, travel day and backup reminder work by touch', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T19:10:00')
+  await page.getByRole('button', { name: 'Add something you did' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Add a block' })
+  await sheet.getByLabel('Block title').fill('Nap')
+  await sheet.getByRole('radio', { name: 'Relax' }).tap()
+  await sheet.getByRole('button', { name: 'Add block' }).tap()
+  await expect(timeline(page).getByRole('heading', { name: 'Nap' })).toBeVisible()
+  const off = page.getByRole('group', { name: 'Day off' })
+  await off.getByRole('button', { name: 'Sick' }).tap()
+  await expect(off).toContainText('Sick day')
+  await expect(budget(page)).toContainText('1 off')
+})

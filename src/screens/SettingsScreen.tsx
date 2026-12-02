@@ -1,11 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Database, Download, FlaskConical, Minus, Monitor, Moon, Plus, Sun, Trash2, Upload } from 'lucide-react'
+import { CloudUpload, Database, Download, FlaskConical, Minus, Monitor, Moon, Plus, Sun, Trash2, Upload } from 'lucide-react'
 import type { AppData, Targets, Theme } from '../types'
 import { useStore } from '../store/AppStore'
 import { exportJSON, importJSON } from '../services/storageService'
 import { Card, CardTitle, PageHeader, Segmented, cx } from '../components/ui'
 import { HOUR_FACETS, autoFacetTargets, fmtH } from '../lib/facets'
 import { SyncCard } from '../components/SyncCard'
+import { backupAge, useBackup } from '../components/Backup'
 
 function Stepper({
   label,
@@ -80,7 +81,8 @@ function ActionButton({
 }
 
 export function SettingsScreen() {
-  const { data, setTargets, setTheme, replaceAll, loadDemo, removeDemo, clearAll, notify } = useStore()
+  const { data, setTargets, setTheme, replaceAll, loadDemo, removeDemo, clearAll, notify, markBackedUp } = useStore()
+  const backup = useBackup()
   const t = data.settings.targets
   const fileRef = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<AppData | null>(null)
@@ -102,7 +104,7 @@ export function SettingsScreen() {
 
   return (
     <>
-      <PageHeader title="Settings" sub="Budget • Facet targets • Backup • Theme" />
+      <PageHeader title="Settings" sub="Budget • Area targets • Backup • Theme" />
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
         <div className="flex flex-col gap-5">
@@ -139,18 +141,25 @@ export function SettingsScreen() {
         </Card>
 
         <Card>
-          <CardTitle title="Backup" sub={`${loggedDays} logged days • Stored on device`} right={<Database size={18} className="text-slate-300" />} />
+          <CardTitle title="Backup" sub={`${loggedDays} logged day${loggedDays === 1 ? "" : "s"} • Last backup ${backupAge(data.settings.lastBackupAt).toLowerCase()}`} right={<Database size={18} className="text-slate-400" />} />
           <div className="flex flex-col gap-2">
+            <ActionButton
+              icon={<CloudUpload size={18} />}
+              label="Back up to iCloud or Drive"
+              sub="Share sheet • Save to Files → iCloud Drive, or Google Drive • Weekly reminder on Today"
+              onClick={backup.run}
+            />
             <ActionButton
               icon={<Download size={18} />}
               label="Export JSON"
               sub="Download full backup"
               onClick={() => {
                 exportJSON(data)
+                markBackedUp()
                 notify('Backup downloaded')
               }}
             />
-            <ActionButton icon={<Upload size={18} />} label="Import JSON" sub="Restore from a backup file" onClick={() => fileRef.current?.click()} />
+            <ActionButton icon={<Upload size={18} />} label="Restore a backup" sub="Pick a backup file • from Files, iCloud Drive or Google Drive" onClick={() => fileRef.current?.click()} />
             <input
               ref={fileRef}
               type="file"

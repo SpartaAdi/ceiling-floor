@@ -141,13 +141,35 @@ function migrateToV2(d: AppData) {
   }
 }
 
+const backupName = () => `ceiling-floor-backup-${new Date().toISOString().slice(0, 10)}.json`
+
+/**
+ * Back up to iCloud Drive, Google Drive or Files: opens the share sheet with
+ * the backup file (iPhone, iPad, Mac Safari, Android). Where sharing files
+ * isn't supported it downloads instead. The file goes only where you send it.
+ */
+export async function shareBackup(data: AppData): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const file = new File([JSON.stringify(data, null, 2)], backupName(), { type: 'application/json' })
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
+  if (nav.share && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], title: 'Ceiling • Floor backup' })
+      return 'shared'
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'cancelled'
+    }
+  }
+  exportJSON(data)
+  return 'downloaded'
+}
+
 export function exportJSON(data: AppData) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   const stamp = new Date().toISOString().slice(0, 10)
   a.href = url
-  a.download = `routine-backup-${stamp}.json`
+  a.download = `ceiling-floor-backup-${stamp}.json`
   document.body.appendChild(a)
   a.click()
   a.remove()

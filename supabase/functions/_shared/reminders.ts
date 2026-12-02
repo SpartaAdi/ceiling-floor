@@ -17,6 +17,8 @@ export interface ReminderSub {
 export interface DayLite {
   mode?: 'ceiling' | 'floor' | 'miss'
   plan?: 'ceiling' | 'floor' | 'miss'
+  /** Travel / sick day: no nudges */
+  off?: 'travel' | 'sick'
   statuses?: Record<string, string>
   blocks?: unknown[]
   reflection?: Record<string, string | undefined>
@@ -125,6 +127,7 @@ export function usualReviewTime(state: StateLite | null, tz: string): string | n
  * Returns null when there's nothing to nudge about.
  */
 export function smartMessage(kind: ReminderKind, day: DayLite | null, reviewDue = false) {
+  if (day?.off) return null // travel / sick day: routine paused
   if (kind === 'morning') return reminderMessage('morning', day)
   const total = day?.blocks?.length ?? 0
   const open = total - Object.keys(day?.statuses ?? {}).length

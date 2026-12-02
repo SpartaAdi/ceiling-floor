@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Flag } from 'lucide-react'
+import { CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Flag, Plane, Thermometer } from 'lucide-react'
 import { FACET_BY_ID } from '../lib/facets'
 import { useDayView, useStore } from '../store/AppStore'
 import { addDays, dayTypeOf, fmtTime, fromKey, toKey, weekStartOf } from '../lib/time'
@@ -15,6 +15,7 @@ import { Card, Kbd, PageHeader, cx } from '../components/ui'
 import { Welcome } from '../components/Welcome'
 import { DietCard } from '../components/DietCard'
 import { SectionNav } from '../components/SectionNav'
+import { BackupNudge } from '../components/Backup'
 import type { DayMode } from '../types'
 
 const isTyping = (e: KeyboardEvent) => {
@@ -133,6 +134,7 @@ export function DayScreen({
       />
 
       {isToday && <Welcome today={today} />}
+      {isToday && <BackupNudge now={now} />}
 
       {reviewDue && isToday && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-accent bg-accent/15 px-4 py-3">
@@ -232,10 +234,18 @@ export function DayScreen({
         {/* Right: live focus + timeline */}
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
           <div className="order-1 empty:hidden lg:order-none">
-          {isToday && <NowNext blocks={blocks} now={now} focus={yesterdayFocus} lastNight={lastNight} lastNightDate={yesterday} lastNightDay={lastNightView.day} />}
+          {isToday && day?.off ? (
+            <section aria-label="Now and next" className="flex items-center gap-3 rounded-2xl bg-brand p-4 text-white shadow-lg shadow-brand/20 dark:bg-brand-2">
+              {day.off === 'travel' ? <Plane size={20} className="shrink-0 text-accent" /> : <Thermometer size={20} className="shrink-0 text-accent" />}
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold">{day.off === 'travel' ? 'Travel day' : 'Sick day'} • Routine paused</h2>
+                <p className="text-sm text-white/70">No nudges • Doesn't count against your week • Tick anything you still did</p>
+              </div>
+            </section>
+          ) : isToday && <NowNext blocks={blocks} now={now} focus={yesterdayFocus} lastNight={lastNight} lastNightDate={yesterday} lastNightDay={lastNightView.day} />}
           </div>
           <div className="order-4 empty:hidden lg:order-none">
-          {isToday && <CatchUpCard key={date} date={date} day={day} blocks={blocks} now={now} />}
+          {isToday && !day?.off && <CatchUpCard key={date} date={date} day={day} blocks={blocks} now={now} />}
           </div>
           <div className="order-5 empty:hidden lg:order-none">
           <div id="timeline-card">

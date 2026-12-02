@@ -1,4 +1,5 @@
-import { Check, Sparkles } from 'lucide-react'
+import { Check, Flame, Sparkles } from 'lucide-react'
+import { habitStreak } from '../lib/stats'
 import type { Habit } from '../types'
 import { useStore } from '../store/AppStore'
 import { fmtLong, isWeekend, nowMin, toMin, weekStartOf } from '../lib/time'
@@ -10,6 +11,7 @@ export function HabitPill({
   nudge,
   onToggle,
   sub,
+  streak,
 }: {
   label: string
   done: boolean
@@ -17,6 +19,8 @@ export function HabitPill({
   onToggle: () => void
   sub?: string
   compact?: boolean
+  /** Days in a row (shown from 2) */
+  streak?: number
 }) {
   return (
     <button
@@ -38,6 +42,13 @@ export function HabitPill({
       {done ? <Check size={14} strokeWidth={3} className="animate-pop" /> : <span className="size-3.5 rounded-full border-2 border-current opacity-50" />}
       <span className="truncate">{label}</span>
       {sub && !done && <span className="text-[10px] font-medium opacity-70">{sub}</span>}
+      {!!streak && streak >= 2 && (
+        <span className={cx('inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold tabular-nums', done ? 'text-white/90' : 'text-floor-ink')} title={`${streak} days in a row`}>
+          <Flame size={11} aria-hidden />
+          {streak}
+          <span className="sr-only"> day streak</span>
+        </span>
+      )}
       {nudge && !done && <span className="absolute -right-1 -top-1 size-2.5 animate-pulse rounded-full bg-floor" aria-hidden />}
     </button>
   )
@@ -62,7 +73,7 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
       </div>
       <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {habits.map((h) => (
-          <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} nudge={nudged(h)} sub={(h.id === 'eatright' && day?.meals && Object.keys(day.meals).length) || (h.id === 'exercise' && day?.blocks.length) ? 'auto' : undefined} onToggle={() => toggleHabit(date, h.id)} />
+          <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} nudge={nudged(h)} streak={habitStreak(data, h.id, date)} sub={(h.id === 'eatright' && day?.meals && Object.keys(day.meals).length) || (h.id === 'exercise' && day?.blocks.length) ? 'auto' : undefined} onToggle={() => toggleHabit(date, h.id)} />
         ))}
       </div>
     </div>

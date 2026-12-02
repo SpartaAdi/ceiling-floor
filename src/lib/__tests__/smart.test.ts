@@ -66,6 +66,10 @@ describe('smart reminders', () => {
   it('skips the evening nudge when the day is fully logged', () => {
     expect(smartMessage('evening', { mode: 'ceiling', blocks, statuses: { a: 'completed', b: 'completed', c: 'missed' }, reflection: { win: 'x' } })).toBeNull()
   })
+  it('stays quiet on travel and sick days', () => {
+    expect(smartMessage('evening', { off: 'travel' })).toBeNull()
+    expect(smartMessage('morning', { off: 'sick' })).toBeNull()
+  })
   it('counts what is still open, without personal details', () => {
     const m = smartMessage('evening', { mode: 'floor', blocks, statuses: { a: 'completed' } })!
     expect(m.body).toBe('2 blocks still open • Write your check-in')

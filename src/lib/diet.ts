@@ -42,7 +42,7 @@ export function eatOutsInWeek(data: AppData, ws: string) {
 
 export function mealState(data: AppData, date: string, slot: MealSlot, allowed?: Set<string>): MealState {
   const log = data.days[date]?.meals?.[slot.id]
-  if (!log) return date < toKey(new Date()) && hasDietLog(data, date) ? 'skipped' : 'open'
+  if (!log) return date < toKey(new Date()) && hasDietLog(data, date) && !data.days[date]?.off ? 'skipped' : 'open'
   if (log.status === 'skipped') return 'skipped'
   const opts = optionsOf(slot, log)
   if (opts.some((o) => o.eatingOut)) {
@@ -149,7 +149,9 @@ export function dietAdherence(data: AppData, days: DayLog[]) {
   const today = toKey(new Date())
   for (const d of days) {
     // Every day since you started tracking counts (unlogged = skipped); today only once something is logged
-    const tracked = d.date < today ? hasDietLog(data, d.date) : !!((d.meals && Object.keys(d.meals).length) || d.foodLog?.length)
+    const logged = !!((d.meals && Object.keys(d.meals).length) || d.foodLog?.length)
+    // Travel / sick days only count if you logged something
+    const tracked = d.off ? logged : d.date < today ? hasDietLog(data, d.date) : logged
     if (!tracked) continue
     const s = daySummary(data, d.date)
     daysTracked++

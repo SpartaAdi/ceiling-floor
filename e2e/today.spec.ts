@@ -577,3 +577,84 @@ test('finished parts of the day fold into one line, ⌘K searches everything', a
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Goals')
 })
+
+test('quick-add a block, repeat yesterday, habit streaks', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T19:10:00')
+  // Yesterday: Floor, Meds ticked
+  await page.keyboard.press('ArrowLeft')
+  await modeTile(page, 'Floor').click()
+  await essentials(page).getByRole('button', { name: /^Meds/ }).click()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Today')
+
+  // Same as yesterday → Floor
+  await page.getByRole('button', { name: 'Same as yesterday • Floor' }).click()
+  await expect(modeTile(page, 'Floor')).toHaveAttribute('aria-checked', 'true')
+
+  // Streak shows once it's 2+ days
+  await essentials(page).getByRole('button', { name: /^Meds/ }).click()
+  await expect(essentials(page).getByRole('button', { name: /^Meds/ })).toContainText('2')
+  await expect(essentials(page).getByRole('button', { name: /^Meds/ })).toHaveAccessibleName(/2 day streak/)
+
+  // Quick add: a 30-minute walk that just ended, counted under Fitness
+  await page.getByRole('button', { name: 'Add something you did' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Add a block' })
+  await expect(sheet.getByLabel('Start')).toHaveValue('18:30')
+  await expect(sheet.getByLabel('End')).toHaveValue('19:00')
+  // Moving it later than now makes it "not done yet" until you say otherwise
+  await sheet.getByLabel('End').fill('20:00')
+  await expect(sheet.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+  await sheet.getByLabel('End').fill('19:00')
+  await sheet.getByLabel('Block title').fill('Evening walk')
+  await sheet.getByRole('radio', { name: 'Fitness' }).click()
+  await expect(sheet.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+  await sheet.getByRole('button', { name: 'Add block' }).click()
+  await expect(timeline(page).getByRole('heading', { name: 'Evening walk' })).toBeVisible()
+  await expect(timeline(page).getByRole('button', { name: 'Evening walk done' })).toHaveAttribute('aria-pressed', 'true')
+  // Not added to the routine; survives a mode change
+  await modeTile(page, 'Ceiling').click()
+  await expect(timeline(page).getByRole('heading', { name: 'Evening walk' })).toBeVisible()
+  // Edit → delete
+  await timeline(page).getByRole('button', { name: 'Edit Evening walk' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit added block' })
+  await edit.getByRole('button', { name: 'Delete Evening walk' }).click()
+  await edit.getByRole('button', { name: 'Confirm delete Evening walk' }).click()
+  await expect(timeline(page).getByRole('heading', { name: 'Evening walk' })).toHaveCount(0)
+})
+
+test('travel and sick days: week target adjusts, no nagging, undo', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T19:10:00')
+  const off = page.getByRole('group', { name: 'Day off' })
+  await expect(budget(page)).toContainText('0/5')
+  await off.getByRole('button', { name: 'Travel' }).click()
+  await expect(off).toContainText("Travel day • Doesn't count against your week, streaks or diet")
+  await expect(budget(page)).toContainText('0/4')
+  await expect(budget(page)).toContainText('1 off')
+  await expect(page.getByRole('region', { name: 'Earlier Today' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Now and next' })).toContainText('Travel day • Routine paused')
+  await expect(budget(page).getByRole('listitem', { name: /2026-11-18 • Travel day/ })).toBeVisible()
+  // Picking a mode ends the off day
+  await modeTile(page, 'Floor').click()
+  await expect(off.getByRole('button', { name: 'Travel' })).toHaveAttribute('aria-pressed', 'false')
+  await off.getByRole('button', { name: 'Sick' }).click()
+  await expect(modeTile(page, 'Floor')).toHaveAttribute('aria-checked', 'false')
+  await off.getByRole('button', { name: 'Sick • Undo' }).click()
+  await expect(off).toContainText('Not a usual day?')
+  await expect(budget(page)).toContainText('0/5')
+})
+
+test("same meals as yesterday copies yesterday's choices once", async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T21:30:00')
+  const diet = page.getByRole('region', { name: 'Diet' })
+  const meals = diet.getByRole('list', { name: 'Meals' })
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await meals.getByRole('button', { name: 'Choose Dinner + veggies' }).click()
+  await page.getByRole('dialog', { name: 'Dinner + veggies' }).getByRole('checkbox', { name: 'Chicken + veggies' }).click()
+  await page.getByRole('dialog', { name: 'Dinner + veggies' }).getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  const repeat = diet.getByRole('button', { name: /Same meals as yesterday/ })
+  await repeat.click()
+  await expect(page.getByRole('status')).toContainText('Copied 1 meal from yesterday')
+  await expect(meals.getByRole('button', { name: /^Dinner \+ veggies • Chicken \+ veggies/ })).toBeVisible()
+  await expect(repeat).toBeHidden() // only offered while today has no meals
+})

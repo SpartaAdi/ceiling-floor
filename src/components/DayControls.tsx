@@ -1,7 +1,7 @@
-import { ArrowDownToLine, ArrowUpToLine, CalendarClock, Check, CircleSlash, RotateCcw } from 'lucide-react'
-import type { DayLog, DayMode } from '../types'
+import { ArrowDownToLine, ArrowUpToLine, CalendarClock, Check, CircleSlash, Plane, Repeat2, RotateCcw, Thermometer } from 'lucide-react'
+import type { DayLog, DayMode, OffDay } from '../types'
 import { blockScore } from '../lib/stats'
-import { templateFor } from '../lib/time'
+import { addDays, templateFor } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { Kbd, cx } from './ui'
 
@@ -39,13 +39,20 @@ const TILES: Record<
 }
 
 
+const OFF: Record<OffDay, { label: string; Icon: typeof Plane }> = {
+  travel: { label: 'Travel', Icon: Plane },
+  sick: { label: 'Sick', Icon: Thermometer },
+}
+
 export function ModeTiles({ date, day, future = false, showKeys = true }: { date: string; day?: DayLog; future?: boolean; showKeys?: boolean }) {
-  const { data, setDayMode, resetDay, setPlan } = useStore()
+  const { data, setDayMode, resetDay, setPlan, setDayOff, notify } = useStore()
   const score = blockScore(day)
   const mode = future ? day?.plan : day?.mode
+  const off = day?.off
+  const prevMode = data.days[addDays(date, -1)]?.mode
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Day mode">
+      <div className={cx('grid grid-cols-3 gap-2.5 transition-opacity', off && 'opacity-50')} role="radiogroup" aria-label="Day mode">
         {(Object.keys(TILES) as DayMode[]).map((m) => {
           const t = TILES[m]
           const active = mode === m
@@ -106,6 +113,13 @@ export function ModeTiles({ date, day, future = false, showKeys = true }: { date
             {TILES[mode].label} day • {score.done}/{score.total} blocks done
             {day?.plan === mode && <span className="font-medium opacity-70"> • as planned</span>}
           </span>
+        ) : off ? null : prevMode ? (
+          <button
+            onClick={() => setDayMode(date, prevMode)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-brand hover:border-brand dark:border-night-line dark:bg-night dark:text-white dark:hover:border-accent"
+          >
+            <Repeat2 size={14} /> Same as yesterday • {TILES[prevMode].label}
+          </button>
         ) : (
           <span className="font-medium text-slate-600 dark:text-slate-400">No mode yet • Pick how today went</span>
         )}
@@ -117,6 +131,35 @@ export function ModeTiles({ date, day, future = false, showKeys = true }: { date
             <RotateCcw size={12} /> Reset
           </button>
         )}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 dark:border-night-line" role="group" aria-label="Day off">
+        {off ? (
+          <p className="min-w-0 flex-1 text-xs font-semibold text-brand dark:text-white">
+            {OFF[off].label} day • Doesn't count against your week, streaks or diet
+          </p>
+        ) : (
+          <span className="mr-1 text-xs text-slate-600 dark:text-slate-400">Not a usual day?</span>
+        )}
+        {(Object.keys(OFF) as OffDay[]).map((k) => {
+          const O = OFF[k]
+          const on = off === k
+          return (
+            <button
+              key={k}
+              aria-pressed={on}
+              onClick={() => {
+                setDayOff(date, on ? undefined : k)
+                notify(on ? `${O.label} day cleared` : `${O.label} day • Week target adjusted`)
+              }}
+              className={cx(
+                'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold',
+                on ? 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand' : 'border-slate-200 text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-300',
+              )}
+            >
+              <O.Icon size={13} /> {on ? `${O.label} • Undo` : O.label}
+            </button>
+          )
+        })}
       </div>
     </div>
   )

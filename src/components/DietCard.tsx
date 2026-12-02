@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronRight, Clock3, Droplets, Minus, Plus, Salad, Sparkles, Trash2, Utensils, X } from 'lucide-react'
+import { Check, ChevronRight, Clock3, Droplets, Minus, Plus, Repeat2, Salad, Sparkles, Trash2, Utensils, X } from 'lucide-react'
 import type { FoodEntry, LoggedFood, MealLog, MealSlot } from '../types'
 import { useStore } from '../store/AppStore'
 import { allowedEatOuts, currentSlotId, daySummary, eatOutsInWeek, mealState, offPlanEntries, optionsOf, type MealState } from '../lib/diet'
 import { DEFAULT_TARGETS, addN, dayN, defaultServings, foodN, foodsN, mealItems, mealN, optionItems, rangeStatus, round, ZERO, type Nutrients } from '../lib/nutrition'
 import { brandLabel, foodById, qtyLabel } from '../data/foods'
 import { FoodPicker, recentFoods } from './FoodPicker'
-import { fmt12, nowMin, weekStartOf } from '../lib/time'
+import { addDays, fmt12, nowMin, weekStartOf } from '../lib/time'
 import { BottomSheet, Card, Time12, cx } from './ui'
 
 const STATE_UI: Record<MealState, { label: string; cls: string; bar: string }> = {
@@ -79,7 +79,10 @@ function Meter({ label, value, range, unit }: { label: string; value: number; ra
 
 /** Diet: plan adherence + estimated nutrition from easy portions (nothing to weigh or count). */
 export function DietCard({ date, now, live }: { date: string; now: Date; live: boolean }) {
-  const { data, logMeal, setWater } = useStore()
+  const { data, logMeal, setWater, copyMeals, notify } = useStore()
+  const yesterday = addDays(date, -1)
+  const yMeals = data.days[yesterday]?.meals
+  const canRepeat = !!yMeals && Object.values(yMeals).some((m) => m.status !== 'skipped') && !Object.keys(data.days[date]?.meals ?? {}).length
   const [open, setOpen] = useState<MealSlot | null>(null)
   const [logSheet, setLogSheet] = useState<{ entry?: FoodEntry } | null>(null)
   const plan = data.mealPlan
@@ -149,6 +152,22 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
           {eatOuts > plan.eatOutPerWeek && ` • +${eatOuts - plan.eatOutPerWeek} over`}
         </span>
       </div>
+
+      {canRepeat && (
+        <button
+          onClick={() => {
+            copyMeals(yesterday, date)
+            notify(`Copied ${Object.keys(yMeals!).length} meal${Object.keys(yMeals!).length === 1 ? "" : "s"} from yesterday • Edit any that changed`)
+          }}
+          className="mb-2 flex min-h-12 w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left hover:border-brand dark:border-night-line dark:bg-night dark:hover:border-accent"
+        >
+          <Repeat2 size={18} className="shrink-0 text-brand dark:text-accent" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-brand dark:text-white">Same meals as yesterday</span>
+            <span className="block text-xs text-slate-600 dark:text-slate-400">Copies {Object.keys(yMeals!).length} meal choice{Object.keys(yMeals!).length === 1 ? "" : "s"} • Change any after</span>
+          </span>
+        </button>
+      )}
 
       {/* Log anything, any time — on or off plan */}
       <button

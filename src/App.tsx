@@ -52,7 +52,7 @@ function useAppBadge(data: ReturnType<typeof useStore>['data'], now: Date) {
   const today = toKey(now)
   const m = now.getHours() * 60 + now.getMinutes()
   const day = data.days[today]
-  const open = (day?.blocks ?? []).filter((b) => endMin(b.start, b.end) <= m && !day?.statuses[b.id]).length
+  const open = day?.off ? 0 : (day?.blocks ?? []).filter((b) => endMin(b.start, b.end) <= m && !day?.statuses[b.id]).length
   useEffect(() => {
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
     if (!nav.setAppBadge) return

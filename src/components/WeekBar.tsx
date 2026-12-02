@@ -47,9 +47,9 @@ export function WeekBar({
         <div className="flex gap-2">
           <Chip
             label="Ceiling"
-            value={`${week.ceiling}/${targets.ceiling}`}
+            value={`${week.ceiling}/${week.target}`}
             tone="bg-ceiling/10 text-ceiling-ink"
-            note={week.planned.ceiling ? `+${week.planned.ceiling} planned` : undefined}
+            note={[week.planned.ceiling ? `+${week.planned.ceiling} planned` : '', week.offDays ? `${week.offDays} off` : ''].filter(Boolean).join(' • ') || undefined}
           />
           <Chip
             label="Floor Left"
@@ -70,13 +70,14 @@ export function WeekBar({
         {week.days.map((d, i) => {
           const m = d.mode ? MODE_META[d.mode] : null
           const p = !m && d.plan ? MODE_META[d.plan] : null
+          const off = !m && d.off ? (d.off === 'travel' ? 'Travel' : 'Sick') : null
           const isSel = d.key === selected
           return (
             <button
               key={d.key}
               role="listitem"
               onClick={() => onSelect(d.key)}
-              aria-label={`${d.key}${m ? ` • ${m.label}` : p ? ` • Planned ${p.label}` : ''}`}
+              aria-label={`${d.key}${m ? ` • ${m.label}` : off ? ` • ${off} day` : p ? ` • Planned ${p.label}` : ''}`}
               aria-current={isSel ? 'date' : undefined}
               className={cx(
                 'flex flex-col items-center gap-1 rounded-xl border-2 py-1.5 transition-colors',
@@ -92,15 +93,17 @@ export function WeekBar({
                   'flex size-9 items-center justify-center rounded-full text-sm font-bold tabular-nums',
                   m
                     ? cx(m.solid, 'text-white')
-                    : p
-                      ? cx('border-2 border-dashed bg-white dark:bg-night', p.text, p.border)
-                      : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-300',
+                    : off
+                      ? 'border-2 border-slate-300 bg-slate-200 text-slate-600 dark:border-night-line dark:bg-night-line dark:text-slate-200'
+                      : p
+                        ? cx('border-2 border-dashed bg-white dark:bg-night', p.text, p.border)
+                        : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-300',
                 )}
               >
                 {fromKey(d.key).getDate()}
               </span>
-              <span className={cx('text-[9px] font-semibold uppercase', m ? m.text : p ? cx(p.text, 'opacity-80') : 'text-transparent')}>
-                {m?.label ?? (p ? <><span className="md:hidden">{p.label}</span><span className="hidden md:inline">Plan {p.label}</span></> : '\u00a0')}
+              <span className={cx('text-[9px] font-semibold uppercase', m ? m.text : off ? 'text-slate-600 dark:text-slate-300' : p ? cx(p.text, 'opacity-80') : 'text-transparent')}>
+                {m?.label ?? off ?? (p ? <><span className="md:hidden">{p.label}</span><span className="hidden md:inline">Plan {p.label}</span></> : '\u00a0')}
               </span>
             </button>
           )

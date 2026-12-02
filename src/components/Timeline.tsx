@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, X } from 'lucide-react'
+import { Check, ChevronDown, Pencil, Plus, X } from 'lucide-react'
 import type { Block, BlockStatus, DayLog } from '../types'
 import { categoryMeta } from '../lib/categories'
 import { durationLabel, endMin, nowMin, overnight, toMin } from '../lib/time'
@@ -7,6 +7,7 @@ import { effectiveStatus } from '../lib/stats'
 import { useStore } from '../store/AppStore'
 import { HabitPill } from './HabitStrips'
 import { Time12, cx } from './ui'
+import { QuickAddSheet, newAdhocBlock } from './QuickAddBlock'
 
 function TickButton({ kind, active, onClick, label, disabled }: { kind: 'done' | 'miss'; active: boolean; onClick: () => void; label: string; disabled?: boolean }) {
   const done = kind === 'done'
@@ -90,8 +91,11 @@ function BlockRow({
   onSet,
   extra,
   readOnly,
+  onEdit,
 }: {
   readOnly?: boolean
+  /** Quick-added blocks can be edited or removed */
+  onEdit?: () => void
   block: Block
   status?: BlockStatus
   isNow: boolean
@@ -145,6 +149,15 @@ function BlockRow({
                 NOW
               </span>
             )}
+            {block.adhoc && onEdit && (
+              <button
+                onClick={onEdit}
+                aria-label={`Edit ${block.title}`}
+                className="-my-2 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-night"
+              >
+                Added <Pencil size={11} />
+              </button>
+            )}
           </div>
           <p className="truncate text-xs text-slate-600 dark:text-slate-400">{block.details}</p>
         </div>
@@ -177,7 +190,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
   const { data, setBlockStatus, clearBlockStatus, toggleHabit } = useStore()
   const listRef = useRef<HTMLOListElement>(null)
   const m = now ? nowMin(now) : -1
-  const current = live ? blocks.find((b) => m >= toMin(b.start) && m < endMin(b.start, b.end)) : undefined
+  const current = live && !day?.off ? blocks.find((b) => m >= toMin(b.start) && m < endMin(b.start, b.end)) : undefined
 
   useEffect(() => {
     // Phones show the Now card at the top already — don't yank the page past Welcome/mode
@@ -214,9 +227,13 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
       return n
     })
 
+  const [adding, setAdding] = useState<{ block: Block; isNew: boolean } | null>(null)
+  const nowMinutes = live && now ? nowMin(now) : null
+
   const eveningOpen = data.habits.filter((h) => h.kind === 'daily' && h.evening && !day?.habits[h.id])
 
   return (
+    <>
     <ol ref={listRef} aria-label="Timeline" className="flex flex-col gap-2">
       {blocks.map((b, i) => {
         const part = partOf(b)
@@ -265,6 +282,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
             isNow={isNow}
             progress={isNow ? Math.round(((m - start) / (end - start)) * 100) : 0}
             isPast={live ? end <= m : false}
+            onEdit={b.adhoc && !readOnly ? () => setAdding({ block: b, isNew: false }) : undefined}
             onSet={(s) => {
               // Re-clicking the active state clears it only on days without a mode
               if (status === s && !day?.mode && day?.statuses[b.id]) clearBlockStatus(date, b.id)
@@ -284,5 +302,15 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
         ]
       })}
     </ol>
+    {!readOnly && (
+      <button
+        onClick={() => setAdding({ block: newAdhocBlock(nowMinutes), isNew: true })}
+        className="mt-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 text-sm font-semibold text-brand hover:border-brand dark:border-night-line dark:text-white dark:hover:border-accent"
+      >
+        <Plus size={16} /> Add something you did
+      </button>
+    )}
+    {adding && <QuickAddSheet key={adding.block.id} date={date} initial={adding.block} isNew={adding.isNew} nowMinutes={nowMinutes} onClose={() => setAdding(null)} />}
+    </>
   )
 }

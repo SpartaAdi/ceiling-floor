@@ -17,7 +17,7 @@ export function DayPeek({ date, today, onOpen, onClose }: { date: string; today:
   const n = dayN(data, date)
   const mode = day?.mode
   return (
-    <BottomSheet open onClose={onClose} title={fmtLong(date)} sub={date === today ? 'Today' : mode ? `${MODE_META[mode].label} day` : 'Not logged'}>
+    <BottomSheet open onClose={onClose} title={fmtLong(date)} sub={`${date === today ? 'Today • ' : ''}${mode ? `${MODE_META[mode].label} day` : day?.off ? `${day.off === 'travel' ? 'Travel' : 'Sick'} day • Doesn't count` : 'Not logged'}`}>
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-3 gap-2 text-center">
           <Stat label="Mode" value={mode ? MODE_META[mode].label : '–'} tone={mode ? MODE_META[mode].text : undefined} />

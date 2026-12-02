@@ -59,6 +59,8 @@ export interface Block {
   title: string
   details: string
   category: Category
+  /** Added on the day itself (quick add) — kept when you pick a mode */
+  adhoc?: boolean
 }
 
 export type HabitKind = 'daily' | 'weekly'
@@ -84,11 +86,15 @@ export interface Reflection {
   focus?: string // tomorrow's one focus
 }
 
+export type OffDay = 'travel' | 'sick'
+
 export interface DayLog {
   date: string // YYYY-MM-DD
   mode?: DayMode
   /** Mode chosen in advance for a future day; auto-applied when the day arrives */
   plan?: DayMode
+  /** A day off your routine: doesn't count against the week, streaks or diet */
+  off?: OffDay
   missReason?: string
   /** Template the snapshot came from */
   template?: TemplateKey
@@ -184,6 +190,8 @@ export interface Settings {
   /** First-run checklist dismissed */
   onboardingDone?: boolean
   demoLoaded?: boolean
+  /** When you last saved a backup file (ms) */
+  lastBackupAt?: number
   /** Your life areas (undefined = the defaults) */
   lifeAreas?: LifeArea[]
   /** Categories you added for routine blocks */

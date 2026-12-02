@@ -759,17 +759,20 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
           const day = data.days[k]
           const mode = day?.mode
           const plan = !mode ? day?.plan : undefined
+          const off = !mode ? day?.off : undefined
           const future = k > today
           return (
             <button
               key={k}
               onClick={() => (future && !mode ? onPick(k) : setPeek(k))}
               title={mode ? `${MODE_META[mode].label}${day?.energy ? ` • Energy ${day.energy}` : ''}` : plan ? `Planned ${MODE_META[plan].label}` : future ? 'Plan this day' : 'Not logged'}
-              aria-label={`${k}${mode ? ` • ${MODE_META[mode].label}` : plan ? ` • Planned ${MODE_META[plan].label}` : ''}`}
+              aria-label={`${k}${mode ? ` • ${MODE_META[mode].label}` : off ? ` • ${off === 'travel' ? 'Travel' : 'Sick'} day` : plan ? ` • Planned ${MODE_META[plan].label}` : ''}`}
               className={cx(
                 'flex h-10 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition-transform hover:scale-105',
                 mode
                   ? cx(MODE_META[mode].solid, 'text-white')
+                  : off
+                    ? 'border-2 border-slate-300 bg-slate-200 text-slate-600 dark:border-night-line dark:bg-night-line dark:text-slate-200'
                   : plan
                     ? cx('border-2 border-dashed bg-white dark:bg-night', MODE_META[plan].border, MODE_META[plan].text)
                     : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-400',
@@ -782,7 +785,7 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
           )
         })}
       </div>
-      <div className="mt-3 flex justify-center gap-4 text-[11px] text-slate-600 dark:text-slate-400">
+      <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-400">
         {(['ceiling', 'floor', 'miss'] as const).map((md) => (
           <span key={md} className="inline-flex items-center gap-1">
             <span className={cx('size-2.5 rounded-sm', MODE_META[md].bg)} /> {MODE_META[md].label}
@@ -790,6 +793,9 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
         ))}
         <span className="inline-flex items-center gap-1">
           <span className="size-2.5 rounded-sm border border-dashed border-slate-400" /> Planned
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="size-2.5 rounded-sm bg-slate-300 dark:bg-night-line" /> Off
         </span>
       </div>
       {peek && <DayPeek key={peek} date={peek} today={today} onClose={() => setPeek(null)} onOpen={() => { const d = peek; setPeek(null); onPick(d) }} />}
