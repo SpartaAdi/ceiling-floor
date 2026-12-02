@@ -246,7 +246,7 @@ function FacetTargetsCard() {
   const auto = autoFacetTargets(data)
   return (
     <Card>
-      <CardTitle title="Facet Targets" sub="Weekly hours • Auto = your Green-week plan" />
+      <CardTitle title="Life Area Targets" sub="Weekly hours • Auto = your Green-week plan • Edit areas in Routine" />
       <div className="divide-y divide-slate-100 dark:divide-night-line">
         {HOUR_FACETS.map((f) => {
           const custom = data.settings.facetTargets[f.id]

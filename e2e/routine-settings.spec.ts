@@ -197,3 +197,51 @@ test('categories: Relax is built in, add your own, remove and restore', async ({
   await dlg.getByRole('button', { name: 'Done' }).click()
   await expect(cats.getByRole('radio', { name: 'Office' })).toBeVisible()
 })
+
+test('life areas: edit, add, delete and restore — Time Invested follows', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T12:00:00')
+  await modeTile(page, 'Floor').click()
+  // Today's Time Invested links straight to the editor
+  await page.getByRole('button', { name: 'Edit areas' }).first().click()
+  await expect(page.getByRole('tab', { name: 'Life areas' })).toHaveAttribute('aria-selected', 'true')
+
+  // Rename Reading → Books
+  await page.getByRole('button', { name: 'Edit Reading' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Edit life area' })
+  await sheet.getByLabel('Area name').fill('Books')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+
+  // Add "Downtime" that owns the Relax and Family categories
+  await page.getByRole('button', { name: 'Add life area' }).click()
+  const add = page.getByRole('dialog', { name: 'New life area' })
+  await add.getByLabel('Area name').fill('Downtime')
+  await add.getByRole('radio', { name: 'Icon coffee' }).click()
+  await add.getByRole('button', { name: /^Relax/ }).click()
+  await add.getByRole('button', { name: /^Family/ }).click()
+  await add.getByRole('switch', { name: /Counts toward Growth Hours/ }).click()
+  await add.getByRole('button', { name: 'Add life area' }).click()
+  const list = page.getByRole('list', { name: 'Life areas' })
+  await expect(list).toContainText('Downtime')
+  await expect(list.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Edit Family' }) })).toContainText('No categories yet')
+
+  // Delete Family (two taps), then restore it
+  await page.getByRole('button', { name: 'Edit Family' }).click()
+  await sheet.getByRole('button', { name: 'Delete Family' }).click()
+  await sheet.getByRole('button', { name: 'Confirm delete Family' }).click()
+  await expect(page.getByRole('button', { name: 'Edit Family' })).toHaveCount(0)
+
+  // Time Invested on Today follows the new areas
+  await nav(page, 'Today').click()
+  const invested = page.getByRole('heading', { name: 'Time Invested' }).locator('xpath=ancestor::section[1]')
+  await expect(invested).toContainText('Books')
+  await expect(invested).toContainText('Downtime')
+  await expect(invested).not.toContainText('Reading')
+
+  await nav(page, 'Routine').click()
+  await page.getByRole('tab', { name: 'Life areas' }).click()
+  await page.getByRole('button', { name: 'Family', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit Family' })).toBeVisible()
+  await page.reload()
+  await page.getByRole('tab', { name: 'Life areas' }).click()
+  await expect(list).toContainText('Books')
+})

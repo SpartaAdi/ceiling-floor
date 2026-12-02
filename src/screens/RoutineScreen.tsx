@@ -9,8 +9,10 @@ import { CategoryPicker } from '../components/CategoryPicker'
 import { durationLabel, endMin, fmt12, overnight, toMin } from '../lib/time'
 import { BottomSheet, Card, PageHeader, Time12, cx } from '../components/ui'
 import { MealsEditor } from '../components/MealsEditor'
+import { LifeAreasEditor } from '../components/LifeAreasEditor'
+import { ROUTINE_TAB_KEY } from '../nav'
 
-type RTab = TemplateKey | 'habits' | 'meals'
+type RTab = TemplateKey | 'habits' | 'meals' | 'areas'
 const TABS: { id: RTab; label: string }[] = [
   { id: 'weekday-ceiling', label: 'Weekday Ceiling' },
   { id: 'weekday-floor', label: 'Weekday Floor' },
@@ -18,7 +20,18 @@ const TABS: { id: RTab; label: string }[] = [
   { id: 'weekend-floor', label: 'Weekend Floor' },
   { id: 'meals', label: 'Meals' },
   { id: 'habits', label: 'Habits' },
+  { id: 'areas', label: 'Life areas' },
 ]
+
+const initialTab = (): RTab => {
+  try {
+    const t = sessionStorage.getItem(ROUTINE_TAB_KEY) as RTab | null
+    sessionStorage.removeItem(ROUTINE_TAB_KEY)
+    return t && TABS.some((x) => x.id === t) ? t : 'weekday-ceiling'
+  } catch {
+    return 'weekday-ceiling'
+  }
+}
 
 const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -37,7 +50,7 @@ function useConfirm() {
 }
 
 export function RoutineScreen() {
-  const [tab, setTab] = useState<RTab>('weekday-ceiling')
+  const [tab, setTab] = useState<RTab>(initialTab)
   return (
     <>
       <PageHeader title="Routine" sub="Edit templates & habits • Past days keep their snapshots" />
@@ -60,7 +73,7 @@ export function RoutineScreen() {
             </button>
           ))}
         </div>
-        {tab === 'habits' ? <HabitsEditor /> : tab === 'meals' ? <MealsEditor /> : <TemplateEditor tk={tab} />}
+        {tab === 'habits' ? <HabitsEditor /> : tab === 'meals' ? <MealsEditor /> : tab === 'areas' ? <LifeAreasEditor /> : <TemplateEditor tk={tab} />}
       </div>
     </>
   )

@@ -31,7 +31,26 @@ export interface CustomCategory {
 }
 
 /** Major life areas the dashboard reports on. */
-export type FacetId = 'deep' | 'fitness' | 'mind' | 'learning' | 'family' | 'health' | 'nutrition' | 'sleep'
+export type BuiltInFacet = 'deep' | 'fitness' | 'mind' | 'learning' | 'family' | 'health' | 'nutrition' | 'sleep'
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export type FacetId = BuiltInFacet | (string & {})
+
+/** A life area as you've set it up (synced). Deleting hides it so old goals still show. */
+export interface LifeArea {
+  id: FacetId
+  label: string
+  sub?: string
+  /** hours = time invested; adherence = % kept (blocks + linked habits) */
+  metric: 'hours' | 'adherence'
+  /** Block categories whose time counts here */
+  categories: string[]
+  color: string
+  /** Counts toward "Growth Hours" */
+  growth: boolean
+  /** Key into AREA_ICONS */
+  icon: string
+  hidden?: boolean
+}
 
 export interface Block {
   id: string
@@ -165,6 +184,8 @@ export interface Settings {
   /** First-run checklist dismissed */
   onboardingDone?: boolean
   demoLoaded?: boolean
+  /** Your life areas (undefined = the defaults) */
+  lifeAreas?: LifeArea[]
   /** Categories you added for routine blocks */
   categories?: CustomCategory[]
   /** Built-in categories you removed from the picker */

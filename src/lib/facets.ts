@@ -1,6 +1,28 @@
 import type { LucideIcon } from 'lucide-react'
-import { BookOpen, Brain, Dumbbell, Heart, HeartPulse, Leaf, Moon, Salad } from 'lucide-react'
-import type { AppData, Block, Category, FacetId, TemplateKey } from '../types'
+import {
+  BookOpen,
+  Brain,
+  Briefcase,
+  Code,
+  Coffee,
+  Coins,
+  Dumbbell,
+  Gamepad2,
+  Heart,
+  HeartPulse,
+  Languages,
+  Leaf,
+  Moon,
+  Music,
+  Palette,
+  Plane,
+  Salad,
+  Sparkles,
+  Sprout,
+  Sun,
+  Users,
+} from 'lucide-react'
+import type { AppData, Block, Category, FacetId, LifeArea, TemplateKey } from '../types'
 import { endMin, toMin } from './time'
 import { customFacet } from './categories'
 
@@ -17,7 +39,15 @@ export interface FacetDef {
   Icon: LucideIcon
 }
 
-export const FACETS: FacetDef[] = [
+/** Icons you can pick for a life area (stored by key). */
+export const AREA_ICONS: Record<string, LucideIcon> = {
+  brain: Brain, dumbbell: Dumbbell, leaf: Leaf, book: BookOpen, heart: Heart, pulse: HeartPulse, salad: Salad, moon: Moon,
+  briefcase: Briefcase, code: Code, coins: Coins, users: Users, music: Music, palette: Palette, languages: Languages,
+  coffee: Coffee, gamepad: Gamepad2, plane: Plane, sun: Sun, sprout: Sprout, sparkles: Sparkles,
+}
+const iconKey = (I: LucideIcon) => Object.keys(AREA_ICONS).find((k) => AREA_ICONS[k] === I) ?? 'sparkles'
+
+export const DEFAULT_FACETS: FacetDef[] = [
   { id: 'deep', label: 'Deep Work', sub: 'Build • Study • Create', metric: 'hours', categories: ['deep'], color: '#1D4ED8', growth: true, Icon: Brain },
   { id: 'fitness', label: 'Fitness', sub: 'Gym • Cardio • Move', metric: 'hours', categories: ['fitness'], color: '#0F9F8F', growth: true, Icon: Dumbbell },
   { id: 'mind', label: 'Mindfulness', sub: 'Yoga • Meditate', metric: 'hours', categories: ['mind'], color: '#C2410C', growth: true, Icon: Leaf },
@@ -28,9 +58,31 @@ export const FACETS: FacetDef[] = [
   { id: 'sleep', label: 'Sleep', sub: 'Lights out on time', metric: 'adherence', categories: ['rest'], color: '#475569', growth: false, Icon: Moon },
 ]
 
-export const FACET_BY_ID = Object.fromEntries(FACETS.map((f) => [f.id, f])) as Record<FacetId, FacetDef>
-export const HOUR_FACETS = FACETS.filter((f) => f.metric === 'hours')
-export const GROWTH_FACETS = FACETS.filter((f) => f.growth)
+/** Default areas as editable settings (what "Reset" goes back to). */
+export const defaultLifeAreas = (): LifeArea[] =>
+  DEFAULT_FACETS.map((f) => ({ id: f.id, label: f.label, sub: f.sub, metric: f.metric, categories: [...f.categories], color: f.color, growth: f.growth, icon: iconKey(f.Icon) }))
+
+const toDef = (a: LifeArea): FacetDef => ({ ...a, sub: a.sub ?? '', Icon: AREA_ICONS[a.icon] ?? Sparkles })
+
+// Live bindings: every screen reads the current areas. Hidden (deleted) areas
+// stay in FACET_BY_ID so old goals and habits still render.
+export let FACETS: FacetDef[] = DEFAULT_FACETS
+export let FACET_BY_ID = Object.fromEntries(FACETS.map((f) => [f.id, f])) as Record<FacetId, FacetDef>
+export let HOUR_FACETS = FACETS.filter((f) => f.metric === 'hours')
+export let GROWTH_FACETS = FACETS.filter((f) => f.growth)
+
+let lastAreas: LifeArea[] | undefined
+/** Called by the store on every render with your synced life areas (undefined = defaults). */
+export function setLifeAreas(areas: LifeArea[] | undefined) {
+  if (areas === lastAreas && FACETS) return
+  lastAreas = areas
+  const all = areas ? areas.map(toDef) : DEFAULT_FACETS
+  const hidden = new Set((areas ?? []).filter((a) => a.hidden).map((a) => a.id))
+  FACETS = all.filter((f) => !hidden.has(f.id))
+  FACET_BY_ID = Object.fromEntries([...DEFAULT_FACETS, ...all].map((f) => [f.id, f])) as Record<FacetId, FacetDef>
+  HOUR_FACETS = FACETS.filter((f) => f.metric === 'hours')
+  GROWTH_FACETS = FACETS.filter((f) => f.growth)
+}
 export const ADHERENCE_TARGET = 80
 
 export const facetOfCategory = (c: Category): FacetId | undefined => FACETS.find((f) => f.categories.includes(c))?.id ?? customFacet(c)

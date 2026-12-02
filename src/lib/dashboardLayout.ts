@@ -4,7 +4,7 @@ export type WidgetSize = 'full' | 'half' | 'third'
 
 export const WIDGETS: { id: WidgetId; title: string; sub: string; size: WidgetSize }[] = [
   { id: 'kpis', title: 'Headline numbers', sub: 'Life Score • Growth hours • Ceiling rate • Streaks', size: 'full' },
-  { id: 'facets', title: 'Life Facets', sub: 'Hours vs target per area', size: 'full' },
+  { id: 'facets', title: 'Life Areas', sub: 'Hours vs target per area', size: 'full' },
   { id: 'goals', title: 'Goals', sub: 'Progress this period', size: 'full' },
   { id: 'calendar', title: 'Calendar', sub: 'Ceiling • Floor • Miss per day', size: 'half' },
   { id: 'habits', title: 'Habit grid', sub: 'Daily essentials per day', size: 'half' },

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
+import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, LifeArea, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
@@ -11,6 +11,7 @@ import { mergeData, stampChanges } from '../sync/merge'
 import { withDemoData, withoutDemoData } from '../lib/demo'
 import { setCustomFoods, type Food } from '../data/foods'
 import { setCategorySettings } from '../lib/categories'
+import { setLifeAreas } from '../lib/facets'
 
 type Draft = (d: AppData) => void
 
@@ -54,6 +55,8 @@ interface Store {
   setReminders: (r: Reminders) => void
   setOnboardingDone: (done: boolean) => void
   setDashboard: (layout: DashboardLayout | undefined) => void
+  /** Save your whole life-area list (undefined = back to defaults) */
+  saveLifeAreas: (areas: LifeArea[] | undefined) => void
   addCategory: (c: CustomCategory) => void
   /** Your own: deleted. Built-in: hidden from the picker. Blocks keep their category. */
   removeCategory: (id: string) => void
@@ -85,6 +88,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   // Personal foods are searchable/estimable everywhere (cheap; runs on every render)
   setCustomFoods(data.myFoods)
   setCategorySettings(data.settings.categories, data.settings.hiddenCategories)
+  setLifeAreas(data.settings.lifeAreas)
 
   useEffect(() => {
     storage.load().then((loaded) => {
@@ -376,6 +380,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setOnboardingDone: (done) =>
         mutate((d) => {
           d.settings.onboardingDone = done || undefined
+        }),
+
+      saveLifeAreas: (areas) =>
+        mutate((d) => {
+          if (areas) d.settings.lifeAreas = areas
+          else delete d.settings.lifeAreas
         }),
 
       addCategory: (c) =>

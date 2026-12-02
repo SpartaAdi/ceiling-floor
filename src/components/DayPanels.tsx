@@ -5,6 +5,7 @@ import { HOUR_FACETS, blockMinutes, facetOfCategory, fmtH } from '../lib/facets'
 import { effectiveStatus } from '../lib/stats'
 import { endMin, fmt12, fmtLong, nowMin, overnight, toMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
+import { EditAreasLink } from '../nav'
 import { BottomSheet, Card, Kbd, Label, cx } from './ui'
 import { NoteSheet, PromptButton } from './NotePad'
 
@@ -116,7 +117,10 @@ export function DayFacets({ day, blocks, future = false }: { day?: DayLog; block
       <div className="mb-3 flex items-baseline justify-between">
         <div>
           <h2 className="text-[15px] font-semibold text-brand dark:text-white">{future ? 'Planned Time' : 'Time Invested'}</h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400">{future ? 'What this plan gives each area' : 'Done vs planned • This day'}</p>
+          <p className="flex flex-wrap items-center gap-x-1 text-xs text-slate-600 dark:text-slate-400">
+            {future ? 'What this plan gives each area' : 'Done vs planned • This day'}
+            <EditAreasLink className="-my-2 inline-flex min-h-9 items-center px-1 font-semibold text-brand underline-offset-2 hover:underline dark:text-accent" />
+          </p>
         </div>
         <p className="text-right">
           <span className="text-xl font-bold tabular-nums text-brand dark:text-white">{fmtH(future ? growthPlan : growthDone)}</span>

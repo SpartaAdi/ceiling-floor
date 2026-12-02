@@ -61,7 +61,7 @@ import {
 import { ADHERENCE_TARGET, FACETS, GROWTH_FACETS, facetTargets, fmtH, type FacetDef } from '../lib/facets'
 import { DOW_LETTER, addDays, fmtLong, fmtMonth, fromKey, toKey, weekStartOf } from '../lib/time'
 import { Card, CardTitle, EmptyState, MODE_META, PageHeader, Segmented, cx } from '../components/ui'
-import { useNav } from '../nav'
+import { EditAreasLink, useNav } from '../nav'
 import { GoalRow } from '../components/GoalBits'
 import { activeGoals, evaluateGoal } from '../lib/goals'
 import { WIDGET_BY_ID, arrange, resolveLayout, type Placed, type Signals } from '../lib/dashboardLayout'
@@ -209,11 +209,12 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
             <section>
               <div className="mb-3 flex items-end justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-brand dark:text-white">Life Facets</h2>
+                  <h2 className="text-lg font-bold text-brand dark:text-white">Life Areas</h2>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
                     Hours vs weekly target • Partial credit from every ✓ and ✕ • {m.prevFacets ? 'Change vs previous period' : m.hasCur ? 'No previous period yet' : 'Log a day to compare'}
                   </p>
                 </div>
+                <EditAreasLink />
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {FACETS.map((f) => (
