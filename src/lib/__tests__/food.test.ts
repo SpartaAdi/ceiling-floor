@@ -146,7 +146,7 @@ describe('Exercise auto-habit', () => {
   it('is added once for existing users, and stays deleted if removed', () => {
     const old = { version: 2, habits: [{ id: 'meds', label: 'Meds', kind: 'daily' }, { id: 'eatright', label: 'Eat Right', kind: 'daily' }], settings: {} }
     const up = normalize(old)
-    expect(up.habits.map((h) => h.id)).toEqual(['meds', 'eatright', 'exercise'])
+    expect(up.habits.map((h) => h.id)).toEqual(['meds', 'eatright', 'sleep', 'exercise'])
     const removed = { ...up, habits: up.habits.filter((h) => h.id !== 'exercise') }
     expect(normalize(JSON.parse(JSON.stringify(removed))).habits.some((h) => h.id === 'exercise')).toBe(false)
   })

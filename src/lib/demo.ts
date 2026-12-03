@@ -52,6 +52,7 @@ export function withDemoData(data: AppData, todayKey: string): AppData {
       steam: rand() < 0.55,
       brush: rand() < 0.96,
       eatright: rand() < (mode === 'ceiling' ? 0.8 : 0.45),
+      sleep: rand() < 0.6 + progress * 0.25,
     }
     // Diet: mostly on plan, the odd skip, eating out about once a week (lunch on Saturdays)
     const meals: NonNullable<DayLog['meals']> = {}

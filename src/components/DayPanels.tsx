@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ArrowRight, CloudRain, Crosshair, Heart, Lightbulb, Moon, Sparkles, Sun } from 'lucide-react'
+import { ArrowRight, CloudRain, Crosshair, Heart, Hourglass, Lightbulb, Moon, Sparkles, Sun } from 'lucide-react'
 import type { Block, DayLog, FacetId, Reflection } from '../types'
 import { HOUR_FACETS, blockMinutes, facetOfCategory, fmtH } from '../lib/facets'
 import { effectiveStatus } from '../lib/stats'
 import { endMin, fmt12, fmtLong, nowMin, overnight, toMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { EditAreasLink } from '../nav'
-import { BottomSheet, Card, Kbd, Label, cx } from './ui'
+import { BottomSheet, Card, Kbd, Label, SectionHead, cx } from './ui'
 import { NoteSheet, PromptButton } from './NotePad'
 
 const fmtDur = (mins: number) => {
@@ -17,11 +17,11 @@ const fmtDur = (mins: number) => {
 
 /** Live "what now / what next" focal card (today only). */
 export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNightDay }: { blocks: Block[]; now: Date; focus?: string; lastNight?: Block[]; lastNightDate?: string; lastNightDay?: DayLog }) {
-  const { setBlockStatus } = useStore()
+  const { data, setHabit } = useStore()
   const clock = nowMin(now)
-  // Morning check: log last night's sleep once it has actually ended
-  const sleep = lastNight?.find((b) => b.category === 'rest' && overnight(b.start, b.end))
-  const askSleep = !!sleep && !!lastNightDate && clock < 12 * 60 && clock + 1440 >= endMin(sleep.start, sleep.end) && !lastNightDay?.statuses[sleep.id]
+  // Morning check (until noon): did you sleep on time last night? Answers the "Slept on time" essential
+  const hasSleepHabit = data.habits.some((h) => h.id === 'sleep')
+  const askSleep = hasSleepHabit && !!lastNightDate && clock < 12 * 60 && lastNightDay?.habits.sleep === undefined && !lastNightDay?.off
   // Early morning: last night's Sleep (e.g. 10 PM → 6 AM) is still running
   const carried = lastNight?.find((b) => overnight(b.start, b.end) && clock + 1440 < endMin(b.start, b.end))
   const today = blocks.find((b) => clock >= toMin(b.start) && clock < endMin(b.start, b.end))
@@ -37,19 +37,19 @@ export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNigh
           <span className="truncate font-semibold">{focus}</span>
         </div>
       )}
-      {askSleep && sleep && lastNightDate && (
+      {askSleep && lastNightDate && (
         <div role="group" aria-label="Last night's sleep" className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-white/5 px-4 py-2.5">
           <Moon size={15} className="shrink-0 text-accent" />
           <span className="min-w-0 flex-1 text-sm">
-            <span className="font-semibold">Lights out by {fmt12(sleep.start)} last night?</span>
+            <span className="font-semibold">Slept on time last night?</span>
           </span>
           <button
-            onClick={() => setBlockStatus(lastNightDate, sleep.id, 'completed')}
+            onClick={() => setHabit(lastNightDate, 'sleep', true)}
             className="h-9 min-h-9 rounded-lg bg-ceiling-solid px-3 text-xs font-bold text-white"
           >
             Yes, on time
           </button>
-          <button onClick={() => setBlockStatus(lastNightDate, sleep.id, 'missed')} className="h-9 min-h-9 rounded-lg bg-white/10 px-3 text-xs font-bold text-white hover:bg-white/15">
+          <button onClick={() => setHabit(lastNightDate, 'sleep', false)} className="h-9 min-h-9 rounded-lg bg-white/10 px-3 text-xs font-bold text-white hover:bg-white/15">
             Late
           </button>
         </div>
@@ -114,19 +114,17 @@ export function DayFacets({ day, blocks, future = false }: { day?: DayLog; block
   const growthPlan = rows.filter((f) => f.growth).reduce((a, f) => a + (planned[f.id] ?? 0), 0) / 60
   return (
     <Card>
-      <div className="mb-3 flex items-baseline justify-between">
-        <div>
-          <h2 className="text-[15px] font-semibold text-brand dark:text-white">{future ? 'Planned Time' : 'Time Invested'}</h2>
-          <p className="flex flex-wrap items-center gap-x-1 text-xs text-slate-600 dark:text-slate-400">
-            {future ? 'What this plan gives each area' : 'Done vs planned • This day'}
-            <EditAreasLink className="-my-2 inline-flex min-h-9 items-center px-1 font-semibold text-brand underline-offset-2 hover:underline dark:text-accent" />
+      <SectionHead
+        icon={<Hourglass size={17} />}
+        title={future ? 'Planned Time' : 'Time Invested'}
+        sub={future ? 'What this plan gives each area' : 'Done vs planned • This day'}
+        right={
+          <p className="shrink-0 text-right">
+            <span className="text-xl font-bold tabular-nums text-brand dark:text-white">{fmtH(future ? growthPlan : growthDone)}</span>
+            <span className="block text-[11px] text-slate-600 dark:text-slate-400">{future ? 'growth planned' : `of ${fmtH(growthPlan)} growth`}</span>
           </p>
-        </div>
-        <p className="text-right">
-          <span className="text-xl font-bold tabular-nums text-brand dark:text-white">{fmtH(future ? growthPlan : growthDone)}</span>
-          <span className="text-xs text-slate-600 dark:text-slate-400">{future ? ' growth planned' : ` / ${fmtH(growthPlan)} growth`}</span>
-        </p>
-      </div>
+        }
+      />
       <ul className="flex flex-col gap-2.5">
         {rows.map((f) => {
           const p = planned[f.id] ?? 0
@@ -145,6 +143,9 @@ export function DayFacets({ day, blocks, future = false }: { day?: DayLog; block
           )
         })}
       </ul>
+      <div className="mt-3 flex justify-end border-t border-slate-100 pt-1 dark:border-night-line">
+        <EditAreasLink />
+      </div>
     </Card>
   )
 }
@@ -170,14 +171,16 @@ export function ReflectionCard({ date, day }: { date: string; day?: DayLog }) {
   const prompt = PROMPTS.find((p) => p.key === open)
   return (
     <Card>
-      <div className="mb-3 flex items-center gap-2">
-        <Sparkles size={16} className="text-amber-600 dark:text-accent" />
-        <h2 className="text-[15px] font-semibold text-brand dark:text-white">Check-in</h2>
-        <span className="text-xs text-slate-600 dark:text-slate-400">Energy • Reflect • Plan</span>
-        <span className={cx('ml-auto text-xs font-bold tabular-nums', done === PROMPTS.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
-          {done}/{PROMPTS.length}
-        </span>
-      </div>
+      <SectionHead
+        icon={<Sparkles size={17} />}
+        title="Check-in"
+        sub="Energy • Reflect • Plan"
+        right={
+          <span className={cx('text-sm font-bold tabular-nums', done === PROMPTS.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
+            {done}/{PROMPTS.length}
+          </span>
+        }
+      />
       <Label>Energy</Label>
       <div className="mb-4 grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Energy">
         {ENERGY.map((label, i) => {

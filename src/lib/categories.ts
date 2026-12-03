@@ -4,8 +4,8 @@ import { BUILT_IN_CATEGORIES, CATEGORY_META } from '../data/defaults'
 /** Colours offered for your own categories (on-brand, readable in light and dark). */
 export const CATEGORY_COLORS = ['#38BDF8', '#14B8A6', '#22C55E', '#EAB308', '#F97316', '#EF4444', '#EC4899', '#64748B']
 
-/** Sleep powers the morning sleep check and overnight hours, so it can't be removed. */
-export const LOCKED_CATEGORIES: string[] = ['rest']
+/** Categories that can't be removed (none now: Sleep is a yes/no check, not a block). */
+export const LOCKED_CATEGORIES: string[] = []
 
 let custom: CustomCategory[] = []
 let hidden: string[] = []

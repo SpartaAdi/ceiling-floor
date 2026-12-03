@@ -1,0 +1,72 @@
+import { useState } from 'react'
+import { Eraser, Plus, RotateCcw } from 'lucide-react'
+import { useStore } from '../store/AppStore'
+import { fmtLong } from '../lib/time'
+import { BottomSheet, cx } from './ui'
+
+/**
+ * Edit day: make this day your own. Add blocks, clear them all and start
+ * from scratch, or go back to your routine. Never touches your templates.
+ */
+export function DayTools({ date, count, custom, onClose, onAdd, onChanged }: { date: string; count: number; custom: boolean; onClose: () => void; onAdd: () => void; onChanged: (label: string) => void }) {
+  const { clearDayBlocks, resetDayToRoutine, notify } = useStore()
+  const [armed, setArmed] = useState<'clear' | 'reset' | null>(null)
+  const row = 'flex min-h-16 w-full items-center gap-3 rounded-2xl border px-3 py-2 text-left transition-colors'
+  return (
+    <BottomSheet open onClose={onClose} title="Edit day" sub={`${fmtLong(date)} • This day only • Your routine stays as it is`}>
+      <div className="flex flex-col gap-2">
+        <button onClick={onAdd} className={cx(row, 'border-slate-200 bg-white hover:border-brand dark:border-night-line dark:bg-night-card dark:hover:border-accent')}>
+          <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-brand">
+            <Plus size={18} strokeWidth={2.6} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-brand dark:text-white">Add a block</span>
+            <span className="block text-xs text-slate-600 dark:text-slate-400">Any time, any category • counts toward its life area</span>
+          </span>
+        </button>
+        <button
+          disabled={count === 0}
+          onClick={() => {
+            if (armed !== 'clear') return setArmed('clear')
+            onChanged('All blocks cleared')
+            clearDayBlocks(date)
+            notify('All blocks cleared • Add your own')
+            onClose()
+          }}
+          aria-label={armed === 'clear' ? 'Confirm clear all blocks' : 'Clear all blocks'}
+          className={cx(row, 'disabled:opacity-40', armed === 'clear' ? 'border-miss-solid bg-miss/10' : 'border-slate-200 bg-white dark:border-night-line dark:bg-night-card')}
+        >
+          <span className="flex size-10 items-center justify-center rounded-xl bg-miss/10 text-miss-ink">
+            <Eraser size={18} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-miss-ink">{armed === 'clear' ? `Tap again to delete all ${count} blocks` : 'Clear all blocks'}</span>
+            <span className="block text-xs text-slate-600 dark:text-slate-400">Start this day from scratch • Undo right after</span>
+          </span>
+        </button>
+        {custom && (
+          <button
+            onClick={() => {
+              if (armed !== 'reset') return setArmed('reset')
+              onChanged('Back to your routine')
+              resetDayToRoutine(date)
+              notify('Back to your routine for this day')
+              onClose()
+            }}
+            aria-label={armed === 'reset' ? 'Confirm back to routine' : 'Back to routine'}
+            className={cx(row, armed === 'reset' ? 'border-floor bg-floor/10' : 'border-slate-200 bg-white dark:border-night-line dark:bg-night-card')}
+          >
+            <span className="flex size-10 items-center justify-center rounded-xl bg-slate-100 text-brand dark:bg-night dark:text-white">
+              <RotateCcw size={18} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-brand dark:text-white">{armed === 'reset' ? 'Tap again • your changes for this day go' : 'Back to routine'}</span>
+              <span className="block text-xs text-slate-600 dark:text-slate-400">Drop this day's edits and use your routine blocks</span>
+            </span>
+          </button>
+        )}
+        <p className="mt-1 px-1 text-xs text-slate-600 dark:text-slate-400">Tip • tap any block on the timeline to delay, bring forward, extend, edit or delete it</p>
+      </div>
+    </BottomSheet>
+  )
+}

@@ -223,7 +223,7 @@ export function buildInsights(p: {
   }
 
   const worst = weakest(blockReport(days))[0]
-  if (worst && worst.pct < 80) out.push({ tone: 'bad', title: `Bottleneck • ${worst.title}`, sub: `${worst.pct}% done • ${worst.total - worst.done} misses`, weight: (100 - worst.pct) / 15 })
+  if (worst && worst.pct < 80) out.push({ tone: 'bad', title: `Bottleneck • ${worst.title}`, sub: `${worst.pct}% done • ${worst.total - worst.done} miss${worst.total - worst.done === 1 ? "" : "es"}`, weight: (100 - worst.pct) / 15 })
 
   const wd = weekdayProfile(days).filter((w) => w.pct !== null && w.days >= 2)
   if (wd.length >= 3) {

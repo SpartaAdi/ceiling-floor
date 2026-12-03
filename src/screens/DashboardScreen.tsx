@@ -10,7 +10,9 @@ import {
   ChevronRight,
   CircleDashed,
   Flame,
+  Gauge,
   Info,
+  Layers,
   Lightbulb,
   LayoutGrid,
   Minus,
@@ -60,7 +62,7 @@ import {
 } from '../lib/insights'
 import { ADHERENCE_TARGET, FACETS, GROWTH_FACETS, facetTargets, fmtH, type FacetDef } from '../lib/facets'
 import { DOW_LETTER, addDays, fmtLong, fmtMonth, fromKey, toKey, weekStartOf } from '../lib/time'
-import { Card, CardTitle, EmptyState, MODE_META, PageHeader, Segmented, cx } from '../components/ui'
+import { Card, CardTitle, EmptyState, MODE_META, PageHeader, Panel, SectionHead, Segmented, cx } from '../components/ui'
 import { EditAreasLink, useNav } from '../nav'
 import { GoalRow } from '../components/GoalBits'
 import { activeGoals, evaluateGoal } from '../lib/goals'
@@ -174,7 +176,9 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
     switch (id) {
       case 'kpis':
         return (
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+          <Panel label="Headline numbers">
+            <SectionHead icon={<Gauge size={17} />} title="Headline numbers" sub={TIMEFRAME_LABELS[tf]} />
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
               <Kpi
                 icon={<Target size={18} className="text-brand dark:text-accent" />}
                 label="Life Score"
@@ -203,20 +207,18 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
               <Kpi icon={<Flame size={18} className="text-floor-ink" />} label="Non-Miss Streak" value={`${streak.current}`} unit=" days" sub={`Best • ${streak.best} days`} />
               <Kpi icon={<Trophy size={18} className="text-amber-600 dark:text-accent" />} label="Green Weeks" value={`${gw.green}`} sub={`${gw.total} weeks closed`} />
             </div>
+          </Panel>
         )
       case 'facets':
         return (
-            <section>
-              <div className="mb-3 flex items-end justify-between">
-                <div>
-                  <h2 className="text-lg font-bold text-brand dark:text-white">Life Areas</h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    Hours vs weekly target • Partial credit from every ✓ and ✕ • {m.prevFacets ? 'Change vs previous period' : m.hasCur ? 'No previous period yet' : 'Log a day to compare'}
-                  </p>
-                </div>
-                <EditAreasLink />
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Panel label="Life areas">
+              <SectionHead
+                icon={<Layers size={17} />}
+                title="Life Areas"
+                sub={`Hours vs weekly target • ${m.prevFacets ? 'vs previous period' : m.hasCur ? 'No previous period yet' : 'Log a day to compare'}`}
+                right={<EditAreasLink />}
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {FACETS.map((f) => (
                   <FacetCard
                     key={f.id}
@@ -229,7 +231,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
                   />
                 ))}
               </div>
-            </section>
+            </Panel>
         )
       case 'goals':
         return <GoalsSummary today={today} />
@@ -283,7 +285,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-6">
         {packed.map(({ id, pinned, reason, md, xl }) => (
           <div key={id} data-widget={id} className={cx('flex min-w-0 flex-col', MD_SPAN[md], XL_SPAN[xl])}>
             {(pinned || reason) && (

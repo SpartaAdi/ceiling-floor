@@ -93,6 +93,8 @@ export interface DayLog {
   mode?: DayMode
   /** Mode chosen in advance for a future day; auto-applied when the day arrives */
   plan?: DayMode
+  /** You planned this day yourself (edited, moved, cleared blocks): picking a mode keeps your blocks */
+  custom?: boolean
   /** A day off your routine: doesn't count against the week, streaks or diet */
   off?: OffDay
   missReason?: string

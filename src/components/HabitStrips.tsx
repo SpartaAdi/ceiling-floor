@@ -1,9 +1,9 @@
-import { Check, Flame, Sparkles } from 'lucide-react'
+import { Check, Flame, ListTodo, Sparkles } from 'lucide-react'
 import { habitStreak } from '../lib/stats'
 import type { Habit } from '../types'
 import { useStore } from '../store/AppStore'
 import { fmtLong, isWeekend, nowMin, toMin, weekStartOf } from '../lib/time'
-import { cx } from './ui'
+import { SectionHead, cx } from './ui'
 
 export function HabitPill({
   label,
@@ -40,7 +40,7 @@ export function HabitPill({
       )}
     >
       {done ? <Check size={14} strokeWidth={3} className="animate-pop" /> : <span className="size-3.5 rounded-full border-2 border-current opacity-50" />}
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 text-center leading-tight [overflow-wrap:anywhere]">{label}</span>
       {sub && !done && <span className="text-[10px] font-medium opacity-70">{sub}</span>}
       {!!streak && streak >= 2 && (
         <span className={cx('inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold tabular-nums', done ? 'text-white/90' : 'text-floor-ink')} title={`${streak} days in a row`}>
@@ -65,12 +65,16 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
   const done = habits.filter((h) => day?.habits[h.id]).length
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Daily Essentials</p>
-        <span className={cx('text-xs font-bold tabular-nums', done === habits.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
-          {done}/{habits.length}
-        </span>
-      </div>
+      <SectionHead
+        icon={<ListTodo size={17} />}
+        title="Daily essentials"
+        sub="Tap when done • 🔥 days in a row"
+        right={
+          <span className={cx('text-sm font-bold tabular-nums', done === habits.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
+            {done}/{habits.length}
+          </span>
+        }
+      />
       <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {habits.map((h) => (
           <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} nudge={nudged(h)} streak={habitStreak(data, h.id, date)} sub={(h.id === 'eatright' && day?.meals && Object.keys(day.meals).length) || (h.id === 'exercise' && day?.blocks.length) ? 'auto' : undefined} onToggle={() => toggleHabit(date, h.id)} />

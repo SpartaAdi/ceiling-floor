@@ -16,10 +16,35 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return (
     <section
       className={cx(
-        'animate-rise rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(10,37,64,0.04),0_10px_28px_-16px_rgba(10,37,64,0.14)] dark:border-night-line dark:bg-night-card dark:shadow-none',
+        'animate-rise rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(10,37,64,0.05),0_12px_28px_-16px_rgba(10,37,64,0.18)] dark:border-night-line dark:bg-night-card dark:shadow-none',
         className,
       )}
     >
+      {children}
+    </section>
+  )
+}
+
+/** One header style for every Today / Dashboard / Review section: icon chip, title, short line, optional action. */
+export function SectionHead({ icon, title, sub, right, id }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; id?: string }) {
+  return (
+    <div id={id} className="mb-3 flex items-center gap-2.5">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/[0.06] text-brand dark:bg-accent/10 dark:text-accent" aria-hidden>
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-base font-bold leading-tight text-brand dark:text-white">{title}</h2>
+        {sub && <p className="truncate text-xs text-slate-600 dark:text-slate-400">{sub}</p>}
+      </div>
+      {right}
+    </div>
+  )
+}
+
+/** A tinted panel that groups tiles/rows into one clearly separate section. */
+export function Panel({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+  return (
+    <section aria-label={label} className={cx('animate-rise rounded-3xl border border-slate-200 bg-slate-100/70 p-3 sm:p-4 dark:border-night-line dark:bg-night-card/50', className)}>
       {children}
     </section>
   )

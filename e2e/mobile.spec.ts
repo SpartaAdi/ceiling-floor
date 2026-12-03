@@ -63,11 +63,11 @@ test('Today on the phone: what matters first, logging works with touch', async (
   await expect(tiles.locator('kbd').first()).toBeHidden()
 
   await modeTile(page, 'Ceiling').tap()
-  await expect(page.getByText('Ceiling day • 0/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible()
   await timeline(page).getByRole('button', { name: 'Reading done' }).tap()
-  await expect(page.getByText('Ceiling day • 1/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 1/13 blocks done')).toBeVisible()
   await timeline(page).getByRole('button', { name: 'Reading missed' }).tap()
-  await expect(page.getByText('Ceiling day • 0/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible()
   await expect(budget(page)).toContainText('1/5')
 })
 
@@ -187,7 +187,7 @@ test('morning: the Now card asks about last night, and search opens from the hea
   await page.clock.setSystemTime(new Date('2026-11-19T07:10:00+05:30'))
   await page.reload()
   const ask = page.getByRole('group', { name: "Last night's sleep" })
-  await expect(ask).toContainText('Lights out by 10:00 PM last night?')
+  await expect(ask).toContainText('Slept on time last night?')
   await ask.getByRole('button', { name: 'Yes, on time' }).tap()
   await expect(ask).toBeHidden()
 
@@ -196,8 +196,8 @@ test('morning: the Now card asks about last night, and search opens from the hea
   await dialog.getByRole('combobox', { name: 'Search everything' }).fill('yesterday')
   await dialog.getByRole('option', { name: /18 Nov/ }).tap()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Wednesday')
-  // Sleep was logged on the night it started
-  await expect(timeline(page).getByRole('button', { name: 'Sleep done' })).toHaveAttribute('aria-pressed', 'true')
+  // Answered on the night it belongs to: yesterday's "Slept on time" essential
+  await expect(page.getByRole('group', { name: 'Daily essentials' }).getByRole('button', { name: /^Slept on time/ })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('changing days never leaves extra copies of the page behind', async ({ page, errors: _ }) => {

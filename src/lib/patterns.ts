@@ -50,8 +50,10 @@ export function energyPatterns(data: AppData, today: string, window = 90): Patte
       return own.some((b) => d.statuses[b.id] === 'completed')
     })
   // Sleep: lights out on time the night before
-  test('lights out on time the night before', (d) => {
+  test('sleep on time the night before', (d) => {
     const prev = data.days[addDays(d.date, -1)]
+    if (prev?.habits.sleep !== undefined) return prev.habits.sleep
+    // Older days: the Sleep block's tick
     const rest = prev?.blocks.find((b) => b.category === 'rest')
     if (!rest || !prev?.statuses[rest.id]) return undefined
     return prev.statuses[rest.id] === 'completed'

@@ -50,6 +50,8 @@ for (const [dev, vp] of [['phone', { width: 393, height: 852 }], ['desktop', { w
     const sheet = async (label, open) => { try { await open(); await p.waitForTimeout(500); await scan(label); await p.keyboard.press('Escape'); await p.waitForTimeout(400) } catch (e) { report[`${dev}/${scheme}/${label}`] = ['COULD NOT OPEN ' + e.message.split('\n')[0]] } }
     for (const s of ['Today', 'Dashboard', 'Goals', 'Review', 'Routine', 'Settings']) { await go(s); await scan(s) }
     await go('Today')
+    await sheet('BlockSheet', async () => { await click(p.getByRole('button', { name: 'Adjust Office' })); await p.waitForTimeout(300); await click(p.getByRole('dialog').getByRole('button', { name: 'Extend 1h' })) })
+    await sheet('EditDay', () => click(p.getByRole('button', { name: 'Edit day' })))
     await sheet('QuickAdd', () => click(p.getByRole('button', { name: 'Add something you did' })))
     await click(p.getByRole('group', { name: 'Day off' }).getByRole('button', { name: 'Travel' })); await p.waitForTimeout(300); await scan('TodayTravel')
     await click(p.getByRole('group', { name: 'Day off' }).getByRole('button', { name: /Travel • Undo/ })); await p.waitForTimeout(300)

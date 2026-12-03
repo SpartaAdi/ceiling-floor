@@ -55,7 +55,7 @@ export function RoutineScreen() {
     <>
       <PageHeader title="Routine" sub="Edit templates & habits • Past days keep their snapshots" />
       <div className="mx-auto max-w-4xl">
-        <div className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto" role="tablist">
+        <div className="mb-4 flex flex-wrap gap-1.5" role="tablist">
           {TABS.map((t) => (
             <button
               key={t.id}

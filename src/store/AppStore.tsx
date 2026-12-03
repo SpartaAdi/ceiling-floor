@@ -3,7 +3,7 @@ import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, Life
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
-import { addDayBlock, applyDayMode, copyMeals, ensureDay, ensureSnapshot, removeDayBlock, resetDayLog, setDayOff, setDayPlan } from '../lib/dayLogic'
+import { addDayBlock, applyDayMode, clearDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayLog, resetDayToRoutine, setDayBlocks, setDayOff, setDayPlan } from '../lib/dayLogic'
 import { periodFor } from '../lib/goals'
 import { syncEatRight, syncExercise } from '../lib/diet'
 import { defaultMealPlan } from '../data/defaults'
@@ -39,6 +39,8 @@ interface Store {
   setPriorities: (ws: string, priorities: WeekPriority[]) => void
   setMissReason: (date: string, reason: string) => void
   toggleHabit: (date: string, habitId: string) => void
+  /** Answer a yes/no habit (e.g. Slept on time) */
+  setHabit: (date: string, habitId: string, done: boolean) => void
   toggleCare: (date: string, habitId: string) => void
   upsertBlock: (tk: TemplateKey, block: Block) => void
   deleteBlock: (tk: TemplateKey, id: string) => void
@@ -58,6 +60,11 @@ interface Store {
   setDayOff: (date: string, off: OffDay | undefined) => void
   addDayBlock: (date: string, block: Block, status?: BlockStatus) => void
   removeDayBlock: (date: string, id: string) => void
+  /** This day only: change one block / replace all blocks / clear / back to routine */
+  editDayBlock: (date: string, block: Block) => void
+  setDayBlocks: (date: string, blocks: Block[]) => void
+  clearDayBlocks: (date: string) => void
+  resetDayToRoutine: (date: string) => void
   copyMeals: (from: string, to: string) => void
   markBackedUp: () => void
   /** Save your whole life-area list (undefined = back to defaults) */
@@ -253,6 +260,13 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           day.updatedAt = Date.now()
         }),
 
+      setHabit: (date, habitId, done) =>
+        mutate((d) => {
+          const day = ensureDay(d, date)
+          day.habits[habitId] = done
+          day.updatedAt = Date.now()
+        }),
+
       toggleHabit: (date, habitId) =>
         mutate((d) => {
           const day = ensureDay(d, date)
@@ -405,6 +419,30 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           syncExercise(d, date)
         }),
 
+      editDayBlock: (date, block) =>
+        mutate((d) => {
+          editDayBlock(d, date, block)
+          syncExercise(d, date)
+        }),
+
+      setDayBlocks: (date, blocks) =>
+        mutate((d) => {
+          setDayBlocks(d, date, blocks)
+          syncExercise(d, date)
+        }),
+
+      clearDayBlocks: (date) =>
+        mutate((d) => {
+          clearDayBlocks(d, date)
+          syncExercise(d, date)
+        }),
+
+      resetDayToRoutine: (date) =>
+        mutate((d) => {
+          resetDayToRoutine(d, date)
+          syncExercise(d, date)
+        }),
+
       copyMeals: (from, to) =>
         mutate((d) => {
           copyMeals(d, from, to)
@@ -472,7 +510,7 @@ export function useStore() {
 export function useDayView(date: string) {
   const { data, previewBlocks } = useStore()
   const day = data.days[date]
-  const snapshot = day && day.blocks.length > 0
+  const snapshot = !!day && (day.blocks.length > 0 || !!day.custom)
   const plannedTk = !snapshot && day?.plan ? templateFor(date, day.plan) : undefined
   const { blocks, template } = snapshot
     ? { blocks: day.blocks, template: day.template }

@@ -26,7 +26,6 @@ const WEEKDAY_CEILING: Row[] = [
   ['19:30', '21:00', 'Evening Sitting', 'Triphala • GoML • News • Speech • Journal', 'deep'],
   ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '05:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 const WEEKDAY_FLOOR: Row[] = [
@@ -38,7 +37,6 @@ const WEEKDAY_FLOOR: Row[] = [
   ['20:00', '21:00', 'Evening Sitting', '1 hr: Journal • Speech • GoML', 'deep'],
   ['21:00', '21:30', 'Night Care', 'Meds • Triphala • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '06:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 const WEEKEND_CEILING: Row[] = [
@@ -54,7 +52,6 @@ const WEEKEND_CEILING: Row[] = [
   ['20:00', '21:00', 'Evening Sitting', '1 hr: Journal • Speech • GoML', 'deep'],
   ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '05:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 const WEEKEND_FLOOR: Row[] = [
@@ -67,7 +64,6 @@ const WEEKEND_FLOOR: Row[] = [
   ['18:00', '21:00', 'Family & Fun', 'Bunny • Chess • Movie • Triphala 7:30', 'family'],
   ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-  ['22:00', '06:00', 'Sleep', 'Lights out', 'rest'],
 ]
 
 export const defaultTemplates = (): Record<TemplateKey, Block[]> => ({
@@ -83,6 +79,7 @@ export const defaultHabits = (): Habit[] => [
   { id: 'steam', label: 'Steam', kind: 'daily', evening: true, facet: 'health' },
   { id: 'brush', label: 'Brush', kind: 'daily', evening: true, facet: 'health' },
   { id: 'eatright', label: 'Eat Right', kind: 'daily', facet: 'nutrition' },
+  { id: 'sleep', label: 'Slept on time', kind: 'daily', facet: 'sleep' },
   { id: 'exercise', label: 'Exercise', kind: 'daily', facet: 'fitness' },
   { id: 'besan', label: 'Besan Scrub', kind: 'weekly' },
   { id: 'oiling', label: 'Oiling', kind: 'weekly' },
@@ -92,7 +89,7 @@ export const defaultSettings = (): Settings => ({
   targets: { ceiling: 5, floor: 2, miss: 0 },
   theme: 'system',
   facetTargets: {},
-  addedHabits: ['exercise'],
+  addedHabits: ['exercise', 'sleep'],
 })
 
 /** From the user's Daily High-Protein Meal Cheat Sheet. Options are made of foods so estimates scale with quantity. */

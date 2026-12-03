@@ -52,7 +52,7 @@ export function ModeTiles({ date, day, future = false, showKeys = true }: { date
   const prevMode = data.days[addDays(date, -1)]?.mode
   return (
     <div>
-      <div className={cx('grid grid-cols-3 gap-2.5 transition-opacity', off && 'opacity-50')} role="radiogroup" aria-label="Day mode">
+      <div className={cx('grid grid-cols-3 gap-2 transition-opacity', off && 'opacity-50')} role="radiogroup" aria-label="Day mode">
         {(Object.keys(TILES) as DayMode[]).map((m) => {
           const t = TILES[m]
           const active = mode === m
@@ -65,36 +65,27 @@ export function ModeTiles({ date, day, future = false, showKeys = true }: { date
               aria-label={`${future ? 'Plan ' : ''}${t.label} • ${t.sub}${blocks !== null ? ` • ${blocks} blocks` : ''} • key ${t.key}`}
               onClick={() => (future ? setPlan(date, active ? undefined : m) : !active && setDayMode(date, m))}
               className={cx(
-                'relative flex min-h-[96px] flex-col items-start justify-between rounded-2xl border-2 p-3 text-left transition-all active:scale-[0.98]',
+                'relative flex min-h-14 items-center gap-2 rounded-xl border-2 px-2.5 py-2 text-left transition-all active:scale-[0.98] sm:px-3',
                 active ? (future ? t.planned : t.active) : t.idle,
               )}
             >
-              <div className="flex w-full items-start justify-between">
-                <span
-                  className={cx(
-                    'flex size-8 items-center justify-center rounded-lg',
-                    active && !future ? 'bg-white/20' : 'bg-white dark:bg-night',
-                  )}
-                >
-                  {active ? future ? <CalendarClock size={18} strokeWidth={2.4} /> : <Check size={18} strokeWidth={3} /> : <t.Icon size={18} strokeWidth={2.4} />}
+              <span className={cx('hidden size-7 shrink-0 items-center justify-center rounded-lg sm:flex', active && !future ? 'bg-white/20' : 'bg-white dark:bg-night')}>
+                {active ? future ? <CalendarClock size={15} strokeWidth={2.4} /> : <Check size={15} strokeWidth={3} /> : <t.Icon size={15} strokeWidth={2.4} />}
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-1 text-[15px] font-bold leading-tight">
+                  {active && <Check size={13} strokeWidth={3} className="sm:hidden" />}
+                  {t.label}
                 </span>
-                {active && future ? (
-                  <span className="rounded-full bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider dark:bg-night">Planned</span>
-                ) : (
-                  showKeys && (
-                    <span className="hidden md:block">
-                      <Kbd className={active ? 'border-white/40 bg-white/15 text-white' : ''}>{t.key}</Kbd>
-                    </span>
-                  )
-                )}
-              </div>
-              <span>
-                <span className="block text-base font-bold leading-tight">{t.label}</span>
-                <span className={cx('block text-[11px] font-medium', active && !future ? 'text-white/85' : 'opacity-75')}>
-                  {t.sub}
-                  {blocks !== null && ` • ${blocks} blocks`}
+                <span className={cx('block truncate text-[10px] font-medium', active && !future ? 'text-white/85' : 'opacity-75')}>
+                  {active && future ? 'Planned' : blocks !== null ? `${blocks} blocks` : t.sub}
                 </span>
               </span>
+              {showKeys && !future && (
+                <span className="ml-auto hidden lg:block">
+                  <Kbd className={active ? 'border-white/40 bg-white/15 text-white' : ''}>{t.key}</Kbd>
+                </span>
+              )}
             </button>
           )
         })}

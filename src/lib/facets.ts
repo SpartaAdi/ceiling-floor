@@ -55,7 +55,7 @@ export const DEFAULT_FACETS: FacetDef[] = [
   { id: 'family', label: 'Family', sub: 'Bunny • Family time', metric: 'hours', categories: ['family'], color: '#DB2777', growth: false, Icon: Heart },
   { id: 'health', label: 'Health & Care', sub: 'Rituals • Meds • Care', metric: 'adherence', categories: ['health', 'care'], color: '#0891B2', growth: false, Icon: HeartPulse },
   { id: 'nutrition', label: 'Nutrition', sub: 'Eat right • Meals', metric: 'adherence', categories: ['meal'], color: '#A16207', growth: false, Icon: Salad },
-  { id: 'sleep', label: 'Sleep', sub: 'Lights out on time', metric: 'adherence', categories: ['rest'], color: '#475569', growth: false, Icon: Moon },
+  { id: 'sleep', label: 'Sleep', sub: 'Slept on time', metric: 'adherence', categories: ['rest'], color: '#475569', growth: false, Icon: Moon },
 ]
 
 /** Default areas as editable settings (what "Reset" goes back to). */

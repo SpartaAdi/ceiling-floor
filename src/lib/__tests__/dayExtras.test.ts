@@ -86,3 +86,28 @@ describe('repeat yesterday', () => {
     expect(d.days[TUE].meals![b.id].status).toBe('skipped')
   })
 })
+
+describe('your own plan for a day', () => {
+  it('edits stay when you pick a mode; clear starts from scratch; reset goes back to the routine', async () => {
+    const { editDayBlock, clearDayBlocks, resetDayToRoutine, setDayBlocks } = await import('../dayLogic')
+    const d = fresh()
+    applyDayMode(d, MON, 'ceiling')
+    const office = d.days[MON].blocks.find((b) => b.title === 'Office')!
+    editDayBlock(d, MON, { ...office, end: '18:00' })
+    expect(d.days[MON].custom).toBe(true)
+    expect(d.templates['weekday-ceiling'].find((b) => b.title === 'Office')!.end).toBe('17:00')
+    applyDayMode(d, MON, 'floor') // your plan for the day stays
+    expect(d.days[MON].blocks.find((b) => b.title === 'Office')!.end).toBe('18:00')
+    expect(d.days[MON].mode).toBe('floor')
+
+    clearDayBlocks(d, MON)
+    expect(d.days[MON].blocks).toEqual([])
+    addDayBlock(d, MON, { id: 'a1', start: '09:00', end: '10:00', title: 'Hospital', details: '', category: 'health' })
+    expect(d.days[MON].blocks.map((b) => b.title)).toEqual(['Hospital'])
+
+    setDayBlocks(d, MON, [])
+    resetDayToRoutine(d, MON)
+    expect(d.days[MON].custom).toBeUndefined()
+    expect(d.days[MON].blocks.length).toBe(d.templates['weekday-floor'].length)
+  })
+})

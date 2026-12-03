@@ -8,14 +8,14 @@ describe('applyDayMode', () => {
     applyDayMode(d, MON, 'ceiling')
     const day = d.days[MON]
     expect(day.template).toBe('weekday-ceiling')
-    expect(day.blocks).toHaveLength(14)
+    expect(day.blocks).toHaveLength(13)
     expect(day.statuses).toEqual({})
   })
   it('Floor uses the Floor template', () => {
     const d = fresh()
     applyDayMode(d, SAT, 'floor')
     expect(d.days[SAT].template).toBe('weekend-floor')
-    expect(d.days[SAT].blocks).toHaveLength(10)
+    expect(d.days[SAT].blocks).toHaveLength(9)
   })
   it('Miss marks every planned block red; switching away clears the reason', () => {
     const d = fresh()
@@ -45,7 +45,7 @@ describe('applyDayMode', () => {
     d.templates['weekday-ceiling'][0].title = 'Changed'
     d.templates['weekday-ceiling'].pop()
     expect(d.days[MON].blocks[0].title).toBe('Morning Reset')
-    expect(d.days[MON].blocks).toHaveLength(14)
+    expect(d.days[MON].blocks).toHaveLength(13)
   })
   it('keeps habits and energy when the day is reset', () => {
     const d = fresh()

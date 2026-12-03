@@ -8,6 +8,8 @@ import { useStore } from '../store/AppStore'
 import { HabitPill } from './HabitStrips'
 import { Time12, cx } from './ui'
 import { QuickAddSheet, newAdhocBlock } from './QuickAddBlock'
+import { BlockSheet } from './BlockSheet'
+import { DayTools } from './DayTools'
 
 function TickButton({ kind, active, onClick, label, disabled }: { kind: 'done' | 'miss'; active: boolean; onClick: () => void; label: string; disabled?: boolean }) {
   const done = kind === 'done'
@@ -41,6 +43,8 @@ function useSwipe(onSwipe?: (dir: 'left' | 'right') => void) {
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; y: number; id: number; horizontal?: boolean } | null>(null)
   const armedRef = useRef(false)
+  /** True right after a swipe, so the tap that ends it doesn't also open the block */
+  const swiped = useRef(false)
   const reset = () => {
     start.current = null
     armedRef.current = false
@@ -49,7 +53,7 @@ function useSwipe(onSwipe?: (dir: 'left' | 'right') => void) {
   const handlers = onSwipe
     ? {
         onPointerDown: (e: React.PointerEvent) => {
-          if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return
+          if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button:not([data-row-tap])')) return
           start.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
         },
         onPointerMove: (e: React.PointerEvent) => {
@@ -61,6 +65,7 @@ function useSwipe(onSwipe?: (dir: 'left' | 'right') => void) {
             if (Math.abs(x) < 10 && Math.abs(y) < 10) return
             s0.horizontal = Math.abs(x) > Math.abs(y) * 1.4
             if (!s0.horizontal) return reset()
+            swiped.current = true
           }
           const v = Math.max(-140, Math.min(140, x))
           const armed = Math.abs(v) >= SWIPE_AT
@@ -79,7 +84,12 @@ function useSwipe(onSwipe?: (dir: 'left' | 'right') => void) {
         onPointerCancel: reset,
       }
     : {}
-  return { dx, armed: Math.abs(dx) >= SWIPE_AT, handlers }
+  const consumeSwipe = () => {
+    const was = swiped.current
+    swiped.current = false
+    return was
+  }
+  return { dx, armed: Math.abs(dx) >= SWIPE_AT, handlers, consumeSwipe }
 }
 
 function BlockRow({
@@ -91,11 +101,11 @@ function BlockRow({
   onSet,
   extra,
   readOnly,
-  onEdit,
+  onAdjust,
 }: {
   readOnly?: boolean
-  /** Quick-added blocks can be edited or removed */
-  onEdit?: () => void
+  /** Tap the block → move, extend, edit or delete it for this day */
+  onAdjust?: () => void
   block: Block
   status?: BlockStatus
   isNow: boolean
@@ -128,6 +138,15 @@ function BlockRow({
           isPast && !status && !isNow && 'opacity-70',
         )}
       >
+        {onAdjust && (
+          <button
+            type="button"
+            data-row-tap
+            aria-label={`Adjust ${block.title}`}
+            onClick={() => !swipe.consumeSwipe() && onAdjust()}
+            className="absolute inset-0 z-[1] rounded-2xl focus-visible:outline-2 focus-visible:outline-brand"
+          />
+        )}
         <div className="w-[62px] shrink-0 font-mono sm:w-[76px]">
           <Time12 hhmm={block.start} className="block text-[13px] font-semibold text-brand sm:text-sm dark:text-white" />
           <Time12 hhmm={block.end} end className="block text-xs text-slate-600 dark:text-slate-400" />
@@ -149,14 +168,8 @@ function BlockRow({
                 NOW
               </span>
             )}
-            {block.adhoc && onEdit && (
-              <button
-                onClick={onEdit}
-                aria-label={`Edit ${block.title}`}
-                className="-my-2 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-night"
-              >
-                Added <Pencil size={11} />
-              </button>
+            {block.adhoc && (
+              <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-night dark:text-slate-300">Added</span>
             )}
           </div>
           <p className="truncate text-xs text-slate-600 dark:text-slate-400">{block.details}</p>
@@ -167,7 +180,7 @@ function BlockRow({
           </span>
           <span className="text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{durationLabel(block.start, block.end)}</span>
         </div>
-        <div className="flex shrink-0 gap-1.5">
+        <div className="relative z-[2] flex shrink-0 gap-1.5">
           <TickButton kind="done" disabled={readOnly} active={status === 'completed'} onClick={() => onSet('completed')} label={`${block.title} done`} />
           <TickButton kind="miss" disabled={readOnly} active={status === 'missed'} onClick={() => onSet('missed')} label={`${block.title} missed`} />
         </div>
@@ -227,13 +240,56 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
       return n
     })
 
-  const [adding, setAdding] = useState<{ block: Block; isNew: boolean } | null>(null)
+  const [adding, setAdding] = useState<Block | null>(null)
+  const [adjusting, setAdjusting] = useState<Block | null>(null)
+  const [tools, setTools] = useState(false)
+  const [undo, setUndo] = useState<{ blocks: Block[]; label: string } | null>(null)
+  const { setDayBlocks } = useStore()
+  const custom = !!day?.custom
   const nowMinutes = live && now ? nowMin(now) : null
 
   const eveningOpen = data.habits.filter((h) => h.kind === 'daily' && h.evening && !day?.habits[h.id])
 
   return (
     <>
+    <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+      {custom ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-accent/20 px-2.5 py-1 text-[11px] font-bold text-brand dark:text-accent">
+          <Pencil size={11} /> Your plan for this day
+        </span>
+      ) : (
+        <span className="text-[11px] text-slate-600 dark:text-slate-400">Tap a block to move, extend or edit it</span>
+      )}
+      <button
+        onClick={() => setTools(true)}
+        className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand hover:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:hover:border-accent"
+      >
+        <Pencil size={12} /> Edit day
+      </button>
+    </div>
+    {undo && (
+      <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-brand px-3 py-2 text-sm text-white dark:bg-brand-2">
+        <span className="min-w-0 flex-1 truncate font-semibold">{undo.label}</span>
+        <button
+          onClick={() => {
+            setDayBlocks(date, undo.blocks)
+            setUndo(null)
+          }}
+          className="min-h-9 rounded-lg bg-white/10 px-3 text-xs font-bold text-accent hover:bg-white/20"
+        >
+          Undo
+        </button>
+        <button onClick={() => setUndo(null)} aria-label="Dismiss" className="flex size-9 min-h-9 min-w-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10">
+          <X size={14} />
+        </button>
+      </div>
+    )}
+    {blocks.length === 0 && (
+      <div className="mb-2 rounded-2xl border-2 border-dashed border-slate-300 px-4 py-6 text-center dark:border-night-line">
+        <p className="text-sm font-semibold text-brand dark:text-white">No blocks for this day</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400">Add your own below • or go back to your routine from Edit day</p>
+      </div>
+    )}
     <ol ref={listRef} aria-label="Timeline" className="flex flex-col gap-2">
       {blocks.map((b, i) => {
         const part = partOf(b)
@@ -282,7 +338,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
             isNow={isNow}
             progress={isNow ? Math.round(((m - start) / (end - start)) * 100) : 0}
             isPast={live ? end <= m : false}
-            onEdit={b.adhoc && !readOnly ? () => setAdding({ block: b, isNew: false }) : undefined}
+            onAdjust={() => setAdjusting(b)}
             onSet={(s) => {
               // Re-clicking the active state clears it only on days without a mode
               if (status === s && !day?.mode && day?.statuses[b.id]) clearBlockStatus(date, b.id)
@@ -302,15 +358,38 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
         ]
       })}
     </ol>
-    {!readOnly && (
+    {(
       <button
-        onClick={() => setAdding({ block: newAdhocBlock(nowMinutes), isNew: true })}
+        onClick={() => setAdding(newAdhocBlock(nowMinutes))}
         className="mt-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 text-sm font-semibold text-brand hover:border-brand dark:border-night-line dark:text-white dark:hover:border-accent"
       >
-        <Plus size={16} /> Add something you did
+        <Plus size={16} /> {readOnly ? 'Add a block' : 'Add something you did'}
       </button>
     )}
-    {adding && <QuickAddSheet key={adding.block.id} date={date} initial={adding.block} isNew={adding.isNew} nowMinutes={nowMinutes} onClose={() => setAdding(null)} />}
+    {adding && <QuickAddSheet key={adding.id} date={date} initial={adding} isNew nowMinutes={nowMinutes} future={!!readOnly} onClose={() => setAdding(null)} />}
+    {adjusting && (
+      <BlockSheet
+        key={adjusting.id}
+        date={date}
+        block={adjusting}
+        blocks={blocks}
+        onClose={() => setAdjusting(null)}
+        onApplied={(before, label) => setUndo({ blocks: before, label })}
+      />
+    )}
+    {tools && (
+      <DayTools
+        date={date}
+        count={blocks.length}
+        custom={custom}
+        onClose={() => setTools(false)}
+        onAdd={() => {
+          setTools(false)
+          setAdding(newAdhocBlock(nowMinutes))
+        }}
+        onChanged={(label) => setUndo({ blocks, label })}
+      />
+    )}
     </>
   )
 }

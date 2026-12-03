@@ -16,7 +16,7 @@ const TEMPLATES: Omit<Goal, 'id' | 'createdAt'>[] = [
   { facet: 'learning', title: 'Finish 2 books', kind: 'manual', target: 2, period: 'month' },
   { facet: 'nutrition', title: 'Eat right 6 days', kind: 'habit', habitId: 'eatright', target: 6, period: 'week' },
   { facet: 'mind', title: 'Meditate 24 days', kind: 'sessions', target: 24, period: 'month' },
-  { facet: 'sleep', title: 'Lights out on time 5x', kind: 'sessions', target: 5, period: 'week' },
+  { facet: 'sleep', title: 'Sleep on time 5x', kind: 'habit', habitId: 'sleep', target: 5, period: 'week' },
 ]
 
 export function GoalsScreen({ now }: { now: Date }) {

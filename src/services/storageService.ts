@@ -87,9 +87,10 @@ export function normalize(input: unknown): AppData {
   if (input.version !== 2) migrateToV2(out)
   fixOvernightSleep(out)
   // Newer default habits appear once for existing users (deleting them afterwards sticks)
-  for (const id of ['exercise']) {
+  for (const id of ['exercise', 'sleep']) {
     const added = out.settings.addedHabits ?? []
     if (added.includes(id)) continue
+    if (id === 'sleep') sleepToHabit(out)
     if (!out.habits.some((h) => h.id === id)) {
       const def = createDefaultData().habits.find((h) => h.id === id)!
       const at = out.habits.findIndex((h) => h.id === 'eatright')
@@ -119,6 +120,16 @@ export function fixOvernightSleep(d: AppData) {
   }
   Object.values(d.templates).forEach(fix)
   Object.values(d.days).forEach((day) => fix(day?.blocks))
+}
+
+/**
+ * Sleep is a yes/no "Slept on time" check now, not a timeline block: drop
+ * Sleep blocks from your routines (past days keep theirs) and move "lights
+ * out" session goals onto the new habit. Runs once.
+ */
+function sleepToHabit(d: AppData) {
+  for (const k of Object.keys(d.templates) as TemplateKey[]) d.templates[k] = d.templates[k].filter((b) => b.category !== 'rest')
+  for (const g of d.goals) if (g.facet === 'sleep' && g.kind === 'sessions') Object.assign(g, { kind: 'habit', habitId: 'sleep' })
 }
 
 /** v1 → v2: Reading gets its own category; habits gain facets; Eat Right added. */

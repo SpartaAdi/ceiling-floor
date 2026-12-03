@@ -11,7 +11,7 @@ test('real-time focus, catch-up and night-care nudges', async ({ page, errors: _
   await expect(nowRow).toContainText('Night Care')
   await expect(nowRow).toContainText('NOW')
   await expect(nowRow).toContainText('9:00PM')
-  await expect(timeline(page).locator('li').last()).toContainText('10:00PM5:00AM') // Sleep ends next morning
+  await expect(timeline(page).locator('li').last()).toContainText('9:30PM10:00PMReading') // Sleep is a yes/no check, not a block
   const now = page.getByRole('region', { name: 'Now and next' })
   await expect(now).toContainText('Night Care')
   await expect(now).toContainText('9:00 PM – 9:30 PM')
@@ -43,7 +43,7 @@ test('real-time focus, catch-up and night-care nudges', async ({ page, errors: _
   // Ceiling keeps catch-up ticks (Morning Reset stays red); the 3 blocks still ahead aren't assumed done
   await page.keyboard.press('c')
   await expect(modeTile(page, 'Ceiling')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByText('Ceiling day • 10/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 10/13 blocks done')).toBeVisible()
   await expect(budget(page)).toContainText('1/5')
 })
 
@@ -58,7 +58,7 @@ test('Earlier Today: mark all missed in one click', async ({ page, errors: _ }) 
   await expect(timeline(page).getByRole('button', { name: 'Morning Sitting missed' })).toHaveAttribute('aria-pressed', 'false')
   // Choosing the day mode afterwards keeps those misses, and assumes nothing is done
   await page.keyboard.press('c')
-  await expect(page.getByText('Ceiling day • 0/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible()
   await expect(timeline(page).getByRole('button', { name: 'Gym missed' })).toHaveAttribute('aria-pressed', 'true')
   await expect(timeline(page).getByRole('button', { name: 'Morning Sitting done' })).toHaveAttribute('aria-pressed', 'false')
 })
@@ -76,37 +76,37 @@ test('mode switching, block overrides and weekly counters', async ({ page, error
   await openAt(page, '2026-11-18T10:00:00')
   await modeTile(page, 'Ceiling').click()
   // Nothing is assumed done: blocks count only once ticked
-  await expect(page.getByText('Ceiling day • 0/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible()
   await timeline(page).getByRole('button', { name: 'Reading done' }).click()
-  await expect(page.getByText('Ceiling day • 1/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 1/13 blocks done')).toBeVisible()
 
   // Red-tick it instead
   await timeline(page).getByRole('button', { name: 'Reading missed' }).click()
-  await expect(page.getByText('Ceiling day • 0/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible()
   await expect(timeline(page).getByRole('heading', { name: 'Reading' })).toHaveClass(/line-through/)
   // and back to green
   await timeline(page).getByRole('button', { name: 'Reading done' }).click()
-  await expect(page.getByText('Ceiling day • 1/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 1/13 blocks done')).toBeVisible()
 
   // Floor: loads Floor template, decrements Floor Left 2 → 1
   await expect(budget(page)).toContainText('Floor Left2')
   await page.keyboard.press('f')
-  await expect(page.getByText('Weekday Floor • 9 blocks')).toBeVisible()
+  await expect(page.getByText('Weekday Floor • 8 blocks')).toBeVisible()
   await expect(budget(page)).toContainText('Floor Left1')
   // Partial credit on a Floor day
-  await expect(page.getByText('Floor day • 0/9 blocks done')).toBeVisible()
+  await expect(page.getByText('Floor day • 0/8 blocks done')).toBeVisible()
   await timeline(page).getByRole('button', { name: 'Evening Sitting done' }).click()
-  await expect(page.getByText('Floor day • 1/9 blocks done')).toBeVisible()
+  await expect(page.getByText('Floor day • 1/8 blocks done')).toBeVisible()
 
   // Miss with a reason
   await page.keyboard.press('m')
-  await expect(page.getByText('Miss day • 0/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Miss day • 0/13 blocks done')).toBeVisible()
   await expect(page.getByText(/Miss reason/)).toHaveCount(0) // just Ceiling / Floor / Miss, no reason asked
   await expect(budget(page)).toContainText('Miss1')
 
   // Partial credit on a Miss day
   await timeline(page).getByRole('button', { name: 'Gym done' }).click()
-  await expect(page.getByText('Miss day • 1/14 blocks done')).toBeVisible()
+  await expect(page.getByText('Miss day • 1/13 blocks done')).toBeVisible()
 
   // Reset
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
@@ -211,7 +211,7 @@ test('plan future days in advance; plan applies when the day arrives', async ({ 
   await page.keyboard.press('f')
   await expect(modeTile(page, 'Floor')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText(/Planned Floor • Applies on the day/)).toBeVisible()
-  await expect(page.getByText('Weekday Floor • Planned • 9 blocks')).toBeVisible()
+  await expect(page.getByText('Weekday Floor • Planned • 8 blocks')).toBeVisible()
   await expect(timeline(page).getByRole('button', { name: 'Gym done' }).or(timeline(page).getByRole('button', { name: 'Home Morning done' })).first()).toBeDisabled()
   await expect(budget(page).getByRole('listitem', { name: '2026-11-17 • Planned Floor' })).toBeVisible()
   await expect(budget(page)).toContainText('−1 planned')
@@ -237,7 +237,7 @@ test('plan future days in advance; plan applies when the day arrives', async ({ 
   await moveClock(page, '2026-11-17T07:00:00')
   await expect(page.getByRole('status')).toContainText("Today's plan applied • Floor")
   await expect(modeTile(page, 'Floor')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByText(/Floor day • 0\/9 blocks done/)).toBeVisible()
+  await expect(page.getByText(/Floor day • 0\/8 blocks done/)).toBeVisible()
   await expect(page.getByText('• as planned')).toBeVisible()
   await expect(budget(page)).toContainText('Floor Left1')
 
@@ -615,8 +615,8 @@ test('quick-add a block, repeat yesterday, habit streaks', async ({ page, errors
   await modeTile(page, 'Ceiling').click()
   await expect(timeline(page).getByRole('heading', { name: 'Evening walk' })).toBeVisible()
   // Edit → delete
-  await timeline(page).getByRole('button', { name: 'Edit Evening walk' }).click()
-  const edit = page.getByRole('dialog', { name: 'Edit added block' })
+  await timeline(page).getByRole('button', { name: 'Adjust Evening walk' }).click()
+  const edit = page.getByRole('dialog', { name: 'Evening walk' })
   await edit.getByRole('button', { name: 'Delete Evening walk' }).click()
   await edit.getByRole('button', { name: 'Confirm delete Evening walk' }).click()
   await expect(timeline(page).getByRole('heading', { name: 'Evening walk' })).toHaveCount(0)
@@ -657,4 +657,80 @@ test("same meals as yesterday copies yesterday's choices once", async ({ page, e
   await expect(page.getByRole('status')).toContainText('Copied 1 meal from yesterday')
   await expect(meals.getByRole('button', { name: /^Dinner \+ veggies • Chicken \+ veggies/ })).toBeVisible()
   await expect(repeat).toBeHidden() // only offered while today has no meals
+})
+
+test('a block runs over: suggested plan for the rest of the day, apply, undo', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T16:30:00')
+  await modeTile(page, 'Ceiling').click()
+  await timeline(page).getByRole('button', { name: 'Adjust Office' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Office' })
+  await sheet.getByRole('button', { name: 'Extend 1h' }).click()
+  const plan = sheet.getByRole('region', { name: 'Suggested plan' })
+  await expect(plan).toContainText('11:00 AM – 6:00 PM')
+  const changes = plan.getByRole('list', { name: 'Changes' })
+  await expect(changes).toContainText('Cardio & Dinner')
+  await expect(changes).toContainText('6:00 PM – 7:00 PM')
+  await sheet.getByRole('button', { name: 'Apply suggested plan' }).click()
+  await expect(sheet).toBeHidden()
+  const office = timeline(page).locator('li', { hasText: 'Office' })
+  await expect(office).toContainText('6:00PM')
+  await expect(timeline(page).locator('li', { hasText: 'Cardio & Dinner' })).toContainText('6:00PM7:00PM')
+  await expect(page.getByText('Your plan for this day')).toBeVisible()
+  // Undo puts the day back
+  await page.getByRole('status').filter({ hasText: 'Day re-planned' }).getByRole('button', { name: 'Undo' }).click()
+  await expect(timeline(page).locator('li', { hasText: 'Cardio & Dinner' })).toContainText('5:00PM6:00PM')
+
+  // Running late: only move one block
+  await timeline(page).getByRole('button', { name: 'Adjust Reading' }).click()
+  const reading = page.getByRole('dialog', { name: 'Reading' })
+  await reading.getByRole('button', { name: 'Delay 30m' }).click()
+  await reading.getByRole('button', { name: /^Save$/ }).click()
+  await expect(timeline(page).locator('li', { hasText: 'Reading' })).toContainText('10:00PM10:30PM')
+})
+
+test('edit day: clear all blocks, add your own, back to routine', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T08:00:00')
+  await page.getByRole('button', { name: 'Edit day' }).click()
+  const tools = page.getByRole('dialog', { name: 'Edit day' })
+  await tools.getByRole('button', { name: 'Clear all blocks' }).click()
+  await tools.getByRole('button', { name: 'Confirm clear all blocks' }).click()
+  await expect(page.getByText('No blocks for this day')).toBeVisible()
+  // A sick day: your own calendar
+  await page.getByRole('button', { name: 'Add something you did' }).click()
+  const add = page.getByRole('dialog', { name: 'Add a block' })
+  await add.getByLabel('Block title').fill('Doctor visit')
+  await add.getByLabel('Start').fill('10:00')
+  await add.getByLabel('End').fill('11:00')
+  await add.getByRole('radio', { name: 'Health' }).click()
+  await add.getByRole('button', { name: 'Add block' }).click()
+  await expect(timeline(page).getByRole('heading')).toHaveText(['Doctor visit'])
+  // Picking a mode keeps your plan
+  await modeTile(page, 'Floor').click()
+  await expect(timeline(page).getByRole('heading')).toHaveText(['Doctor visit'])
+  // Delete a single block from its sheet
+  await timeline(page).getByRole('button', { name: 'Adjust Doctor visit' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Doctor visit' })
+  await sheet.getByRole('button', { name: 'Delete Doctor visit' }).click()
+  await sheet.getByRole('button', { name: 'Confirm delete Doctor visit' }).click()
+  await expect(page.getByText('No blocks for this day')).toBeVisible()
+  // Back to routine
+  await page.getByRole('button', { name: 'Edit day' }).click()
+  await tools.getByRole('button', { name: 'Back to routine' }).click()
+  await tools.getByRole('button', { name: 'Confirm back to routine' }).click()
+  await expect(page.getByText('Floor day • 0/8 blocks done')).toBeVisible()
+  await expect(page.getByText('Your plan for this day')).toHaveCount(0)
+})
+
+test('plan a future day your way: edit details of a routine block for that day only', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T08:00:00')
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await timeline(page).getByRole('button', { name: 'Adjust Morning Sitting' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Morning Sitting' })
+  await sheet.getByRole('button', { name: 'Edit details' }).click()
+  await sheet.getByLabel('Block title').fill('Client prep')
+  await sheet.getByRole('button', { name: 'Save for this day' }).click()
+  await expect(timeline(page).getByRole('heading', { name: 'Client prep' })).toBeVisible()
+  // The routine itself is unchanged
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(timeline(page).getByRole('heading', { name: 'Morning Sitting' })).toBeVisible()
 })

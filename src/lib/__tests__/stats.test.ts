@@ -78,11 +78,11 @@ describe('block status + scores', () => {
   it('ticked blocks count; unticked ones are never assumed done', () => {
     const d = fresh()
     const day = logDay(d, MON, 'ceiling', { set: { Reading: 'missed', Gym: 'missed' } })
-    expect(blockScore(day)).toEqual({ done: 12, total: 14 })
+    expect(blockScore(day)).toEqual({ done: 11, total: 13 })
     delete day.statuses[day.blocks[0].id]
     // MON is in the past → an unticked block shows as missed and isn't counted
     expect(effectiveStatus(day, day.blocks[0].id)).toBe('missed')
-    expect(blockScore(day)).toEqual({ done: 11, total: 14 })
+    expect(blockScore(day)).toEqual({ done: 10, total: 13 })
     // today: still open (no status), and not counted as done either
     const today = toKey(new Date())
     const t = logDay(d, today, 'ceiling', { untick: true })

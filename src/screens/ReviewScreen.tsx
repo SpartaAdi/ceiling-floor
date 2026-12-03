@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, CloudRain, Lightbulb, Minus, Sparkles, Sprout, Sun, Target, Trophy, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, CloudRain, Gauge, Lightbulb, Minus, Sparkles, Sprout, Sun, Target, Trophy, type LucideIcon } from 'lucide-react'
 import type { FacetId, WeekPriority } from '../types'
 import { useStore } from '../store/AppStore'
 import { weekReview, weekStory } from '../lib/review'
 import { FACETS, FACET_BY_ID, facetTargets, fmtH } from '../lib/facets'
 import { HEALTH_META } from '../lib/stats'
 import { DOW_SHORT, addDays, fmtLong, fromKey, toKey, weekStartOf } from '../lib/time'
-import { Card, CardTitle, EmptyState, Label, MODE_META, PageHeader, cx } from '../components/ui'
+import { Card, CardTitle, EmptyState, Label, MODE_META, PageHeader, Panel, SectionHead, cx } from '../components/ui'
 import { useNav } from '../nav'
 import { GoalRow } from '../components/GoalBits'
 import { NoteSheet, PromptButton } from '../components/NotePad'
@@ -73,7 +73,7 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
           />
         </Card>
       ) : (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
           {story.length > 0 && (
             <section aria-label="Your week in brief" className="animate-rise rounded-2xl bg-brand p-4 text-white shadow-lg shadow-brand/20 md:p-5 dark:bg-brand-2">
               <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
@@ -87,7 +87,9 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
             </section>
           )}
           {/* Headline numbers */}
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+          <Panel label="Week at a glance">
+          <SectionHead icon={<Gauge size={17} />} title="Week at a glance" sub="Result • Days • Score • Hours • Energy" />
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
             <Card className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Week result</span>
               <span className={cx('mt-1 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold', hm.bg, hm.text)}>
@@ -108,8 +110,9 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
             <Metric label="Growth Hours" value={fmtH(r.growth)} delta={r.prevGrowth !== null ? r.growth - r.prevGrowth : null} fmt={(d) => `${d > 0 ? '+' : '−'}${fmtH(Math.abs(d))}`} />
             <Metric label="Avg Energy" value={r.avgEnergy === null ? '—' : r.avgEnergy.toFixed(1)} unit="/5" />
           </div>
+          </Panel>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
             {/* Facet scorecard */}
             <Card>
               <CardTitle title="Area Scorecard" sub="This week vs last week • Weekly target" />
@@ -197,7 +200,7 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card>
               <CardTitle title="Weekly Goals" sub="Goals with a weekly target" />
               {r.goals.length ? (
@@ -272,7 +275,7 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
         </div>
       )}
 
-      <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <ReflectionForm key={`r-${ws}`} ws={ws} />
         <PlanNextWeek key={`p-${ws}`} ws={ws} />
       </div>

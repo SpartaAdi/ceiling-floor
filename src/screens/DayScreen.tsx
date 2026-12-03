@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Flag, Plane, Thermometer } from 'lucide-react'
+import { CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Flag, Gauge, ListChecks, Plane, Thermometer } from 'lucide-react'
 import { FACET_BY_ID } from '../lib/facets'
 import { useDayView, useStore } from '../store/AppStore'
 import { addDays, dayTypeOf, fmtTime, fromKey, toKey, weekStartOf } from '../lib/time'
@@ -11,7 +11,7 @@ import { CareStrip, EssentialsStrip } from '../components/HabitStrips'
 import { CatchUpCard } from '../components/CatchUpCard'
 import { Timeline } from '../components/Timeline'
 import { DayFacets, NowNext, ReflectionCard } from '../components/DayPanels'
-import { Card, Kbd, PageHeader, cx } from '../components/ui'
+import { Card, Kbd, PageHeader, Panel, SectionHead, cx } from '../components/ui'
 import { Welcome } from '../components/Welcome'
 import { DietCard } from '../components/DietCard'
 import { SectionNav } from '../components/SectionNav'
@@ -155,7 +155,7 @@ export function DayScreen({
       <WeekBar week={week} targets={data.settings.targets} selected={date} onSelect={setDate} />
       <SectionNav key={`nav-${date}`} future={future} />
 
-      <div key={`day-${date}`} className={cx(slide, 'mt-4 flex flex-col gap-4 md:mt-5 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:gap-5')}>
+      <div key={`day-${date}`} className={cx(slide, 'mt-4 flex flex-col gap-5 md:mt-5 lg:grid lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:gap-6')}>
         {/* Left: decide + habits + reflect (phone: interleaved via order-*) */}
         <div className="contents lg:flex lg:flex-col lg:gap-5">
           <div className="order-3 empty:hidden lg:order-none">
@@ -184,15 +184,18 @@ export function DayScreen({
           )}
           </div>
           <div className="order-2 empty:hidden lg:order-none">
-          <Card className="scroll-mt-6" >
-            <div id="mode-card" className="mb-3 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-brand dark:text-white">
-                {future ? 'Plan this day' : `How did ${isToday ? 'today' : 'this day'} go?`}
-              </h2>
-              <span className="hidden items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400 lg:flex">
-                Press <Kbd>C</Kbd> <Kbd>F</Kbd> <Kbd>M</Kbd>
-              </span>
-            </div>
+          <Card className="scroll-mt-6">
+            <SectionHead
+              id="mode-card"
+              icon={<Gauge size={17} />}
+              title={future ? 'Plan this day' : `How did ${isToday ? 'today' : 'this day'} go?`}
+              sub={future ? 'Pick the mode this day will be' : 'Ceiling • Floor • Miss'}
+              right={
+                <span className="hidden items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400 lg:flex">
+                  <Kbd>C</Kbd> <Kbd>F</Kbd> <Kbd>M</Kbd>
+                </span>
+              }
+            />
             <ModeTiles date={date} day={day} future={future} />
           </Card>
           </div>
@@ -248,24 +251,31 @@ export function DayScreen({
           {isToday && !day?.off && <CatchUpCard key={date} date={date} day={day} blocks={blocks} now={now} />}
           </div>
           <div className="order-5 empty:hidden lg:order-none">
+          <Panel className="scroll-mt-6" label="Timeline section">
           <div id="timeline-card">
-            <div className="mb-2 flex items-baseline justify-between px-1">
-              <h2 className="text-[15px] font-semibold text-brand dark:text-white">Timeline</h2>
-              <span className={cx('text-xs', isPreview ? 'font-semibold text-floor-ink' : 'text-slate-600 dark:text-slate-400')}>
-                {future
-                  ? day?.plan && template
-                    ? `${TEMPLATE_LABELS[template]} • Planned • ${blocks.length} blocks`
-                    : 'Ceiling preview • Pick a plan'
-                  : isPreview || !template
-                    ? 'Ceiling preview • Pick a mode to lock it'
-                    : `${TEMPLATE_LABELS[template]} • ${blocks.length} blocks`}
-              </span>
-            </div>
+            <SectionHead
+              icon={<ListChecks size={17} />}
+              title="Timeline"
+              sub={
+                <span className={cx(isPreview && !day?.custom ? 'font-semibold text-floor-ink' : '')}>
+                  {day?.custom
+                    ? `Your own plan • ${blocks.length} blocks`
+                    : future
+                      ? day?.plan && template
+                        ? `${TEMPLATE_LABELS[template]} • Planned • ${blocks.length} blocks`
+                        : 'Ceiling preview • Pick a plan'
+                      : isPreview || !template
+                        ? 'Ceiling preview • Pick a mode to lock it'
+                        : `${TEMPLATE_LABELS[template]} • ${blocks.length} blocks`}
+                </span>
+              }
+            />
             <Timeline key={date} date={date} day={day} blocks={blocks} now={now} live={isToday} readOnly={future} />
             <p className="mt-3 px-1 text-center text-[11px] text-slate-600 dark:text-slate-400">
-              {future ? 'Ticks unlock on the day' : 'Tick ✓ for done and ✕ for missed • Anything left unticked counts as not done'}
+              {future ? 'Ticks unlock on the day' : 'Tick ✓ for done and ✕ for missed • Swipe on a phone • Unticked counts as not done'}
             </p>
           </div>
+          </Panel>
           </div>
         </div>
       </div>

@@ -20,25 +20,35 @@ describe('overnight blocks (sleep ends next morning)', () => {
     expect(durationLabel('22:30', '05:00')).toBe('6h 30m')
     expect(blockMinutes(sleep('05:00'))).toBe(7 * 60)
   })
-  it('default routines sleep 7–8 hours, not 2', () => {
-    const t = createDefaultData().templates
-    const hours = Object.values(t).map((blocks) => blockMinutes(blocks.find((b) => b.category === 'rest')!) / 60)
-    expect(hours).toEqual([7, 8, 7, 8])
+  it('Sleep is a yes/no habit now: routines have no Sleep block', () => {
+    const d = createDefaultData()
+    expect(Object.values(d.templates).flat().some((b) => b.category === 'rest')).toBe(false)
+    expect(d.habits.find((h) => h.id === 'sleep')).toMatchObject({ label: 'Slept on time', facet: 'sleep' })
   })
-  it('moves an old 23:59 Sleep end to that routine’s wake time, in templates and past days', () => {
+  it('existing users: Sleep blocks leave the routines once, lights-out goals move to the habit, history stays', () => {
     const base = createDefaultData()
     const raw = JSON.parse(JSON.stringify(base))
-    raw.templates['weekday-ceiling'].find((b: Block) => b.category === 'rest').end = '23:59'
-    raw.templates['weekday-floor'].find((b: Block) => b.category === 'rest').end = '23:59'
+    raw.settings.addedHabits = ['exercise']
+    raw.habits = raw.habits.filter((h: { id: string }) => h.id !== 'sleep')
+    raw.templates['weekday-floor'].push(sleep('06:00'))
+    raw.goals = [{ id: 'g', facet: 'sleep', title: 'Lights out 5x', kind: 'sessions', target: 5, period: 'week', createdAt: 1 }]
+    raw.days['2026-11-24'] = { date: '2026-11-24', mode: 'floor', statuses: {}, habits: {}, blocks: [sleep('06:00')], updatedAt: 1 }
+    const out = normalize(raw)
+    expect(out.templates['weekday-floor'].some((b) => b.category === 'rest')).toBe(false)
+    expect(out.habits.some((h) => h.id === 'sleep')).toBe(true)
+    expect(out.goals[0]).toMatchObject({ kind: 'habit', habitId: 'sleep' })
+    expect(out.days['2026-11-24'].blocks).toHaveLength(1)
+  })
+  it('moves an old 23:59 Sleep end to wake time on past days', () => {
+    const base = createDefaultData()
+    const raw = JSON.parse(JSON.stringify(base))
     raw.days['2026-11-24'] = {
       date: '2026-11-24', mode: 'floor', template: 'weekday-floor', statuses: {}, habits: {},
       blocks: [{ ...base.templates['weekday-floor'][0] }, sleep('23:59')],
     }
     const out = normalize(raw)
-    expect(out.templates['weekday-ceiling'].find((b) => b.category === 'rest')!.end).toBe('05:00')
-    expect(out.templates['weekday-floor'].find((b) => b.category === 'rest')!.end).toBe('06:00')
     expect(out.days['2026-11-24'].blocks[1].end).toBe('06:00')
-    // Idempotent and leaves other 23:59 blocks alone
-    expect(normalize(out).templates['weekday-ceiling'].find((b) => b.category === 'rest')!.end).toBe('05:00')
+    expect(normalize(out).days['2026-11-24'].blocks[1].end).toBe('06:00')
   })
+
 })

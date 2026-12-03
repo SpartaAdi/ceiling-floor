@@ -12,15 +12,16 @@ test('routine editor: add, edit, delete blocks; snapshots protect history', asyn
   await page.getByRole('button', { name: 'Add block' }).click()
   const dlg = page.getByRole('dialog', { name: 'New block' })
   // Smart default: a full day falls back to a 1-hour 7–8 AM slot
-  await expect(dlg.getByLabel('Start')).toHaveValue('07:00')
-  await expect(dlg.getByLabel('End')).toHaveValue('08:00')
+  // Smart default: a new block starts where the day's last one ends (Reading → 10 PM)
+  await expect(dlg.getByLabel('Start')).toHaveValue('22:00')
+  await expect(dlg.getByLabel('End')).toHaveValue('23:00')
   await dlg.getByLabel('Start').fill('23:00')
   await dlg.getByLabel('End').fill('23:30')
   await dlg.getByLabel(/^Title/).fill('Stretch Break')
   await dlg.getByLabel(/^Details/).fill('Neck • Back')
   await dlg.getByRole('radio', { name: 'Fitness' }).click()
   await dlg.getByRole('button', { name: 'Save block' }).click()
-  await expect(page.getByText('Weekday Ceiling • 15 blocks')).toBeVisible()
+  await expect(page.getByText('Weekday Ceiling • 14 blocks')).toBeVisible()
 
   // Invalid time range blocked
   await page.getByRole('button', { name: 'Edit Stretch Break' }).click()
@@ -36,14 +37,14 @@ test('routine editor: add, edit, delete blocks; snapshots protect history', asyn
   await expect(timeline(page)).toContainText('Stretch Break')
   await page.keyboard.press('ArrowLeft')
   await expect(timeline(page)).not.toContainText('Stretch Break')
-  await expect(page.getByText('Ceiling day • 0/14 blocks done')).toBeVisible() // nothing was ticked yesterday
-  await expect(page.getByText('Weekday Ceiling • 14 blocks')).toBeVisible()
+  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible() // nothing was ticked yesterday
+  await expect(page.getByText('Weekday Ceiling • 13 blocks')).toBeVisible()
 
   // Delete (two-step)
   await nav(page, 'Routine').click()
   await page.getByRole('button', { name: 'Delete Stretch Break' }).click()
   await page.getByRole('button', { name: 'Confirm delete Stretch Break' }).click()
-  await expect(page.getByText('Weekday Ceiling • 14 blocks')).toBeVisible()
+  await expect(page.getByText('Weekday Ceiling • 13 blocks')).toBeVisible()
 })
 
 test('habits editor: add habit linked to an area; appears on Today', async ({ page, errors: _ }) => {
@@ -59,7 +60,7 @@ test('habits editor: add habit linked to an area; appears on Today', async ({ pa
   await nav(page, 'Today').click()
   await essentials(page).getByRole('button', { name: 'Water' }).click()
   await expect(essentials(page).getByRole('button', { name: 'Water' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(essentials(page).locator('..')).toContainText('1/7')
+  await expect(essentials(page).locator('..')).toContainText('1/8')
 })
 
 test('settings: budget targets, facet targets, theme', async ({ page, errors: _ }) => {
@@ -181,7 +182,7 @@ test('categories: Relax is built in, add your own, remove and restore', async ({
   await page.getByRole('button', { name: 'Add block' }).click()
   await dlg.getByRole('button', { name: 'Edit categories' }).click()
   const edit = dlg.getByRole('group', { name: 'Category' })
-  await expect(edit.getByRole('button', { name: 'Remove Sleep' })).toHaveCount(0)
+  await expect(edit.getByRole('button', { name: 'Remove Sleep' })).toHaveCount(1) // Sleep is a yes/no check now, so its category can go
   await edit.getByRole('button', { name: 'Remove Office' }).click()
   await edit.getByRole('button', { name: 'Confirm remove Office' }).click()
   await edit.getByRole('button', { name: 'Remove Chores' }).click()

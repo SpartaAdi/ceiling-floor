@@ -22,11 +22,11 @@ export function newAdhocBlock(nowMinutes: number | null): Block {
  * Quick add: log something unplanned on this day only (a walk, a call, a
  * nap). Counts toward its category's life area; your templates stay as they are.
  */
-export function QuickAddSheet({ date, initial, isNew, nowMinutes, onClose }: { date: string; initial: Block; isNew: boolean; nowMinutes: number | null; onClose: () => void }) {
+export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false, onClose }: { date: string; initial: Block; isNew: boolean; nowMinutes: number | null; future?: boolean; onClose: () => void }) {
   const { data, addDayBlock, removeDayBlock, notify } = useStore()
   const [b, setB] = useState<Block>(initial)
   const prev = data.days[date]?.statuses[initial.id]
-  const ended = nowMinutes === null || toMin(b.end, true) <= nowMinutes || overnight(b.start, b.end)
+  const ended = !future && (nowMinutes === null || toMin(b.end, true) <= nowMinutes || overnight(b.start, b.end))
   // New blocks follow the times (ended → done) until you flip the switch yourself
   const [manual, setManual] = useState<boolean | null>(isNew ? null : prev === 'completed')
   const done = manual ?? ended
@@ -37,7 +37,7 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, onClose }: { d
   const ok = b.title.trim().length > 0 && timeOk
 
   return (
-    <BottomSheet open onClose={onClose} title={isNew ? 'Add a block' : 'Edit added block'} sub="This day only • Your routine stays as it is">
+    <BottomSheet open onClose={onClose} title={isNew ? 'Add a block' : 'Edit added block'} sub={future ? 'Planned for this day only • Your routine stays as it is' : 'This day only • Your routine stays as it is'}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -49,7 +49,7 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, onClose }: { d
         }}
       >
         <label className="block">
-          <span className={label}>What did you do?</span>
+          <span className={label}>{future ? 'What will you do?' : 'What did you do?'}</span>
           <input autoFocus={isNew} value={b.title} maxLength={24} onChange={(e) => set('title', e.target.value)} placeholder="Evening walk, Call with Mom…" aria-label="Block title" className={inputCls} />
         </label>
         <div className="grid grid-cols-2 gap-3">
@@ -72,7 +72,7 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, onClose }: { d
           <input value={b.details} maxLength={60} onChange={(e) => set('details', e.target.value)} placeholder="Park loop • No phone" aria-label="Block note" className={inputCls} />
         </label>
         <CategoryPicker value={b.category} onChange={(c) => set('category', c)} />
-        <button
+        {!future && <button
           type="button"
           role="switch"
           aria-checked={done}
@@ -83,7 +83,7 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, onClose }: { d
             <Check size={15} strokeWidth={3} />
           </span>
           <span className="min-w-0 flex-1 text-sm font-semibold text-brand dark:text-white">{done ? 'Done • counts toward its life area' : 'Not done yet • tick it later'}</span>
-        </button>
+        </button>}
         <div className="mt-1 flex gap-2">
           {!isNew && (
             <button
