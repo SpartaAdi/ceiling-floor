@@ -3,7 +3,8 @@ import { useStore } from '../store/AppStore'
 import { effectiveStatus } from '../lib/stats'
 import { dayN } from '../lib/nutrition'
 import { fmtLong } from '../lib/time'
-import { BottomSheet, MODE_META, Time12, cx } from './ui'
+import { BottomSheet, RESULT_META, Time12, cx } from './ui'
+import { isLogged, scoreDay } from '../lib/score'
 
 /** Quick look at one day from the calendar, without leaving the Dashboard. */
 export function DayPeek({ date, today, onOpen, onClose }: { date: string; today: string; onOpen: () => void; onClose: () => void }) {
@@ -15,19 +16,21 @@ export function DayPeek({ date, today, onOpen, onClose }: { date: string; today:
   const missed = statuses.filter((x) => x.s === 'missed').length
   const habits = data.habits.filter((h) => h.kind === 'daily')
   const n = dayN(data, date)
-  const mode = day?.mode
+  const sc = scoreDay(data, date, today)
+  const result = date > today || sc.neutral || (date === today && !isLogged(day)) ? undefined : sc.result
+  const status = sc.neutral ? (day?.off ? `${day.off === 'travel' ? 'Travel' : 'Sick'} day • Doesn't count` : 'Pass day • Doesn\u2019t count') : result ? `${RESULT_META[result].label}${date === today ? ' so far' : ''}` : date > today ? 'Upcoming' : 'Not started'
   return (
-    <BottomSheet open onClose={onClose} title={fmtLong(date)} sub={`${date === today ? 'Today • ' : ''}${mode ? `${MODE_META[mode].label} day` : day?.off ? `${day.off === 'travel' ? 'Travel' : 'Sick'} day • Doesn't count` : 'Not logged'}`}>
+    <BottomSheet open onClose={onClose} title={fmtLong(date)} sub={`${date === today ? 'Today • ' : ''}${status}`}>
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-3 gap-2 text-center">
-          <Stat label="Mode" value={mode ? MODE_META[mode].label : '–'} tone={mode ? MODE_META[mode].text : undefined} />
+          <Stat label="Score" value={result ? `${sc.score}` : '–'} tone={result ? RESULT_META[result].text : undefined} />
           <Stat label="Blocks done" value={blocks.length ? `${done}/${blocks.length}` : '–'} />
           <Stat label="Energy" value={day?.energy ? `${day.energy}/5` : '–'} icon={<Zap size={12} />} />
         </div>
 
         {blocks.length > 0 && (
           <div>
-            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <p className="mb-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">
               Blocks • {done} done{missed ? ` • ${missed} missed` : ''}
             </p>
             <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto" aria-label="Blocks that day">
@@ -50,7 +53,7 @@ export function DayPeek({ date, today, onOpen, onClose }: { date: string; today:
         )}
 
         <div>
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Daily essentials</p>
+          <p className="mb-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">Daily essentials</p>
           <div className="flex flex-wrap gap-1.5">
             {habits.map((h) => (
               <span
@@ -80,8 +83,8 @@ export function DayPeek({ date, today, onOpen, onClose }: { date: string; today:
           </p>
         )}
 
-        <button onClick={onOpen} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand text-sm font-bold text-white hover:bg-brand-2 dark:bg-accent dark:text-brand">
-          {mode || date <= today ? 'Open this day' : 'Plan this day'} <ArrowRight size={16} />
+        <button onClick={onOpen} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-brand text-sm font-semibold text-white hover:bg-brand-2 dark:bg-accent dark:text-brand">
+          {date <= today ? 'Open this day' : 'Plan this day'} <ArrowRight size={16} />
         </button>
       </div>
     </BottomSheet>
@@ -91,8 +94,8 @@ export function DayPeek({ date, today, onOpen, onClose }: { date: string; today:
 function Stat({ label, value, tone, icon }: { label: string; value: string; tone?: string; icon?: React.ReactNode }) {
   return (
     <div className="rounded-xl bg-slate-50 px-2 py-2 dark:bg-night">
-      <p className={cx('text-base font-bold tabular-nums', tone ?? 'text-brand dark:text-white')}>{value}</p>
-      <p className="flex items-center justify-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+      <p className={cx('text-base font-semibold tabular-nums', tone ?? 'text-ink dark:text-white')}>{value}</p>
+      <p className="flex items-center justify-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
         {icon}
         {label}
       </p>

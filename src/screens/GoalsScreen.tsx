@@ -13,10 +13,10 @@ const uid = () => `goal-${Date.now().toString(36)}${Math.random().toString(36).s
 const TEMPLATES: Omit<Goal, 'id' | 'createdAt'>[] = [
   { facet: 'deep', title: 'Deep work 20h', kind: 'hours', target: 20, period: 'week' },
   { facet: 'fitness', title: 'Gym 5x', kind: 'sessions', target: 5, period: 'week' },
-  { facet: 'learning', title: 'Finish 2 books', kind: 'manual', target: 2, period: 'month' },
-  { facet: 'nutrition', title: 'Eat right 6 days', kind: 'habit', habitId: 'eatright', target: 6, period: 'week' },
-  { facet: 'mind', title: 'Meditate 24 days', kind: 'sessions', target: 24, period: 'month' },
-  { facet: 'sleep', title: 'Sleep on time 5x', kind: 'habit', habitId: 'sleep', target: 5, period: 'week' },
+  { facet: 'deep', title: 'Finish 2 books', kind: 'manual', target: 2, period: 'month' },
+  { facet: 'fitness', title: 'Eat right 6 days', kind: 'habit', habitId: 'eatright', target: 6, period: 'week' },
+  { facet: 'family', title: 'Family time 10h', kind: 'hours', target: 10, period: 'week' },
+  { facet: 'fitness', title: 'Sleep on time 5x', kind: 'habit', habitId: 'sleep', target: 5, period: 'week' },
 ]
 
 export function GoalsScreen({ now }: { now: Date }) {
@@ -101,7 +101,7 @@ export function GoalsScreen({ now }: { now: Date }) {
                   <f.Icon size={18} style={{ color: f.color }} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-brand dark:text-white">{t.title}</span>
-                    <span className="block text-[11px] text-slate-600 dark:text-slate-400">
+                    <span className="block text-xs text-slate-600 dark:text-slate-400">
                       {f.label} • {GOAL_PERIOD_LABEL[t.period]}
                     </span>
                   </span>
@@ -141,7 +141,7 @@ export function GoalsScreen({ now }: { now: Date }) {
       {/* Phone: primary action in the thumb zone, above the tab bar */}
       <button
         onClick={() => setEditing({ id: uid(), facet: 'deep', title: '', kind: 'hours', target: 10, period: 'week', createdAt: today })}
-        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-white shadow-lg shadow-brand/30 md:hidden dark:bg-accent dark:text-brand"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-white md:hidden dark:bg-accent dark:text-brand"
       >
         <Plus size={20} /> New goal
       </button>
@@ -162,7 +162,7 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
   return (
     <div className="flex flex-col items-center gap-0.5 px-1 text-center">
       <p className={cx('text-2xl font-bold leading-tight tabular-nums', tone ?? 'text-brand dark:text-white')}>{value}</p>
-      <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">{label}</p>
+      <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</p>
     </div>
   )
 }
@@ -193,7 +193,7 @@ function GoalCard({ goal, today, onEdit }: { goal: Goal; today: string; onEdit: 
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[15px] font-semibold text-brand dark:text-white">{goal.title}</h3>
-          <p className="truncate text-[11px] text-slate-600 dark:text-slate-400">
+          <p className="truncate text-xs text-slate-600 dark:text-slate-400">
             {f.label} • {GOAL_PERIOD_LABEL[goal.period]}
             {goal.period === 'custom' && ` • by ${fmtLong(ev.range.to)}`} • {GOAL_KIND_META[goal.kind].label}
             {habit && ` • ${habit.label}`}
@@ -214,7 +214,7 @@ function GoalCard({ goal, today, onEdit }: { goal: Goal; today: string; onEdit: 
 
       <div className="mt-auto flex items-center gap-1 border-t border-slate-100 pt-2 dark:border-night-line">
         {goal.kind !== 'manual' && hist.length > 0 && (
-        <div className="mr-auto flex min-w-0 items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+        <div className="mr-auto flex min-w-0 items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
           <span className="whitespace-nowrap">{goal.period === 'week' ? 'Past wks' : 'Past mos'}</span>
           <span className="flex gap-1">
             {hist.map((h) => (
@@ -309,7 +309,7 @@ const inputCls =
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">{label}</span>
+      <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
       {children}
     </label>
   )
@@ -332,7 +332,7 @@ function Choice<T extends string>({ value, options, onChange }: { value: T; opti
           )}
         >
           <span className="block text-sm font-semibold">{o.label}</span>
-          {o.sub && <span className="block text-[10px] opacity-75">{o.sub}</span>}
+          {o.sub && <span className="block text-[11px] opacity-75">{o.sub}</span>}
         </button>
       ))}
     </div>
@@ -371,7 +371,7 @@ function GoalForm({ initial, onDone }: { initial: Goal; onDone: () => void }) {
       }}
     >
       <div>
-        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Area</span>
+        <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Area</span>
         <div className="flex flex-wrap gap-1.5">
           {FACETS.map((f) => (
             <button
@@ -396,7 +396,7 @@ function GoalForm({ initial, onDone }: { initial: Goal; onDone: () => void }) {
       </Field>
 
       <div>
-        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">How it's measured</span>
+        <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">How it's measured</span>
         <Choice<GoalKind>
           value={g.kind}
           onChange={(v) => {
@@ -410,7 +410,7 @@ function GoalForm({ initial, onDone }: { initial: Goal; onDone: () => void }) {
 
       {g.kind === 'habit' && (
         <div>
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Habit</span>
+          <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Habit</span>
           <div role="radiogroup" aria-label="Habit" className="flex flex-wrap gap-1.5">
             {dailyHabits.map((h) => {
               const on = g.habitId === h.id
@@ -448,7 +448,7 @@ function GoalForm({ initial, onDone }: { initial: Goal; onDone: () => void }) {
           />
         </Field>
         <div>
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Period</span>
+          <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Period</span>
           <Choice<GoalPeriod>
             value={g.period}
             onChange={(v) => set('period', v)}

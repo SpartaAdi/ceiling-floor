@@ -4,6 +4,8 @@ import type { Block, BlockStatus, DayLog } from '../types'
 import { categoryMeta } from '../lib/categories'
 import { durationLabel, endMin, nowMin, overnight, toMin } from '../lib/time'
 import { effectiveStatus } from '../lib/stats'
+import { fmtMin } from '../lib/score'
+import { useMarkDone } from './DoneSheet'
 import { useStore } from '../store/AppStore'
 import { HabitPill } from './HabitStrips'
 import { Time12, cx } from './ui'
@@ -21,17 +23,17 @@ function TickButton({ kind, active, onClick, label, disabled }: { kind: 'done' |
       disabled={disabled}
       title={disabled ? 'Tick blocks on the day' : done ? 'Done' : 'Missed'}
       className={cx(
-        'flex size-10 shrink-0 items-center justify-center rounded-xl border-2 transition-all active:scale-90 disabled:pointer-events-none disabled:opacity-30',
+        'flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors active:scale-95 disabled:pointer-events-none disabled:opacity-30',
         done
           ? active
-            ? 'animate-pop border-ceiling-solid bg-ceiling-solid text-white shadow-md shadow-ceiling/30'
-            : 'border-transparent bg-ceiling/[0.08] text-ceiling-ink/75 hover:bg-ceiling/15 hover:text-ceiling-ink dark:bg-ceiling/10'
+            ? 'animate-pop border-ceiling-solid bg-ceiling-solid text-white'
+            : 'border-slate-200 bg-white text-slate-500 hover:border-ceiling hover:text-ceiling-ink dark:border-night-line dark:bg-night-card dark:text-slate-400'
           : active
-            ? 'animate-pop border-miss-solid bg-miss-solid text-white shadow-md shadow-miss/30'
-            : 'border-transparent bg-miss/[0.07] text-miss-ink/70 hover:bg-miss/15 hover:text-miss-ink dark:bg-miss/10',
+            ? 'animate-pop border-miss-solid bg-miss-solid text-white'
+            : 'border-slate-200 bg-white text-slate-500 hover:border-miss hover:text-miss-ink dark:border-night-line dark:bg-night-card dark:text-slate-400',
       )}
     >
-      {done ? <Check size={18} strokeWidth={3} /> : <X size={18} strokeWidth={3} />}
+      {done ? <Check size={18} strokeWidth={2.5} /> : <X size={18} strokeWidth={2.5} />}
     </button>
   )
 }
@@ -102,7 +104,10 @@ function BlockRow({
   extra,
   readOnly,
   onAdjust,
+  partial,
 }: {
+  /** Minutes done when only part of the block was done */
+  partial?: number
   readOnly?: boolean
   /** Tap the block → move, extend, edit or delete it for this day */
   onAdjust?: () => void
@@ -131,10 +136,8 @@ function BlockRow({
           'relative flex min-h-[68px] touch-pan-y items-center gap-2 overflow-hidden rounded-2xl border bg-white px-3 py-2.5 sm:gap-3 sm:px-4 dark:bg-night-card',
           swipe.dx === 0 && 'transition-[colors,translate] duration-200',
           isNow
-            ? 'border-brand ring-4 ring-brand/10 dark:border-accent dark:ring-accent/15'
-            : status === 'missed'
-              ? 'border-miss/25'
-              : 'border-slate-200/80 dark:border-night-line',
+            ? 'border-brand ring-1 ring-brand dark:border-accent dark:ring-accent'
+            : 'border-slate-200 dark:border-night-line',
           isPast && !status && !isNow && 'opacity-70',
         )}
       >
@@ -148,7 +151,7 @@ function BlockRow({
           />
         )}
         <div className="w-[62px] shrink-0 font-mono sm:w-[76px]">
-          <Time12 hhmm={block.start} className="block text-[13px] font-semibold text-brand sm:text-sm dark:text-white" />
+          <Time12 hhmm={block.start} className="block text-[13px] font-medium text-ink sm:text-sm dark:text-white" />
           <Time12 hhmm={block.end} end className="block text-xs text-slate-600 dark:text-slate-400" />
           {overnight(block.start, block.end) && <span className="sr-only">next morning</span>}
         </div>
@@ -157,28 +160,31 @@ function BlockRow({
           <div className="flex items-center gap-2">
             <h3
               className={cx(
-                'truncate text-[15px] font-semibold',
-                status === 'missed' ? 'text-slate-600 dark:text-slate-400 line-through decoration-miss/60' : 'text-brand dark:text-white',
+                'truncate text-[15px] font-medium',
+                status === 'missed' ? 'text-slate-600 dark:text-slate-400 line-through decoration-miss/60' : 'text-ink dark:text-white',
               )}
             >
               {block.title}
             </h3>
             {isNow && (
-              <span className="shrink-0 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold tracking-wider text-accent dark:bg-accent dark:text-brand">
-                NOW
+              <span className="shrink-0 rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-medium text-white dark:bg-accent dark:text-brand">
+                Now
               </span>
             )}
             {block.adhoc && (
-              <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-night dark:text-slate-300">Added</span>
+              <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-night dark:text-slate-300">Added</span>
             )}
           </div>
-          <p className="truncate text-xs text-slate-600 dark:text-slate-400">{block.details}</p>
+          <p className="truncate text-xs text-slate-600 dark:text-slate-400">
+            {partial !== undefined ? `${fmtMin(partial)} of ${durationLabel(block.start, block.end)} done${block.details ? ' • ' : ''}` : ''}
+            {block.details}
+          </p>
         </div>
         <div className="hidden shrink-0 flex-col items-end gap-0.5 sm:flex">
-          <span className="rounded-lg bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-night dark:text-slate-400">
+          <span className="rounded-lg bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-night dark:text-slate-400">
             {cat.label}
           </span>
-          <span className="text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{durationLabel(block.start, block.end)}</span>
+          <span className="text-xs tabular-nums text-slate-600 dark:text-slate-400">{durationLabel(block.start, block.end)}</span>
         </div>
         <div className="relative z-[2] flex shrink-0 gap-1.5">
           <TickButton kind="done" disabled={readOnly} active={status === 'completed'} onClick={() => onSet('completed')} label={`${block.title} done`} />
@@ -201,6 +207,7 @@ function BlockRow({
  */
 export function Timeline({ date, day, blocks, now, live, readOnly }: { date: string; day?: DayLog; blocks: Block[]; now?: Date; live?: boolean; readOnly?: boolean }) {
   const { data, setBlockStatus, clearBlockStatus, toggleHabit } = useStore()
+  const markDone = useMarkDone()
   const listRef = useRef<HTMLOListElement>(null)
   const m = now ? nowMin(now) : -1
   const current = live && !day?.off ? blocks.find((b) => m >= toMin(b.start) && m < endMin(b.start, b.end)) : undefined
@@ -254,32 +261,32 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
     <>
     <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
       {custom ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-accent/20 px-2.5 py-1 text-[11px] font-bold text-brand dark:text-accent">
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-ink dark:text-slate-200">
           <Pencil size={11} /> Your plan for this day
         </span>
       ) : (
-        <span className="text-[11px] text-slate-600 dark:text-slate-400">Tap a block to move, extend or edit it</span>
+        <span className="text-xs text-slate-600 dark:text-slate-400">Tap a block to move, extend or edit it</span>
       )}
       <button
         onClick={() => setTools(true)}
-        className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand hover:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:hover:border-accent"
+        className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink hover:border-slate-400 dark:border-night-line dark:bg-night-card dark:text-white"
       >
         <Pencil size={12} /> Edit day
       </button>
     </div>
     {undo && (
-      <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-brand px-3 py-2 text-sm text-white dark:bg-brand-2">
+      <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white dark:bg-slate-100 dark:text-slate-900">
         <span className="min-w-0 flex-1 truncate font-semibold">{undo.label}</span>
         <button
           onClick={() => {
             setDayBlocks(date, undo.blocks)
             setUndo(null)
           }}
-          className="min-h-9 rounded-lg bg-white/10 px-3 text-xs font-bold text-accent hover:bg-white/20"
+          className="min-h-9 rounded-lg px-3 text-sm font-semibold underline underline-offset-2"
         >
           Undo
         </button>
-        <button onClick={() => setUndo(null)} aria-label="Dismiss" className="flex size-9 min-h-9 min-w-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10">
+        <button onClick={() => setUndo(null)} aria-label="Dismiss" className="flex size-11 items-center justify-center rounded-lg opacity-70 hover:opacity-100">
           <X size={14} />
         </button>
       </div>
@@ -303,12 +310,12 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
               aria-expanded={!isFolded}
               aria-label={`${part} • ${p.done} of ${p.total} done`}
               className={cx(
-                'flex min-h-9 w-full items-center gap-2 px-1 text-left',
-                isFolded && 'min-h-12 rounded-2xl border border-slate-200/80 bg-white px-4 dark:border-night-line dark:bg-night-card',
+                'flex min-h-11 w-full items-center gap-2 px-1 text-left',
+                isFolded && 'min-h-12 rounded-2xl border border-slate-200 bg-white px-4 dark:border-night-line dark:bg-night-card',
               )}
             >
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-400">{part}</span>
-              <span className="ml-auto text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-400">
+              <span className="text-sm font-medium text-slate-600 dark:text-slate-400">{part}</span>
+              <span className="ml-auto text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-400">
                 {isFolded ? (
                   <>
                     <span className="text-ceiling-ink">✓ {p.done}</span>
@@ -339,15 +346,17 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
             progress={isNow ? Math.round(((m - start) / (end - start)) * 100) : 0}
             isPast={live ? end <= m : false}
             onAdjust={() => setAdjusting(b)}
+            partial={day?.statuses[b.id] === 'completed' ? day.minutes?.[b.id] : undefined}
             onSet={(s) => {
-              // Re-clicking the active state clears it only on days without a mode
-              if (status === s && !day?.mode && day?.statuses[b.id]) clearBlockStatus(date, b.id)
-              else if (status !== s) setBlockStatus(date, b.id, s)
+              // Tapping the active state again clears it; ✓ on a long block asks how much you did
+              if (status === s && day?.statuses[b.id] && !(s === 'completed' && day.minutes?.[b.id] !== undefined)) clearBlockStatus(date, b.id)
+              else if (s === 'completed') markDone(date, b)
+              else setBlockStatus(date, b.id, s)
             }}
             extra={
               showCare && (
                 <div role="group" aria-label="Still open habits" className="mx-4 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-slate-200/80 bg-slate-50 px-3 py-2 dark:border-night-line dark:bg-night">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-floor-ink">Still open</span>
+                  <span className="text-xs font-semibold text-floor-ink">Still open</span>
                   {eveningOpen.map((h) => (
                     <HabitPill key={h.id} label={h.label} done={false} nudge compact onToggle={() => toggleHabit(date, h.id)} />
                   ))}
@@ -361,7 +370,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
     {(
       <button
         onClick={() => setAdding(newAdhocBlock(nowMinutes))}
-        className="mt-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 text-sm font-semibold text-brand hover:border-brand dark:border-night-line dark:text-white dark:hover:border-accent"
+        className="mt-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-300 text-sm font-medium text-ink hover:border-slate-500 dark:border-night-line dark:text-white"
       >
         <Plus size={16} /> {readOnly ? 'Add a block' : 'Add something you did'}
       </button>

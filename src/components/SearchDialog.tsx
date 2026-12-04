@@ -78,7 +78,7 @@ export function SearchDialog({ open, today, onClose, onPick }: { open: boolean; 
           {hits.length === 0 && <p className="px-3 py-8 text-center text-sm text-slate-600 dark:text-slate-400">Nothing found for “{q}” • Try a date like “12 nov”, a weekday, or a food</p>}
           {groups.map((g) => (
             <div key={g} className="mb-1">
-              <p className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{g}</p>
+              <p className="px-3 pb-1 pt-2 text-xs font-bold text-slate-600 dark:text-slate-400">{g}</p>
               {hits
                 .filter((h) => h.group === g)
                 .map((h) => {
@@ -108,7 +108,7 @@ export function SearchDialog({ open, today, onClose, onPick }: { open: boolean; 
             </div>
           ))}
         </div>
-        <div className="hidden items-center gap-3 border-t border-slate-200 px-4 py-2 text-[11px] text-slate-600 md:flex dark:border-night-line dark:text-slate-400">
+        <div className="hidden items-center gap-3 border-t border-slate-200 px-4 py-2 text-xs text-slate-600 md:flex dark:border-night-line dark:text-slate-400">
           <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> move</span>
           <span><Kbd>Enter</Kbd> open</span>
           <span><Kbd>Esc</Kbd> close</span>

@@ -19,7 +19,6 @@ import {
   Pin,
   ShieldCheck,
   SlidersHorizontal,
-  Sprout,
   Target,
   ThumbsDown,
   ThumbsUp,
@@ -36,7 +35,6 @@ import {
   greenWeeks,
   habitWeek,
   monthGrid,
-  nonMissStreak,
   rangeFor,
   strongest,
   weakest,
@@ -51,8 +49,8 @@ import {
   growthHours,
   lifeScore,
   logsIn,
-  modeComparison,
   previousRange,
+  resultComparison,
   weekdayProfile,
   weeklySeries,
   type FacetStat,
@@ -62,7 +60,10 @@ import {
 } from '../lib/insights'
 import { ADHERENCE_TARGET, FACETS, GROWTH_FACETS, facetTargets, fmtH, type FacetDef } from '../lib/facets'
 import { DOW_LETTER, addDays, fmtLong, fmtMonth, fromKey, toKey, weekStartOf } from '../lib/time'
-import { Card, CardTitle, EmptyState, MODE_META, PageHeader, Panel, SectionHead, Segmented, cx } from '../components/ui'
+import { Card, CardTitle, EmptyState, PageHeader, Panel, RESULT_META, SectionHead, Segmented, cx } from '../components/ui'
+import { dayOutcome, isLogged, scoreDay } from '../lib/score'
+import { computeProgress } from '../lib/progress'
+import type { DayResult } from '../types'
 import { EditAreasLink, useNav } from '../nav'
 import { GoalRow } from '../components/GoalBits'
 import { activeGoals, evaluateGoal } from '../lib/goals'
@@ -102,7 +103,6 @@ function pack(placed: Placed[]) {
   return placed.map((p, i) => ({ ...p, md: md[i], xl: xl[i] }))
 }
 
-const MODE_HEX = { ceiling: '#10B981', floor: '#F59E0B', miss: '#F43F5E' }
 
 export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: string) => void }) {
   const { data } = useStore()
@@ -116,8 +116,11 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
     const prevR = previousRange(tf, range)
     const prevDays = prevR ? logsIn(data, prevR) : null
     // Compare only once this period has a logged day — an unlogged Monday isn't a −100 pt drop
-    const hasCur = days.some((d) => d.mode)
-    const hasPrev = hasCur && !!prevDays?.some((d) => d.mode)
+    const hasCur = days.some(isLogged)
+    const hasPrev = hasCur && !!prevDays?.some(isLogged)
+    const scores = days.filter((d) => isLogged(d) && !d.off && d.date <= today).map((d) => scoreDay(data, d.date, today)).filter((x) => !x.neutral).map((x) => x.score)
+    const prevScores = hasPrev ? prevDays!.filter((d) => isLogged(d) && !d.off).map((d) => scoreDay(data, d.date, today)).filter((x) => !x.neutral).map((x) => x.score) : []
+    const avg = (a: number[]) => (a.length ? Math.round(a.reduce((x, y) => x + y) / a.length) : null)
     const facets = computeFacets(data, days)
     const prevFacets = hasPrev ? computeFacets(data, prevDays!) : null
     return {
@@ -131,18 +134,20 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
       prevLife: prevFacets ? lifeScore(prevFacets) : null,
       growth: growthHours(facets),
       prevGrowth: prevFacets ? growthHours(prevFacets) : null,
-      bd: breakdown(days),
-      prevBd: hasPrev ? breakdown(prevDays!) : null,
+      bd: breakdown(data, range, today),
+      prevBd: hasPrev && prevR ? breakdown(data, prevR, today) : null,
+      avgScore: avg(scores),
+      prevAvgScore: avg(prevScores),
       insights: buildInsights({ data, days, prevDays, rangeDays }),
       weekday: weekdayProfile(days),
-      mc: modeComparison(data, days),
+      mc: resultComparison(data, days),
       report: blockReport(days),
       wins: days.filter((d) => d.reflection?.win).slice(-6).reverse(),
     }
   }, [data, tf, today])
 
   const series = useMemo(() => weeklySeries(data, today, 8), [data, today])
-  const streak = useMemo(() => nonMissStreak(data, today), [data, today])
+  const progress = useMemo(() => computeProgress(data, today), [data, today])
   const gw = useMemo(() => greenWeeks(data, today), [data, today])
   const targets = facetTargets(data)
   const growthTarget = GROWTH_FACETS.reduce((a, f) => a + targets[f.id], 0)
@@ -159,8 +164,8 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
     if (bad) out.insights = { score: 2, reason: `${bad} thing${bad > 1 ? 's' : ''} to fix` }
     const low = weakest(m.report)[0]
     if (low && low.total >= 3 && low.pct < 60) out.blocks = { score: 1, reason: `${low.title} missed most` }
-    const recentMiss = [0, 1, 2].some((n) => data.days[addDays(today, -n)]?.mode === 'miss')
-    if (recentMiss) out.calendar = { score: 1, reason: 'Miss day in the last 3 days' }
+    const recentMiss = [1, 2, 3].some((n) => dayOutcome(data, addDays(today, -n), today) === 'missed')
+    if (recentMiss) out.calendar = { score: 1, reason: 'A missed day in the last 3 days' }
     if (!m.wins.length) out.wins = { score: -2 }
     if (!patterns.length) out.patterns = { score: -2 }
     if (!m.bd.total) {
@@ -170,7 +175,9 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
     return out
   }, [data, today, m, patterns])
   const placed = arrange(layout, signals)
-  const packed = pack(placed)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const hiddenIds = layout.order.filter((id) => layout.hidden.includes(id))
+  const packed = pack([...placed, ...(moreOpen ? hiddenIds.map((id) => ({ id, pinned: false })) : [])])
 
   const widget = (id: WidgetId): ReactNode => {
     switch (id) {
@@ -178,34 +185,26 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
         return (
           <Panel label="Headline numbers">
             <SectionHead icon={<Gauge size={17} />} title="Headline numbers" sub={TIMEFRAME_LABELS[tf]} />
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <Kpi
-                icon={<Target size={18} className="text-brand dark:text-accent" />}
-                label="Life Score"
-                value={m.life === null ? '—' : `${m.life}`}
-                unit={m.life === null ? '' : '/100'}
-                sub="Avg execution • All facets"
-                delta={m.life !== null && m.prevLife !== null ? m.life - m.prevLife : null}
+                icon={<CheckCircle2 size={16} className="text-ceiling-ink" />}
+                label="Productive days"
+                value={`${m.bd.pProductive}%`}
+                sub={`${m.bd.productive} of ${m.bd.total} • ${m.bd.unproductive} not • ${m.bd.missed} missed`}
+                delta={m.prevBd && m.prevBd.total ? m.bd.pProductive - m.prevBd.pProductive : null}
                 deltaFmt={(d) => `${d > 0 ? '+' : ''}${d} pts`}
               />
               <Kpi
-                icon={<Sprout size={18} className="text-ceiling-ink" />}
-                label="Growth Hours"
-                value={fmtH(m.growth)}
-                sub={`Deep • Fitness • Mind • Reading`}
-                delta={m.prevGrowth !== null ? m.growth - m.prevGrowth : null}
-                deltaFmt={(d) => `${d > 0 ? '+' : '−'}${fmtH(Math.abs(d))}`}
-              />
-              <Kpi
-                icon={<CheckCircle2 size={18} className="text-ceiling-ink" />}
-                label="Ceiling Rate"
-                value={`${m.bd.pCeiling}%`}
-                sub={`${m.bd.ceiling} Ceiling • ${m.bd.floor} Floor • ${m.bd.miss} Miss`}
-                delta={m.prevBd && m.prevBd.total ? m.bd.pCeiling - m.prevBd.pCeiling : null}
+                icon={<Target size={16} className="text-slate-500" />}
+                label="Average day score"
+                value={m.avgScore === null ? '—' : `${m.avgScore}`}
+                unit={m.avgScore === null ? '' : '/100'}
+                sub="Weighted across scored areas"
+                delta={m.avgScore !== null && m.prevAvgScore !== null ? m.avgScore - m.prevAvgScore : null}
                 deltaFmt={(d) => `${d > 0 ? '+' : ''}${d} pts`}
               />
-              <Kpi icon={<Flame size={18} className="text-floor-ink" />} label="Non-Miss Streak" value={`${streak.current}`} unit=" days" sub={`Best • ${streak.best} days`} />
-              <Kpi icon={<Trophy size={18} className="text-amber-600 dark:text-accent" />} label="Green Weeks" value={`${gw.green}`} sub={`${gw.total} weeks closed`} />
+              <Kpi icon={<Flame size={16} className="text-floor-ink" />} label="Productive streak" value={`${progress.streak}`} unit=" days" sub={`Best ${progress.best} • ${gw.green} green week${gw.green === 1 ? '' : 's'}`} />
+              <Kpi icon={<Trophy size={16} className="text-xp-ink" />} label="Level" value={`${progress.level}`} sub={`${progress.rank} • ${progress.xp} XP`} />
             </div>
           </Panel>
         )
@@ -214,7 +213,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
             <Panel label="Life areas">
               <SectionHead
                 icon={<Layers size={17} />}
-                title="Life Areas"
+                title="Life areas"
                 sub={`Hours vs weekly target • ${m.prevFacets ? 'vs previous period' : m.hasCur ? 'No previous period yet' : 'Log a day to compare'}`}
                 right={<EditAreasLink />}
               />
@@ -260,7 +259,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
     <EarlyCtx.Provider value={!m.hasCur}>
       <PageHeader
         title="Dashboard"
-        sub={`${fmtLong(m.range[0])} – ${fmtLong(m.range[1])} · ${m.rangeDays} day${m.rangeDays === 1 ? '' : 's'} • ${m.bd.total} logged`}
+        sub={`${fmtLong(m.range[0])} – ${fmtLong(m.range[1])} • ${m.bd.total} day${m.bd.total === 1 ? '' : 's'} scored`}
         right={
           <div className="w-full md:w-[420px]">
             <Segmented
@@ -275,11 +274,11 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
 
       <div className="mb-4 flex items-center justify-between gap-3">
         <p className="min-w-0 truncate text-xs text-slate-600 dark:text-slate-400">
-          {layout.smart ? 'Pinned first • Then what needs attention' : 'Pinned first • Then your order'}
+          {layout.smart ? 'Pinned first, then what needs attention' : 'Pinned first, then your order'}
         </p>
         <button
           onClick={() => setCustomizing(true)}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-brand hover:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:hover:border-accent"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink hover:border-slate-400 dark:border-night-line dark:bg-night-card dark:text-white"
         >
           <SlidersHorizontal size={15} /> Customize
         </button>
@@ -289,7 +288,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
         {packed.map(({ id, pinned, reason, md, xl }) => (
           <div key={id} data-widget={id} className={cx('flex min-w-0 flex-col', MD_SPAN[md], XL_SPAN[xl])}>
             {(pinned || reason) && (
-              <p className={cx('mb-1.5 flex items-center gap-1 px-1 text-[11px] font-semibold', reason ? 'text-floor-ink' : 'text-slate-600 dark:text-slate-400')}>
+              <p className={cx('mb-1.5 flex items-center gap-1 px-1 text-xs font-semibold', reason ? 'text-floor-ink' : 'text-slate-600 dark:text-slate-400')}>
                 {reason ? <ArrowUpRight size={12} /> : <Pin size={11} />}
                 {reason ?? 'Pinned'}
               </p>
@@ -303,6 +302,18 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
           </div>
         )}
       </div>
+      {hiddenIds.length > 0 && (
+        <div className="mt-6 flex justify-center">
+          <button
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={moreOpen}
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-ink hover:border-slate-400 dark:border-night-line dark:bg-night-card dark:text-white"
+          >
+            {moreOpen ? 'Fewer reports' : `More reports (${hiddenIds.length})`}
+            <ChevronDown size={16} className={cx('transition-transform', moreOpen && 'rotate-180')} />
+          </button>
+        </div>
+      )}
       {customizing && <CustomizeSheet layout={layout} placed={placed} onChange={setDashboard} onClose={() => setCustomizing(false)} />}
     </EarlyCtx.Provider>
   )
@@ -315,13 +326,13 @@ const EarlyCtx = createContext(false)
 
 function Delta({ value, fmt, invert = false }: { value: number | null; fmt: (d: number) => string; invert?: boolean }) {
   const early = useContext(EarlyCtx)
-  if (value === null) return <span className="text-[11px] text-slate-600 dark:text-slate-400">{early ? 'Log a day to compare' : 'No prior data'}</span>
+  if (value === null) return <span className="text-xs text-slate-600 dark:text-slate-400">{early ? 'Log a day to compare' : 'No prior data'}</span>
   const flat = Math.abs(value) < 0.05
   const good = invert ? value < 0 : value > 0
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-0.5 rounded-lg px-1.5 py-0.5 text-[11px] font-bold tabular-nums',
+        'inline-flex items-center gap-0.5 rounded-lg px-1.5 py-0.5 text-xs font-bold tabular-nums',
         flat ? 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-400' : good ? 'bg-ceiling/10 text-ceiling-ink' : 'bg-miss/10 text-miss-ink',
       )}
     >
@@ -358,7 +369,7 @@ function Kpi({
         {value}
         {unit && <span className="text-base font-semibold text-slate-600 dark:text-slate-400">{unit}</span>}
       </p>
-      <p className="truncate text-[11px] text-slate-600 dark:text-slate-400">{sub}</p>
+      <p className="truncate text-xs text-slate-600 dark:text-slate-400">{sub}</p>
       {deltaFmt && delta !== undefined && (
         <div className="mt-1">
           <Delta value={delta} fmt={deltaFmt} />
@@ -423,7 +434,7 @@ function FacetCard({
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[15px] font-semibold text-brand dark:text-white">{def.label}</h3>
-          <p className="truncate text-[11px] text-slate-600 dark:text-slate-400">{def.sub}</p>
+          <p className="truncate text-xs text-slate-600 dark:text-slate-400">{def.sub}</p>
         </div>
       </div>
 
@@ -436,7 +447,7 @@ function FacetCard({
             {hours ? `of ${fmtH(expected ?? 0)} target${rangeDays !== 7 ? ' pace' : ''}` : `kept • target ${ADHERENCE_TARGET}%`}
           </span>
         </div>
-        <span className={cx('mb-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold', sm.cls)}>
+        <span className={cx('mb-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold', sm.cls)}>
           <sm.Icon size={12} /> {sm.label}
         </span>
       </div>
@@ -492,7 +503,7 @@ function InsightsPanel({ insights }: { insights: Insight[] }) {
   const Group = ({ title, items, cls }: { title: string; items: Insight[]; cls: string }) =>
     items.length ? (
       <div>
-        <p className={cx('mb-2 text-[11px] font-bold uppercase tracking-wider', cls)}>{title}</p>
+        <p className={cx('mb-2 text-xs font-bold', cls)}>{title}</p>
         <ul className="flex flex-col gap-3">
           {items.map((i) => (
             <Row key={i.title} i={i} />
@@ -543,7 +554,7 @@ function PatternsCard({ patterns }: { patterns: Pattern[] }) {
       ) : (
         <EmptyState compact icon={<Zap size={22} />} title="Patterns appear as you check in" tip="Rate your energy in Check-in on a few more days • Needs 3+ days on each side" action={{ label: 'Check in today', onClick: () => go('today') }} />
       )}
-      <p className="mt-4 text-[11px] text-slate-600 dark:text-slate-400">Goes together • not proof of cause</p>
+      <p className="mt-4 text-xs text-slate-600 dark:text-slate-400">Goes together • not proof of cause</p>
     </Card>
   )
 }
@@ -574,7 +585,7 @@ function GrowthTrend({ series, target }: { series: WeekPoint[]; target: number }
   const last = series[series.length - 1]
   return (
     <Card>
-      <CardTitle title="Growth Hours • 8 Weeks" sub={`Weekly target ${fmtH(target)} • This week ${fmtH(last.growth)}`} />
+      <CardTitle title="Growth hours • 8 weeks" sub={`Weekly target ${fmtH(target)} • This week ${fmtH(last.growth)}`} />
       <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1" aria-hidden>
         {GROWTH_FACETS.map((f) => (
           <span key={f.id} className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
@@ -621,7 +632,7 @@ function WeekdayChart({ rows }: { rows: { label: string; pct: number | null; day
   const lo = valid.length >= 2 ? valid.reduce((a, r) => (r.pct! < a.pct! ? r : a)) : null
   return (
     <Card>
-      <CardTitle title="Weekday Rhythm" sub={lo ? `Average ${avg}% • Weakest ${lo.label} ${lo.pct}%` : 'Block completion by weekday'} />
+      <CardTitle title="Weekday rhythm" sub={lo ? `Average ${avg}% • Weakest ${lo.label} ${lo.pct}%` : 'Block completion by weekday'} />
       <div className="h-[200px]">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -20 }}>
@@ -642,16 +653,15 @@ function WeekdayChart({ rows }: { rows: { label: string; pct: number | null; day
   )
 }
 
-function DayMix({ bd, mc }: { bd: ReturnType<typeof breakdown>; mc: ReturnType<typeof modeComparison> }) {
-  const pie = [
-    { name: 'Ceiling', value: bd.ceiling, color: MODE_HEX.ceiling },
-    { name: 'Floor', value: bd.floor, color: MODE_HEX.floor },
-    { name: 'Miss', value: bd.miss, color: MODE_HEX.miss },
-  ]
-  const rows = (['ceiling', 'floor', 'miss'] as const).map((k) => ({ k, ...mc[k], pct: k === 'ceiling' ? bd.pCeiling : k === 'floor' ? bd.pFloor : bd.pMiss }))
+const RESULTS: DayResult[] = ['productive', 'unproductive', 'missed']
+
+function DayMix({ bd, mc }: { bd: ReturnType<typeof breakdown>; mc: ReturnType<typeof resultComparison> }) {
+  const share = { productive: bd.pProductive, unproductive: bd.pUnproductive, missed: bd.pMissed }
+  const pie = RESULTS.map((k) => ({ name: RESULT_META[k].label, value: bd[k], color: RESULT_META[k].hex }))
+  const rows = RESULTS.map((k) => ({ k, ...mc[k], pct: share[k] }))
   return (
     <Card>
-      <CardTitle title="Day Mix" sub="Share • Growth per day • Energy" />
+      <CardTitle title="Day mix" sub="Share • Growth per day • Energy" />
       <div className="flex flex-col items-center gap-4 min-[420px]:flex-row">
         <div className="relative size-[120px] shrink-0">
           {bd.total > 0 ? (
@@ -668,13 +678,13 @@ function DayMix({ bd, mc }: { bd: ReturnType<typeof breakdown>; mc: ReturnType<t
           )}
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
             <span className="text-xl font-bold tabular-nums text-brand dark:text-white">{bd.total}</span>
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">days</span>
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">days</span>
           </div>
         </div>
         <table className="w-full min-w-0 text-xs">
           <thead>
-            <tr className="text-left text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              <th className="pb-1.5 font-semibold">Mode</th>
+            <tr className="text-left text-[11px] text-slate-600 dark:text-slate-400">
+              <th className="pb-1.5 font-semibold">Day</th>
               <th className="pb-1.5 pl-3 text-right font-semibold">Share</th>
               <th className="pb-1.5 pl-3 text-right font-semibold">Growth</th>
               <th className="pb-1.5 pl-3 text-right font-semibold">Energy</th>
@@ -685,7 +695,7 @@ function DayMix({ bd, mc }: { bd: ReturnType<typeof breakdown>; mc: ReturnType<t
               <tr key={r.k} className="border-t border-slate-100 dark:border-night-line">
                 <td className="py-1.5">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-brand dark:text-white">
-                    <span className={cx('size-2.5 rounded-sm', MODE_META[r.k].bg)} /> {MODE_META[r.k].label}
+                    <span className={cx('size-2.5 rounded-sm', RESULT_META[r.k].bg)} /> {RESULT_META[r.k].label}
                   </span>
                 </td>
                 <td className="py-1.5 pl-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{r.pct}%</td>
@@ -704,13 +714,13 @@ function WinsCard({ wins, onOpenDay }: { wins: { date: string; reflection?: { wi
   const { go } = useNav()
   return (
     <Card>
-      <CardTitle title="Recent Wins" sub="From your daily check-ins" right={<Trophy size={18} className="text-amber-600 dark:text-accent" />} />
+      <CardTitle title="Recent wins" sub="From your daily check-ins" right={<Trophy size={18} className="text-amber-600 dark:text-accent" />} />
       {wins.length ? (
         <ul className="flex flex-col gap-1">
           {wins.map((d) => (
             <li key={d.date}>
               <button onClick={() => onOpenDay(d.date)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-night">
-                <span className="w-16 shrink-0 text-[11px] font-semibold text-slate-600 dark:text-slate-400">{fmtLong(d.date).replace(/^\w+,?\s/, '')}</span>
+                <span className="w-16 shrink-0 text-xs font-semibold text-slate-600 dark:text-slate-400">{fmtLong(d.date).replace(/^\w+,?\s/, '')}</span>
                 <span className="truncate text-sm text-brand dark:text-white">{d.reflection!.win}</span>
               </button>
             </li>
@@ -752,33 +762,34 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
       />
       <div className="grid grid-cols-7 gap-1 text-center sm:gap-1.5">
         {DOW_LETTER.map((l, i) => (
-          <span key={i} className="text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+          <span key={i} className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
             {l}
           </span>
         ))}
         {cells.map((k, i) => {
           if (!k) return <span key={i} />
           const day = data.days[k]
-          const mode = day?.mode
-          const plan = !mode ? day?.plan : undefined
-          const off = !mode ? day?.off : undefined
           const future = k > today
+          const out = !future ? dayOutcome(data, k, today) : undefined
+          const r = out && out !== 'neutral' && (k < today || isLogged(day)) ? out : undefined
+          const off = out === 'neutral'
+          const label = r ? RESULT_META[r].label : off ? (day?.off ? `${day.off === 'travel' ? 'Travel' : 'Sick'} day` : 'Pass day') : future ? (day?.light ? 'Light day planned' : 'Plan this day') : k === today ? 'Today' : 'Not tracked'
           return (
             <button
               key={k}
-              onClick={() => (future && !mode ? onPick(k) : setPeek(k))}
-              title={mode ? `${MODE_META[mode].label}${day?.energy ? ` • Energy ${day.energy}` : ''}` : plan ? `Planned ${MODE_META[plan].label}` : future ? 'Plan this day' : 'Not logged'}
-              aria-label={`${k}${mode ? ` • ${MODE_META[mode].label}` : off ? ` • ${off === 'travel' ? 'Travel' : 'Sick'} day` : plan ? ` • Planned ${MODE_META[plan].label}` : ''}`}
+              onClick={() => (future ? onPick(k) : setPeek(k))}
+              title={`${label}${day?.energy ? ` • Energy ${day.energy}` : ''}`}
+              aria-label={`${k} • ${label}`}
               className={cx(
-                'flex h-10 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition-transform hover:scale-105',
-                mode
-                  ? cx(MODE_META[mode].solid, 'text-white')
+                'flex h-10 items-center justify-center rounded-lg text-xs font-medium tabular-nums',
+                r
+                  ? cx(RESULT_META[r].solid, 'text-white')
                   : off
-                    ? 'border-2 border-slate-300 bg-slate-200 text-slate-600 dark:border-night-line dark:bg-night-line dark:text-slate-200'
-                  : plan
-                    ? cx('border-2 border-dashed bg-white dark:bg-night', MODE_META[plan].border, MODE_META[plan].text)
-                    : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-400',
-                future && !plan && 'opacity-50',
+                    ? 'bg-slate-200 text-slate-700 dark:bg-night-line dark:text-slate-200'
+                    : future && day?.light
+                      ? 'border border-dashed border-slate-400 text-slate-600 dark:text-slate-300'
+                      : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-400',
+                future && !day?.light && 'opacity-50',
                 k === today && 'ring-2 ring-brand ring-offset-2 ring-offset-white dark:ring-accent dark:ring-offset-night-card',
               )}
             >
@@ -787,17 +798,17 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
           )
         })}
       </div>
-      <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-400">
-        {(['ceiling', 'floor', 'miss'] as const).map((md) => (
+      <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+        {RESULTS.map((md) => (
           <span key={md} className="inline-flex items-center gap-1">
-            <span className={cx('size-2.5 rounded-sm', MODE_META[md].bg)} /> {MODE_META[md].label}
+            <span className={cx('size-2.5 rounded-sm', RESULT_META[md].bg)} /> {RESULT_META[md].label}
           </span>
         ))}
         <span className="inline-flex items-center gap-1">
-          <span className="size-2.5 rounded-sm border border-dashed border-slate-400" /> Planned
+          <span className="size-2.5 rounded-sm border border-dashed border-slate-400" /> Light day
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="size-2.5 rounded-sm bg-slate-300 dark:bg-night-line" /> Off
+          <span className="size-2.5 rounded-sm bg-slate-200 dark:bg-night-line" /> Doesn't count
         </span>
       </div>
       {peek && <DayPeek key={peek} date={peek} today={today} onClose={() => setPeek(null)} onOpen={() => { const d = peek; setPeek(null); onPick(d) }} />}
@@ -844,7 +855,7 @@ function HabitDot({
       aria-pressed={cell.done}
       className="group flex flex-col items-center justify-center gap-0.5 disabled:opacity-30"
     >
-      {letter && <span className={cx('text-[10px] font-semibold', isToday ? 'text-brand dark:text-accent' : 'text-slate-600 dark:text-slate-400')}>{letter}</span>}
+      {letter && <span className={cx('text-[11px] font-semibold', isToday ? 'text-brand dark:text-accent' : 'text-slate-600 dark:text-slate-400')}>{letter}</span>}
       <span
         className={cx(
           'size-5 rounded-full transition-all group-hover:scale-110',
@@ -864,7 +875,7 @@ function HabitMatrix({ today }: { today: string }) {
   return (
     <Card className="max-sm:p-3">
       <CardTitle
-        title="Habit Matrix"
+        title="Habit matrix"
         sub={`${isCurrent ? 'This week' : 'Week of ' + fmtLong(ws)} • Tap a dot to edit`}
         right={
           <div className="-mr-1 -mt-1 flex">
@@ -897,11 +908,11 @@ function HabitMatrix({ today }: { today: string }) {
       <div className="hidden grid-cols-[6.5rem_repeat(7,minmax(0,1fr))_3rem] items-center gap-y-1 sm:grid">
         <span />
         {DOW_LETTER.map((l, i) => (
-          <span key={i} className={cx('text-center text-[10px] font-semibold', hw.keys[i] === today ? 'text-brand dark:text-accent' : 'text-slate-600 dark:text-slate-400')}>
+          <span key={i} className={cx('text-center text-[11px] font-semibold', hw.keys[i] === today ? 'text-brand dark:text-accent' : 'text-slate-600 dark:text-slate-400')}>
             {l}
           </span>
         ))}
-        <span className="text-right text-[10px] font-semibold text-slate-600 dark:text-slate-400">%</span>
+        <span className="text-right text-[11px] font-semibold text-slate-600 dark:text-slate-400">%</span>
         {hw.daily.map((row) => (
           <div key={row.habit.id} className="contents">
             <span className="truncate text-[13px] font-medium text-brand dark:text-white">{row.habit.label}</span>
@@ -946,7 +957,7 @@ function StatRow({ s, tone }: { s: BlockStat; tone: 'good' | 'bad' }) {
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-night">
         <div className={cx('h-full rounded-full', tone === 'good' ? 'bg-ceiling' : s.pct >= 70 ? 'bg-floor' : 'bg-miss')} style={{ width: `${s.pct}%` }} />
       </div>
-      <span className="text-[10px] text-slate-600 dark:text-slate-400">
+      <span className="text-[11px] text-slate-600 dark:text-slate-400">
         {s.done}/{s.total} done • {s.total - s.done} missed
       </span>
     </li>
@@ -961,14 +972,14 @@ function BlockReport({ stats }: { stats: BlockStat[] }) {
   const all = [...stats].sort((a, b) => b.pct - a.pct || a.title.localeCompare(b.title))
   return (
     <Card>
-      <CardTitle title="Block Report" sub="Ceiling & Floor days • Every ✕ counts" />
+      <CardTitle title="Block report" sub="Days you ticked • Every ✕ counts" />
       {stats.length === 0 ? (
-        <EmptyState compact icon={<ShieldCheck size={22} />} title="No logged days yet" tip="Log Ceiling or Floor days to see your strongest and weakest blocks" action={{ label: 'Log today', onClick: () => go('today') }} />
+        <EmptyState compact icon={<ShieldCheck size={22} />} title="No logged days yet" tip="Tick blocks on a few days to see your strongest and weakest" action={{ label: 'Log today', onClick: () => go('today') }} />
       ) : (
         <>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <div>
-              <p className="mb-3 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ceiling-ink">
+              <p className="mb-3 flex items-center gap-1.5 text-xs font-bold text-ceiling-ink">
                 <ThumbsUp size={12} /> Strongest
               </p>
               <ul className="flex flex-col gap-3">
@@ -978,7 +989,7 @@ function BlockReport({ stats }: { stats: BlockStat[] }) {
               </ul>
             </div>
             <div>
-              <p className="mb-3 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-miss-ink">
+              <p className="mb-3 flex items-center gap-1.5 text-xs font-bold text-miss-ink">
                 <ThumbsDown size={12} /> Most missed
               </p>
               {low.length ? (

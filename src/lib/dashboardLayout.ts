@@ -3,24 +3,28 @@ import type { DashboardLayout, WidgetId } from '../types'
 export type WidgetSize = 'full' | 'half' | 'third'
 
 export const WIDGETS: { id: WidgetId; title: string; sub: string; size: WidgetSize }[] = [
-  { id: 'kpis', title: 'Headline numbers', sub: 'Life Score • Growth hours • Ceiling rate • Streaks', size: 'full' },
-  { id: 'facets', title: 'Life Areas', sub: 'Hours vs target per area', size: 'full' },
+  { id: 'kpis', title: 'Headline numbers', sub: 'Productive days • Day score • Streak • Level', size: 'full' },
+  { id: 'facets', title: 'Life areas', sub: 'Hours vs target per area', size: 'full' },
   { id: 'goals', title: 'Goals', sub: 'Progress this period', size: 'full' },
-  { id: 'calendar', title: 'Calendar', sub: 'Ceiling • Floor • Miss per day', size: 'half' },
+  { id: 'calendar', title: 'Calendar', sub: 'Productive • Not productive • Missed per day', size: 'half' },
   { id: 'habits', title: 'Habit grid', sub: 'Daily essentials per day', size: 'half' },
   { id: 'insights', title: 'Insights', sub: "What's working • What needs attention", size: 'half' },
   { id: 'patterns', title: 'What lifts your energy', sub: 'Habits and blocks that go with better days', size: 'half' },
-  { id: 'trend', title: 'Growth Hours trend', sub: 'Last 8 weeks', size: 'half' },
+  { id: 'trend', title: 'Growth hours trend', sub: 'Last 8 weeks', size: 'half' },
   { id: 'weekday', title: 'By weekday', sub: 'Completion per day of week', size: 'third' },
-  { id: 'mix', title: 'Day mix', sub: 'Ceiling vs Floor vs Miss', size: 'third' },
+  { id: 'mix', title: 'Day mix', sub: 'Productive vs not vs missed', size: 'third' },
   { id: 'wins', title: 'Recent wins', sub: 'From your check-ins', size: 'third' },
-  { id: 'blocks', title: 'Block Report', sub: 'Strongest and most-missed blocks', size: 'full' },
+  { id: 'blocks', title: 'Block report', sub: 'Strongest and most-missed blocks', size: 'full' },
 ]
 
 export const WIDGET_BY_ID = Object.fromEntries(WIDGETS.map((w) => [w.id, w])) as Record<WidgetId, (typeof WIDGETS)[number]>
 const IDS = WIDGETS.map((w) => w.id)
 
-export const defaultLayout = (): DashboardLayout => ({ order: [...IDS], pinned: ['kpis'], hidden: [], smart: true })
+/** Four reports by default; everything else sits under "More reports". */
+export const DEFAULT_SHOWN: WidgetId[] = ['kpis', 'facets', 'calendar', 'insights']
+const LAYOUT_V = 2
+
+export const defaultLayout = (): DashboardLayout => ({ order: [...IDS], pinned: ['kpis'], hidden: IDS.filter((id) => !DEFAULT_SHOWN.includes(id)), smart: true, v: LAYOUT_V })
 
 /** Saved layout made safe: unknown ids dropped, widgets added in later versions appended. */
 export function resolveLayout(saved?: DashboardLayout): DashboardLayout {
@@ -28,7 +32,10 @@ export function resolveLayout(saved?: DashboardLayout): DashboardLayout {
   const known = (l: WidgetId[] | undefined) => (l ?? []).filter((id, i, a) => IDS.includes(id) && a.indexOf(id) === i)
   const order = known(saved.order)
   for (const id of IDS) if (!order.includes(id)) order.push(id)
-  return { order, pinned: known(saved.pinned), hidden: known(saved.hidden), smart: saved.smart !== false }
+  const pinned = known(saved.pinned)
+  // Layouts saved before the minimal dashboard: keep your pins, tuck the rest away once
+  const hidden = (saved.v ?? 1) < LAYOUT_V ? IDS.filter((id) => !DEFAULT_SHOWN.includes(id) && !pinned.includes(id)) : known(saved.hidden)
+  return { order, pinned, hidden, smart: saved.smart !== false, v: LAYOUT_V }
 }
 
 /** How urgent a widget is right now: > 0 floats it up (with a reason), < 0 sinks it (no data yet). */

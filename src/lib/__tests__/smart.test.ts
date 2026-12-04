@@ -11,7 +11,7 @@ describe('energy patterns (what lifts your energy)', () => {
     const d = fresh()
     for (let i = 1; i <= 8; i++) {
       const date = addDays('2026-11-29', -i)
-      logDay(d, date, 'floor', { energy: i % 2 ? 4 : 2, habits: i % 2 ? ['meds'] : [] })
+      logDay(d, date, 'light', { energy: i % 2 ? 4 : 2, habits: i % 2 ? ['meds'] : [] })
     }
     const p = energyPatterns(d, '2026-11-29')
     const meds = p.find((x) => x.title.includes('Meds'))!
@@ -20,7 +20,7 @@ describe('energy patterns (what lifts your energy)', () => {
   })
   it('stays quiet with too few days', () => {
     const d = fresh()
-    logDay(d, '2026-11-28', 'floor', { energy: 5, habits: ['meds'] })
+    logDay(d, '2026-11-28', 'light', { energy: 5, habits: ['meds'] })
     expect(energyPatterns(d, '2026-11-29')).toEqual([])
   })
 })
@@ -37,7 +37,7 @@ describe('search', () => {
   })
   it('finds notes, routine blocks, foods and screens', () => {
     const d = fresh()
-    logDay(d, '2026-11-25', 'ceiling', { win: 'Gym PR on squats' })
+    logDay(d, '2026-11-25', 'usual', { win: 'Gym PR on squats' })
     const hits = searchAll(d, 'gym', today)
     expect(hits.find((h) => h.group === 'Notes')?.action).toEqual({ kind: 'day', date: '2026-11-25' })
     expect(hits.some((h) => h.group === 'Routine' && h.title === 'Gym')).toBe(true)
@@ -50,12 +50,12 @@ describe('week in brief', () => {
   it('writes plain sentences from the numbers', () => {
     const d = fresh()
     const ws = '2026-11-16'
-    for (let i = 0; i < 5; i++) logDay(d, addDays(ws, i - 7), 'ceiling', { habits: ['meds'] })
-    logDay(d, ws, 'ceiling', { habits: ['meds'] })
-    logDay(d, addDays(ws, 1), 'floor', { habits: ['meds'] })
+    for (let i = 0; i < 5; i++) logDay(d, addDays(ws, i - 7), 'usual', { habits: ['meds'] })
+    logDay(d, ws, 'usual', { habits: ['meds'] })
+    logDay(d, addDays(ws, 1), 'light', { habits: ['meds'] })
     logDay(d, addDays(ws, 2), 'miss')
     const story = weekStory(d, weekReview(d, ws, '2026-11-23'))
-    expect(story[0]).toMatch(/^1 Ceiling, 1 Floor and 1 Miss days — closed as \w+ Week\.$/)
+    expect(story[0]).toMatch(/^\d productive and \d missed days — /)
     expect(story.some((s) => / fell \d/.test(s) && s.includes('vs last week'))).toBe(true)
     expect(story.some((s) => s.startsWith('Best day Mon'))).toBe(true)
   })
@@ -73,7 +73,7 @@ describe('smart reminders', () => {
   it('counts what is still open, without personal details', () => {
     const m = smartMessage('evening', { mode: 'floor', blocks, statuses: { a: 'completed' } })!
     expect(m.body).toBe('2 blocks still open • Write your check-in')
-    expect(smartMessage('evening', null)!.body).toBe("Pick today's mode • Write your check-in")
+    expect(smartMessage('evening', null)!.body).toBe('Nothing ticked yet • Write your check-in')
   })
   it('leads with the weekly review on review days', () => {
     const state = { days: { '2026-11-25': { mode: 'ceiling' as const } }, weeks: {} }

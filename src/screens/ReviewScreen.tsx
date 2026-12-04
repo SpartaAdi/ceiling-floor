@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, CloudRain, Gauge, Lightbulb, Minus, Sparkles, Sprout, Sun, Target, Trophy, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, ClipboardCheck, CloudRain, Minus, Sprout, Sun, Target, Trophy, type LucideIcon } from 'lucide-react'
 import type { FacetId, WeekPriority } from '../types'
 import { useStore } from '../store/AppStore'
 import { weekReview, weekStory } from '../lib/review'
 import { FACETS, FACET_BY_ID, facetTargets, fmtH } from '../lib/facets'
 import { HEALTH_META } from '../lib/stats'
 import { DOW_SHORT, addDays, fmtLong, fromKey, toKey, weekStartOf } from '../lib/time'
-import { Card, CardTitle, EmptyState, Label, MODE_META, PageHeader, Panel, SectionHead, cx } from '../components/ui'
+import { Card, CardTitle, EmptyState, Fold, Label, PageHeader, RESULT_META, cx } from '../components/ui'
 import { useNav } from '../nav'
 import { GoalRow } from '../components/GoalBits'
 import { NoteSheet, PromptButton } from '../components/NotePad'
@@ -26,8 +26,8 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
   return (
     <>
       <PageHeader
-        title="Weekly Review"
-        sub={`${fmtLong(ws)} – ${fmtLong(addDays(ws, 6))} · 7 days • Look back • Plan ahead`}
+        title="Weekly review"
+        sub={`${fmtLong(ws)} – ${fmtLong(addDays(ws, 6))} • Look back, plan ahead`}
         right={
           <>
             <span
@@ -68,58 +68,68 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
           <EmptyState
             icon={<CalendarCheck2 size={24} />}
             title="Nothing logged this week yet"
-            tip="Pick a day mode on Today and your review fills itself in"
+            tip="Tick blocks on Today and your review fills itself in"
             action={{ label: 'Log today', onClick: () => go('today') }}
           />
         </Card>
       ) : (
         <div className="flex flex-col gap-6">
           {story.length > 0 && (
-            <section aria-label="Your week in brief" className="animate-rise rounded-2xl bg-brand p-4 text-white shadow-lg shadow-brand/20 md:p-5 dark:bg-brand-2">
-              <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
-                <Sparkles size={13} /> Your week in brief
-              </p>
-              <ul className="flex flex-col gap-1.5 text-[15px] leading-relaxed">
+            <section aria-label="Your week in brief" className="animate-rise rounded-2xl border border-slate-200 bg-white p-4 md:p-5 dark:border-night-line dark:bg-night-card">
+              <h2 className="mb-2 flex items-center gap-1.5 text-base font-semibold text-ink dark:text-white">📊 Your week in brief</h2>
+              <ul className="flex max-w-[70ch] flex-col gap-1.5 text-[15px] leading-relaxed text-ink dark:text-slate-100">
                 {story.map((t) => (
                   <li key={t}>{t}</li>
                 ))}
               </ul>
             </section>
           )}
-          {/* Headline numbers */}
-          <Panel label="Week at a glance">
-          <SectionHead icon={<Gauge size={17} />} title="Week at a glance" sub="Result • Days • Score • Hours • Energy" />
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+          {/* Three numbers */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Week at a glance">
             <Card className="flex flex-col gap-1">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Week result</span>
-              <span className={cx('mt-1 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold', hm.bg, hm.text)}>
-                {hm.emoji} {hm.label}
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Productive days</span>
+              <span className="text-2xl font-semibold tabular-nums text-ink dark:text-white">
+                {r.summary.productive}
+                <span className="text-sm text-slate-600 dark:text-slate-400">/{r.summary.target}</span>
               </span>
-              <span className="text-[11px] text-slate-600 dark:text-slate-400">{r.summary.remaining > 0 ? `${r.summary.remaining} days still open` : 'Week closed'}</span>
+              <span className={cx('inline-flex items-center gap-1.5 text-xs font-medium', hm.text)}>
+                <span className={cx('size-2 rounded-full', hm.dot)} aria-hidden />
+                {hm.label}
+                {r.summary.remaining > 0 ? ` possible • ${r.summary.remaining} days open` : ''}
+              </span>
             </Card>
-            <Card className="flex flex-col gap-1">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Days</span>
-              <div className="flex gap-3 text-2xl font-bold tabular-nums">
-                <span className="text-ceiling-ink">{r.summary.ceiling}C</span>
-                <span className="text-floor-ink">{r.summary.floor}F</span>
-                <span className="text-miss-ink">{r.summary.miss}M</span>
-              </div>
-              <span className="text-[11px] text-slate-600 dark:text-slate-400">Target {data.settings.targets.ceiling} Ceiling</span>
-            </Card>
-            <Metric label="Life Score" value={r.life === null ? '—' : `${r.life}`} delta={r.life !== null && r.prevLife !== null ? r.life - r.prevLife : null} fmt={(d) => `${d > 0 ? '+' : ''}${d} pts`} />
-            <Metric label="Growth Hours" value={fmtH(r.growth)} delta={r.prevGrowth !== null ? r.growth - r.prevGrowth : null} fmt={(d) => `${d > 0 ? '+' : '−'}${fmtH(Math.abs(d))}`} />
-            <Metric label="Avg Energy" value={r.avgEnergy === null ? '—' : r.avgEnergy.toFixed(1)} unit="/5" />
+            <Metric label="Average day score" value={r.avgScore === null ? '—' : `${r.avgScore}`} delta={r.avgScore !== null && r.prevAvgScore !== null ? r.avgScore - r.prevAvgScore : null} fmt={(d) => `${d > 0 ? '+' : ''}${d} pts`} />
+            <Metric label="Growth hours" value={fmtH(r.growth)} delta={r.prevGrowth !== null ? r.growth - r.prevGrowth : null} fmt={(d) => `${d > 0 ? '+' : '−'}${fmtH(Math.abs(d))}`} />
           </div>
-          </Panel>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-            {/* Facet scorecard */}
-            <Card>
-              <CardTitle title="Area Scorecard" sub="This week vs last week • Weekly target" />
+          <div className="flex flex-col gap-3">
+            <Fold title="Day by day" summary={[r.best && `Best ${DOW_SHORT[dayIdx(r.best.key, ws)]} (${r.best.pct})`, r.toughest && `Toughest ${DOW_SHORT[dayIdx(r.toughest.key, ws)]} (${r.toughest.pct})`].filter(Boolean).join(' • ') || 'Score per day'}>
+              <ul className="flex flex-col gap-2">
+                {r.byDay.map((d, i) => {
+                  const m = d.result && d.result !== 'neutral' ? RESULT_META[d.result] : null
+                  return (
+                    <li key={d.key} className="flex items-center gap-3">
+                      <span className="w-9 text-xs font-medium text-slate-600 dark:text-slate-400">{DOW_SHORT[i]}</span>
+                      <span className={cx('w-24 truncate text-xs font-medium', m ? m.text : 'text-slate-600 dark:text-slate-400')}>
+                        {m?.label ?? (d.result === 'neutral' ? "Didn't count" : d.key > today ? 'Ahead' : d.key === today ? 'Today' : 'Not tracked')}
+                      </span>
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-night">
+                        {d.score !== null && <div className={cx('h-full rounded-full', m?.bg ?? 'bg-slate-300')} style={{ width: `${d.score}%` }} />}
+                      </div>
+                      <span className="w-16 text-right text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                        {d.score !== null ? d.score : '—'}
+                        {d.energy ? ` • E${d.energy}` : ''}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </Fold>
+            <Fold title="Life areas" summary="This week vs last week • Weekly target">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    <tr className="text-left text-[11px] text-slate-600 dark:text-slate-400">
                       <th className="pb-2 font-semibold">Area</th>
                       <th className="pb-2 pl-2 text-right font-semibold whitespace-nowrap">
                         <span className="sm:hidden">This wk</span>
@@ -169,40 +179,8 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
                   </tbody>
                 </table>
               </div>
-            </Card>
-
-            {/* Day by day */}
-            <Card>
-              <CardTitle
-                title="Day by Day"
-                sub={[r.best && `Best ${DOW_SHORT[dayIdx(r.best.key, ws)]} ${r.best.pct}%`, r.toughest && `Toughest ${DOW_SHORT[dayIdx(r.toughest.key, ws)]} ${r.toughest.pct}%`].filter(Boolean).join(' • ') || 'Blocks done per day'}
-              />
-              <ul className="flex flex-col gap-2">
-                {r.byDay.map((d, i) => {
-                  const m = d.mode ? MODE_META[d.mode] : null
-                  return (
-                    <li key={d.key} className="flex items-center gap-3">
-                      <span className="w-9 text-xs font-semibold text-slate-600 dark:text-slate-400">{DOW_SHORT[i]}</span>
-                      <span className={cx('w-16 rounded-lg px-1.5 py-0.5 text-center text-[10px] font-bold uppercase', m ? cx(m.solid, 'text-white') : 'bg-slate-100 text-slate-600 dark:text-slate-400 dark:bg-night')}>
-                        {m?.label ?? (d.key > today ? 'Ahead' : 'Not logged')}
-                      </span>
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-night">
-                        {d.pct !== null && <div className={cx('h-full rounded-full', m?.bg ?? 'bg-slate-300')} style={{ width: `${d.pct}%` }} />}
-                      </div>
-                      <span className="w-20 text-right text-xs tabular-nums text-slate-600 dark:text-slate-400">
-                        {d.total ? `${d.done}/${d.total}` : '—'}
-                        {d.energy ? ` • ⚡${d.energy}` : ''}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <Card>
-              <CardTitle title="Weekly Goals" sub="Goals with a weekly target" />
+            </Fold>
+            <Fold title="Weekly goals" summary={r.goals.length ? `${r.goals.filter((g) => g.ev.status === 'done').length} of ${r.goals.length} done` : 'No weekly goals yet'}>
               {r.goals.length ? (
                 <ul className="flex flex-col gap-3">
                   {r.goals.map(({ goal, ev }) => (
@@ -212,10 +190,9 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
               ) : (
                 <EmptyState compact icon={<Target size={22} />} title="No weekly goals yet" tip="Goals turn this review into a scorecard" action={{ label: 'Add a goal', onClick: () => go('goals') }} />
               )}
-            </Card>
+            </Fold>
 
-            <Card>
-              <CardTitle title="Highlights" sub="From your daily check-ins" right={<Lightbulb size={18} className="text-amber-600 dark:text-accent" />} />
+            <Fold title="Highlights" summary={`${r.wins.length} win${r.wins.length === 1 ? '' : 's'} • ${r.lessons.length} lesson${r.lessons.length === 1 ? '' : 's'} from check-ins`}>
               <div className="flex flex-col gap-4">
                 <TextList title="Wins" tone="text-ceiling-ink" items={r.wins} empty="No wins logged" />
                 <TextList title="Lessons" tone="text-brand dark:text-accent" items={r.lessons} empty="No lessons logged" />
@@ -230,27 +207,26 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
                   </div>
                 )}
               </div>
-            </Card>
+            </Fold>
 
-            <Card>
-              <CardTitle title="Habits & Diet" sub="Days kept this week" />
+            <Fold title="Habits and diet" summary={r.diet.daysTracked ? `Meals on plan ${r.diet.pct}% • Habits kept this week` : 'Days each habit was kept'}>
               {r.diet.daysTracked > 0 && (
                 <div className="mb-3 grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-xl bg-slate-50 px-2 py-2 dark:bg-night">
                     <p className="text-lg font-bold tabular-nums text-brand dark:text-white">{r.diet.pct}%</p>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Meals on plan</p>
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Meals on plan</p>
                   </div>
                   <div className="rounded-xl bg-slate-50 px-2 py-2 dark:bg-night">
                     <p className="text-lg font-bold tabular-nums text-brand dark:text-white">
                       {r.diet.waterDays}/{r.diet.daysTracked}
                     </p>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Water days</p>
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Water days</p>
                   </div>
                   <div className={cx('rounded-xl px-2 py-2', r.diet.eatOuts > r.diet.allowance ? 'bg-miss/10' : 'bg-slate-50 dark:bg-night')}>
                     <p className={cx('text-lg font-bold tabular-nums', r.diet.eatOuts > r.diet.allowance ? 'text-miss-ink' : 'text-brand dark:text-white')}>
                       {r.diet.eatOuts}/{r.diet.allowance}
                     </p>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Ate out</p>
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Ate out</p>
                   </div>
                 </div>
               )}
@@ -270,7 +246,7 @@ export function ReviewScreen({ now, ws, setWs }: { now: Date; ws: string; setWs:
                   )
                 })}
               </ul>
-            </Card>
+            </Fold>
           </div>
         </div>
       )}
@@ -288,8 +264,8 @@ const dayIdx = (key: string, ws: string) => Math.round((fromKey(key).getTime() -
 function Metric({ label, value, unit, delta, fmt }: { label: string; value: string; unit?: string; delta?: number | null; fmt?: (d: number) => string }) {
   return (
     <Card className="flex flex-col gap-1">
-      <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
-      <span className="text-2xl font-bold tabular-nums text-brand dark:text-white">
+      <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</span>
+      <span className="text-2xl font-semibold tabular-nums text-ink dark:text-white">
         {value}
         {unit && <span className="text-sm text-slate-600 dark:text-slate-400">{unit}</span>}
       </span>
@@ -299,16 +275,16 @@ function Metric({ label, value, unit, delta, fmt }: { label: string; value: stri
 }
 
 function DeltaText({ value, fmt, suffix = '' }: { value: number | null; fmt: (d: number) => string; suffix?: string }) {
-  if (value === null) return <span className="text-[11px] text-slate-600 dark:text-slate-400">—</span>
+  if (value === null) return <span className="text-xs text-slate-600 dark:text-slate-400">—</span>
   if (Math.abs(value) < 0.05)
     return (
-      <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
         <Minus size={11} /> Flat{suffix}
       </span>
     )
   const up = value > 0
   return (
-    <span className={cx('inline-flex items-center gap-0.5 text-[11px] font-bold tabular-nums', up ? 'text-ceiling-ink' : 'text-miss-ink')}>
+    <span className={cx('inline-flex items-center gap-0.5 text-xs font-bold tabular-nums', up ? 'text-ceiling-ink' : 'text-miss-ink')}>
       {up ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
       {fmt(value)}
       <span className="font-medium text-slate-600 dark:text-slate-400">{suffix}</span>
@@ -324,7 +300,7 @@ function TextList({ title, tone, items, empty }: { title: string; tone: string; 
         <ul className="flex flex-col gap-1">
           {items.map((i) => (
             <li key={i.date} className="flex gap-2 text-sm">
-              <span className="w-9 shrink-0 text-[11px] font-semibold leading-5 text-slate-600 dark:text-slate-400">{DOW_SHORT[(fromKey(i.date).getDay() + 6) % 7]}</span>
+              <span className="w-9 shrink-0 text-xs font-semibold leading-5 text-slate-600 dark:text-slate-400">{DOW_SHORT[(fromKey(i.date).getDay() + 6) % 7]}</span>
               <span className="line-clamp-3 whitespace-pre-line leading-relaxed text-brand dark:text-white" title={i.text}>
                 {i.text}
               </span>
@@ -369,7 +345,7 @@ function ReflectionForm({ ws }: { ws: string }) {
               )}
             >
               <span className="text-base font-bold leading-none">{v}</span>
-              <span className="text-[10px]">{label}</span>
+              <span className="text-[11px]">{label}</span>
             </button>
           )
         })}
@@ -445,9 +421,10 @@ function PlanNextWeek({ ws }: { ws: string }) {
 
   return (
     <Card>
-      <CardTitle title="Plan Next Week" sub={`Week of ${fmtLong(next)} • Pick up to 3 focus areas`} />
+      <section aria-label="Plan next week">
+      <CardTitle title="Plan next week" sub={`Week of ${fmtLong(next)} • Pick up to 3 focus areas`} />
       <div className="flex flex-wrap gap-1.5">
-        {FACETS.map((f) => {
+        {FACETS.filter((f) => f.weight > 0).map((f) => {
           const on = list.some((p) => p.facet === f.id)
           return (
             <button
@@ -456,7 +433,7 @@ function PlanNextWeek({ ws }: { ws: string }) {
               aria-pressed={on}
               disabled={!on && list.length >= 3}
               className={cx(
-                'inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-xs font-semibold transition-colors disabled:opacity-40',
+                'inline-flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors disabled:opacity-40',
                 on ? 'text-brand dark:text-white' : 'border-slate-200 text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-300',
               )}
               style={on ? { background: `${f.color}1F`, borderColor: f.color } : undefined}
@@ -485,7 +462,7 @@ function PlanNextWeek({ ws }: { ws: string }) {
                     if (v !== p.note) save(list.map((x, j) => (j === i ? { ...x, note: v } : x)))
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                  className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-brand outline-none focus:border-brand focus:bg-white dark:border-night-line dark:bg-night dark:text-white dark:placeholder:text-slate-500 dark:focus:border-accent dark:focus:bg-night-card"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white dark:border-night-line dark:bg-night dark:text-white dark:placeholder:text-slate-500 dark:focus:border-accent dark:focus:bg-night-card"
                 />
               </li>
             )
@@ -494,6 +471,7 @@ function PlanNextWeek({ ws }: { ws: string }) {
       ) : (
         <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">Priorities show on Today all next week</p>
       )}
+      </section>
     </Card>
   )
 }

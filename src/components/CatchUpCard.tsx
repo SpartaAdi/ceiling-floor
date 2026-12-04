@@ -4,6 +4,7 @@ import type { Block, DayLog } from '../types'
 import { endMin, nowMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { Time12 } from './ui'
+import { useMarkDone } from './DoneSheet'
 
 /** Most recent blocks shown first; the rest one tap away (the timeline below has them all too). */
 const PREVIEW = 3
@@ -21,9 +22,10 @@ const readDismissed = (date: string) => {
 /** "Earlier Today" — past, unlogged blocks with 1-tap ✓ / ✕. Only while no Day Mode is set. */
 export function CatchUpCard({ date, day, blocks, now }: { date: string; day?: DayLog; blocks: Block[]; now: Date }) {
   const { setBlockStatus } = useStore()
+  const markDone = useMarkDone()
   const [dismissed, setDismissed] = useState(() => readDismissed(date))
   const [showAll, setShowAll] = useState(false)
-  if (dismissed || day?.mode) return null
+  if (dismissed || day?.confirmed) return null
 
   const m = nowMin(now)
   const pending = blocks.filter((b) => endMin(b.start, b.end) <= m && !day?.statuses[b.id])
@@ -39,13 +41,13 @@ export function CatchUpCard({ date, day, blocks, now }: { date: string; day?: Da
   }
 
   return (
-    <section aria-label="Earlier Today" className="animate-fade rounded-2xl border border-accent/60 bg-accent/10 p-3 dark:border-accent/30 dark:bg-accent/5">
+    <section aria-label="Earlier today" className="animate-fade rounded-2xl border border-slate-200 bg-white p-3 dark:border-night-line dark:bg-night-card">
       <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <History size={16} className="text-brand dark:text-accent" />
+          <History size={16} className="text-slate-500" />
           <div>
-            <h2 className="text-sm font-semibold text-brand dark:text-white">Earlier Today</h2>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">{pending.length} unlogged • Mark each, or all at once</p>
+            <h2 className="text-sm font-semibold text-ink dark:text-white">Earlier today</h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{pending.length} unlogged • Mark each, or all at once</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -53,7 +55,7 @@ export function CatchUpCard({ date, day, blocks, now }: { date: string; day?: Da
             onClick={() => pending.forEach((b) => setBlockStatus(date, b.id, 'completed'))}
             aria-label="Mark all done"
             title="Mark every block above as done"
-            className="inline-flex h-9 items-center gap-1 rounded-xl border-2 border-ceiling/40 bg-white px-2.5 text-xs font-bold text-ceiling-ink hover:border-ceiling hover:bg-ceiling/10 dark:bg-night-card"
+            className="inline-flex h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-ceiling-ink hover:border-ceiling dark:border-night-line dark:bg-night-card"
           >
             <Check size={14} strokeWidth={3} /> All done
           </button>
@@ -61,7 +63,7 @@ export function CatchUpCard({ date, day, blocks, now }: { date: string; day?: Da
             onClick={() => pending.forEach((b) => setBlockStatus(date, b.id, 'missed'))}
             aria-label="Mark all missed"
             title="Mark every block above as missed"
-            className="inline-flex h-9 items-center gap-1 rounded-xl border-2 border-miss/40 bg-white px-2.5 text-xs font-bold text-miss-ink hover:border-miss hover:bg-miss/10 dark:bg-night-card"
+            className="inline-flex h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-miss-ink hover:border-miss dark:border-night-line dark:bg-night-card"
           >
             <X size={14} strokeWidth={3} /> All missed
           </button>
@@ -69,7 +71,7 @@ export function CatchUpCard({ date, day, blocks, now }: { date: string; day?: Da
             onClick={dismiss}
             aria-label="Hide for now"
             title="Hide this card • Blocks stay unlogged • Log them on the timeline"
-            className="inline-flex h-9 items-center gap-1 rounded-xl px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-white hover:text-brand dark:hover:bg-night-card dark:hover:text-white"
+            className="inline-flex h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-ink dark:text-slate-400 dark:hover:bg-night dark:hover:text-white"
           >
             <EyeOff size={14} /> Hide
           </button>
@@ -77,11 +79,11 @@ export function CatchUpCard({ date, day, blocks, now }: { date: string; day?: Da
       </div>
       <ul className="flex flex-col gap-1">
         {(showAll ? pending : pending.slice(-PREVIEW)).map((b) => (
-          <li key={b.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1 dark:bg-night-card">
+          <li key={b.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-2.5 py-1 dark:bg-night">
             <Time12 hhmm={b.start} className="w-[68px] font-mono text-xs text-slate-600 dark:text-slate-400" />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-brand dark:text-white">{b.title}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink dark:text-white">{b.title}</span>
             <button
-              onClick={() => setBlockStatus(date, b.id, 'completed')}
+              onClick={() => markDone(date, b)}
               aria-label={`${b.title} done`}
               className="flex size-11 items-center justify-center rounded-full text-ceiling-ink hover:bg-ceiling/10"
             >

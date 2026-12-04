@@ -19,12 +19,12 @@ describe('goal periods', () => {
 describe('goal measurement', () => {
   it('hours, sessions, habit days and manual counts', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling', { habits: ['eatright'] }) // deep 2.5h, gym session
-    logDay(d, TUE, 'ceiling', { set: { Gym: 'missed', 'Gym Prep': 'missed', 'Cardio & Dinner': 'missed' }, habits: ['eatright'] })
+    logDay(d, MON, 'usual', { habits: ['eatright'] }) // Work & Growth 3h (sittings + reading), gym session
+    logDay(d, TUE, 'usual', { set: { Gym: 'missed', 'Gym Prep': 'missed', 'Cardio & Dinner': 'missed' }, habits: ['eatright'] })
     habitsOnly(d, WED, ['eatright'])
     const r = periodFor(goal({}), WED)
-    expect(goalValue(d, goal({ kind: 'hours' }), r)).toBe(5)
-    expect(goalValue(d, goal({ kind: 'sessions', facet: 'fitness' }), r)).toBe(1)
+    expect(goalValue(d, goal({ kind: 'hours' }), r)).toBe(6)
+    expect(goalValue(d, goal({ kind: 'sessions', facet: 'fitness' }), r)).toBe(2) // yoga and care count toward Fitness & Care too
     expect(goalValue(d, goal({ kind: 'habit', habitId: 'eatright' }), r)).toBe(3)
     expect(goalValue(d, goal({ kind: 'manual', manual: { [MON]: 2 } }), r)).toBe(2)
   })
@@ -33,12 +33,12 @@ describe('goal measurement', () => {
 describe('evaluateGoal', () => {
   it('done when target reached', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling')
+    logDay(d, MON, 'usual')
     expect(evaluateGoal(d, goal({ target: 2 }), MON).status).toBe('done')
   })
   it('on-track / behind / off-track vs pace', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling') // 2.5h deep
+    logDay(d, MON, 'usual') // 2.5h deep
     // Wed, not yet logged: Mon + Tue finished → expected = target * 2/7
     expect(evaluateGoal(d, goal({ target: 6 }), WED).status).toBe('on-track') // 2.5 vs 1.71
     expect(evaluateGoal(d, goal({ target: 12 }), WED).status).toBe('behind') // 2.5 vs 3.43
@@ -49,7 +49,7 @@ describe('evaluateGoal', () => {
     const ev = evaluateGoal(d, goal({ target: 20 }), MON)
     expect(ev.status).toBe('on-track')
     expect(ev.expected).toBe(0)
-    logDay(d, MON, 'floor') // logged: Monday now counts toward pace
+    logDay(d, MON, 'light') // logged: Monday now counts toward pace
     expect(evaluateGoal(d, goal({ target: 20 }), MON).expected).toBeCloseTo(20 / 7)
   })
   it('computes days left and need per day', () => {
@@ -65,7 +65,7 @@ describe('evaluateGoal', () => {
   })
   it('history reports previous weeks, oldest first, not before creation', () => {
     const d = fresh()
-    logDay(d, addDays(MON, -7), 'ceiling')
+    logDay(d, addDays(MON, -7), 'usual')
     const h = goalHistory(d, goal({ target: 2, createdAt: addDays(MON, -14) }), WED)
     expect(h.map((x) => x.key)).toEqual([addDays(MON, -14), addDays(MON, -7)])
     expect(h.map((x) => x.hit)).toEqual([false, true])
@@ -82,7 +82,7 @@ describe('weekly review', () => {
     const d = fresh()
     const nextMon = addDays(MON, 7)
     expect(reviewDue(d, nextMon)).toBeNull() // nothing logged
-    logDay(d, MON, 'ceiling')
+    logDay(d, MON, 'usual')
     expect(reviewDue(d, SUN)).toBe(MON)
     expect(reviewDue(d, nextMon)).toBe(MON)
     expect(reviewDue(d, addDays(nextMon, 2))).toBeNull() // Wednesday: too late to nag
@@ -91,8 +91,8 @@ describe('weekly review', () => {
   })
   it('summarises the week', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling', { habits: ['meds'], energy: 4, win: 'Shipped' })
-    logDay(d, TUE, 'ceiling', { set: { Reading: 'missed', Gym: 'missed' }, energy: 2 })
+    logDay(d, MON, 'usual', { habits: ['meds'], energy: 4, win: 'Shipped' })
+    logDay(d, TUE, 'usual', { set: { Reading: 'missed', Gym: 'missed' }, energy: 2 })
     logDay(d, WED, 'miss', { reason: 'Sick' })
     d.goals.push(goal({ id: 'w', target: 4 }))
     const r = weekReview(d, MON, THU)
@@ -106,7 +106,7 @@ describe('weekly review', () => {
     expect(r2.grateful).toEqual([{ date: TUE, text: 'Family dinner' }])
     expect(r2.bothers).toEqual([{ date: TUE, text: 'Late emails — because They break my evening' }])
     expect(r.habits.find((h) => h.habit.id === 'meds')).toMatchObject({ done: 1, of: 4 })
-    expect(r.goals[0].ev.value).toBe(5) // 2.5h + 2.5h deep
+    expect(r.goals[0].ev.value).toBe(5.5) // 3h + 2.5h Work & Growth (Reading missed Tue)
     expect(r.goals[0].ev.status).toBe('done')
   })
 })

@@ -27,7 +27,7 @@ export function openRoutineTab(go: Nav['go'], tab: string) {
 export function EditAreasLink({ className }: { className?: string }) {
   const { go } = useNav()
   return (
-    <button onClick={() => openRoutineTab(go, 'areas')} className={className ?? 'inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-slate-100 dark:text-accent dark:hover:bg-night'}>
+    <button onClick={() => openRoutineTab(go, 'areas')} className={className ?? 'inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand hover:bg-slate-100 dark:text-accent dark:hover:bg-night'}>
       Edit areas
     </button>
   )

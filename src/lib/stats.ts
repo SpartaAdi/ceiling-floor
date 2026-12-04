@@ -1,4 +1,6 @@
-import type { AppData, DayLog, DayMode, OffDay, Targets, WeekHealth } from '../types'
+import type { AppData, DayLog, DayResult, OffDay, Targets, WeekHealth } from '../types'
+import { dayOutcome, isLogged, neutralOf, scoreDay } from './score'
+import { trackingStart } from './progress'
 import { addDays, fromKey, toKey, weekDays, weekStartOf } from './time'
 
 /* ---------- Day helpers ---------- */
@@ -16,137 +18,118 @@ export const blockScore = (day?: DayLog) => {
 export const effectiveStatus = (day: DayLog, blockId: string) => {
   const s = day.statuses[blockId]
   if (s) return s
-  if (day.off) return undefined // travel / sick: unticked isn't a miss
-  if (day.mode === 'miss' || day.date < toKey(new Date())) return 'missed'
+  if (day.off || day.pass === 'light' || day.pass === 'break') return undefined // a day that doesn't count: unticked isn't a miss
+  if (day.date < toKey(new Date())) return 'missed'
   return undefined
 }
 
-/* ---------- Weekly budget ---------- */
+/* ---------- Weekly target ---------- */
 
-export const classifyWeek = (ceiling: number, miss: number, t: Targets): WeekHealth => {
-  if (ceiling >= t.ceiling && miss <= t.miss) return 'green'
+/** Green: Productive-day target met with misses within the allowance. Amber: within 2 of it. */
+export const classifyWeek = (productive: number, missed: number, t: Targets): WeekHealth => {
+  if (productive >= t.ceiling && missed <= t.miss) return 'green'
   const amberMin = Math.max(0, t.ceiling - 2)
-  if (ceiling >= amberMin && miss <= t.miss + 1) return 'amber'
+  if (productive >= amberMin && missed <= t.miss + 1) return 'amber'
   return 'red'
 }
 
+export type Outcome = DayResult | 'neutral'
+
 export interface WeekSummary {
   weekStart: string
-  days: { key: string; mode?: DayMode; off?: OffDay; plan?: DayMode; future: boolean; isToday: boolean }[]
-  /** Travel / sick days this week */
+  days: { key: string; result?: Outcome; off?: OffDay; light?: boolean; pass?: DayLog['pass']; future: boolean; isToday: boolean; score?: number }[]
+  /** Travel / sick / pass days this week */
   offDays: number
-  /** Ceiling days needed for Green this week (after off days) */
+  /** Productive days needed for Green this week (after days that don't count) */
   target: number
-  ceiling: number
-  floor: number
-  miss: number
+  productive: number
+  unproductive: number
+  missed: number
+  /** Days with a final result (today counts once logged) */
   logged: number
-  /** Open days (today or later, not yet logged) */
+  /** Today and later, still open */
   remaining: number
-  /** Open days that already have a plan */
-  planned: { ceiling: number; floor: number; miss: number }
-  floorLeft: number
-  /** Actual classification of what is logged so far */
   actual: WeekHealth
-  /** Best achievable outcome: plans as planned, every unplanned open day Ceiling */
+  /** Best you can still reach if every open day is Productive */
   projected: WeekHealth
   forecast: string
 }
 
 export function summarizeWeek(data: AppData, weekStart: string, todayKey: string): WeekSummary {
   const base = data.settings.targets
-  const offDays = weekDays(weekStart).filter((k) => data.days[k]?.off).length
-  // Travel / sick days shrink the week: the Ceiling target scales to the days you had
+  const start = trackingStart(data)
+  const days = weekDays(weekStart).map((key) => {
+    const d = data.days[key]
+    // Days before you started tracking don't count as misses
+    const before = !start || key < start
+    const result = before && !isLogged(d) && !neutralOf(d) ? undefined : dayOutcome(data, key, todayKey)
+    const live = key === todayKey && result && result !== 'neutral'
+    return {
+      key,
+      result: key === todayKey && result !== 'neutral' ? undefined : result,
+      live: live ? result : undefined,
+      off: d?.off,
+      light: d?.light,
+      pass: d?.pass,
+      future: key > todayKey,
+      isToday: key === todayKey,
+      score: result && result !== 'neutral' && (key < todayKey || isLogged(d)) ? scoreDay(data, key, todayKey).score : undefined,
+    }
+  })
+  const offDays = days.filter((d) => d.result === 'neutral').length
   const t = offDays ? { ...base, ceiling: Math.round((base.ceiling * (7 - offDays)) / 7) } : base
-  const days = weekDays(weekStart).map((key) => ({
-    key,
-    mode: data.days[key]?.mode,
-    off: data.days[key]?.off,
-    plan: data.days[key]?.mode ? undefined : data.days[key]?.plan,
-    future: key > todayKey,
-    isToday: key === todayKey,
-  }))
-  const count = (m: DayMode) => days.filter((d) => d.mode === m).length
-  const ceiling = count('ceiling')
-  const floor = count('floor')
-  const miss = count('miss')
-  const logged = ceiling + floor + miss
-  const open = days.filter((d) => !d.mode && !d.off && d.key >= todayKey)
+  const count = (r: Outcome) => days.filter((d) => d.result === r).length
+  const productive = count('productive')
+  const unproductive = count('unproductive')
+  const missed = count('missed')
+  const logged = productive + unproductive + missed
+  const open = days.filter((d) => d.key >= todayKey && d.result !== 'neutral')
   const remaining = open.length
-  const planned = {
-    ceiling: open.filter((d) => d.plan === 'ceiling').length,
-    floor: open.filter((d) => d.plan === 'floor').length,
-    miss: open.filter((d) => d.plan === 'miss').length,
-  }
-  const unplanned = open.filter((d) => !d.plan).length
-  const floorLeft = t.floor - floor
-  const actual = classifyWeek(ceiling, miss, t)
-  const projected = classifyWeek(ceiling + planned.ceiling + unplanned, miss + planned.miss, t)
+  const actual = classifyWeek(productive, missed, t)
+  const projected = classifyWeek(productive + remaining, missed, t)
   return {
     weekStart,
-    days,
+    days: days.map(({ live: _l, ...d }) => d),
     offDays,
     target: t.ceiling,
-    ceiling,
-    floor,
-    miss,
+    productive,
+    unproductive,
+    missed,
     logged,
     remaining,
-    planned,
-    floorLeft,
     actual,
     projected,
-    forecast: forecastLine({
-      ceiling: ceiling + planned.ceiling,
-      miss: miss + planned.miss,
-      remaining: unplanned,
-      closed: remaining === 0,
-      floorLeft: floorLeft - planned.floor,
-      t,
-      projected,
-    }),
+    forecast: forecastLine({ productive, missed, remaining, t, projected }),
   }
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-function forecastLine(p: {
-  ceiling: number
-  miss: number
-  remaining: number
-  closed: boolean
-  floorLeft: number
-  t: Targets
-  projected: WeekHealth
-}) {
-  const { ceiling, miss, remaining, floorLeft, t } = p
-  const needGreen = Math.max(0, t.ceiling - ceiling)
-  const needAmber = Math.max(0, t.ceiling - 2 - ceiling)
-
-  if (p.closed) {
-    return p.projected === 'green' ? 'Week closed • Green 🎉' : `Week closed • ${HEALTH_META[p.projected].label}`
+function forecastLine(p: { productive: number; missed: number; remaining: number; t: Targets; projected: WeekHealth }) {
+  const { productive, missed, remaining, t } = p
+  const needGreen = Math.max(0, t.ceiling - productive)
+  const needAmber = Math.max(0, t.ceiling - 2 - productive)
+  if (remaining === 0) return `Week closed • ${HEALTH_META[p.projected].label}`
+  if (missed >= t.miss + 2) return 'Red locked • Finish strong'
+  if (missed > t.miss) {
+    if (needAmber === 0) return 'Amber secured • No more misses'
+    if (needAmber > remaining) return 'Red week • Fresh start Monday'
+    return `${plural(needAmber, 'more productive day')} for Amber`
   }
-  if (remaining === 0) return `Plan → ${HEALTH_META[p.projected].label} • Stick to it`
-  if (miss >= t.miss + 2) return 'Red locked • Finish strong'
-  if (miss > t.miss) {
-    if (needAmber === 0) return 'Amber secured • No more Miss'
-    if (needAmber > remaining) return 'Red week • Reset Monday'
-    return `${plural(needAmber, 'more Ceiling day')} for Amber`
-  }
-  if (needGreen === 0) return 'Green secured • Avoid a Miss'
+  if (needGreen === 0) return 'Green secured • Keep it going'
   if (needGreen > remaining) {
     if (needAmber === 0) return 'Green out of reach • Hold Amber'
-    if (needAmber > remaining) return 'Red week • Reset Monday'
-    return `${plural(needAmber, 'more Ceiling day')} for Amber`
+    if (needAmber > remaining) return 'Red week • Fresh start Monday'
+    return `${plural(needAmber, 'more productive day')} for Amber`
   }
-  if (floorLeft <= 0 || needGreen === remaining) return `${Math.max(0, floorLeft)} Floors left • Hold Ceiling`
-  return `${plural(needGreen, 'more Ceiling day')} for Green`
+  if (needGreen === remaining) return `Every day left must be productive for Green`
+  return `${plural(needGreen, 'more productive day')} for Green`
 }
 
-export const HEALTH_META: Record<WeekHealth, { label: string; emoji: string; text: string; bg: string }> = {
-  green: { label: 'Green Week', emoji: '🟢', text: 'text-ceiling-ink', bg: 'bg-ceiling/10' },
-  amber: { label: 'Amber Week', emoji: '🟡', text: 'text-floor-ink', bg: 'bg-floor/10' },
-  red: { label: 'Red Week', emoji: '🔴', text: 'text-miss-ink', bg: 'bg-miss/10' },
+export const HEALTH_META: Record<WeekHealth, { label: string; text: string; bg: string; dot: string }> = {
+  green: { label: 'Green week', text: 'text-ceiling-ink', bg: 'bg-ceiling/10', dot: 'bg-ceiling' },
+  amber: { label: 'Amber week', text: 'text-floor-ink', bg: 'bg-floor/10', dot: 'bg-floor' },
+  red: { label: 'Red week', text: 'text-miss-ink', bg: 'bg-miss/10', dot: 'bg-miss' },
 }
 
 /* ---------- Timeframes ---------- */
@@ -173,69 +156,37 @@ export const daysInRange = (data: AppData, [from, to]: [string, string]) =>
     .filter((d) => d.date >= from && d.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date))
 
-export function breakdown(days: DayLog[]) {
-  const logged = days.filter((d) => d.mode)
-  const n = logged.length
-  const c = (m: DayMode) => logged.filter((d) => d.mode === m).length
-  const ceiling = c('ceiling')
-  const floor = c('floor')
-  const miss = c('miss')
+/** Productive / Not productive / Missed counts over a date range (days before tracking began are skipped). */
+export function breakdown(data: AppData, [from, to]: [string, string], todayKey: string) {
+  const start = trackingStart(data)
+  let productive = 0
+  let unproductive = 0
+  let missed = 0
+  if (start) {
+    for (let k = from < start ? start : from; k <= to && k <= todayKey; k = addDays(k, 1)) {
+      if (k === todayKey && !isLogged(data.days[k])) continue
+      const r = dayOutcome(data, k, todayKey)
+      if (r === 'productive') productive++
+      else if (r === 'unproductive') unproductive++
+      else if (r === 'missed') missed++
+    }
+  }
+  const n = productive + unproductive + missed
   const pct = (x: number) => (n ? Math.round((x / n) * 100) : 0)
-  return { total: n, ceiling, floor, miss, pCeiling: pct(ceiling), pFloor: pct(floor), pMiss: pct(miss) }
+  return { total: n, productive, unproductive, missed, pProductive: pct(productive), pUnproductive: pct(unproductive), pMissed: pct(missed) }
 }
 
-/* ---------- Streaks & weeks ---------- */
-
-export function nonMissStreak(data: AppData, todayKey: string) {
-  let key = data.days[todayKey]?.mode ? todayKey : addDays(todayKey, -1)
-  let current = 0
-  while (true) {
-    const day = data.days[key]
-    if (day?.off) {
-      key = addDays(key, -1) // travel / sick days pause the streak, they don't break it
-      continue
-    }
-    const m = day?.mode
-    if (!m || m === 'miss') break
-    current++
-    key = addDays(key, -1)
-  }
-  // Best streak across all history
-  const keys = Object.keys(data.days)
-    .filter((k) => data.days[k].mode || data.days[k].off)
-    .sort()
-  let best = 0
-  let run = 0
-  let prev = ''
-  for (const k of keys) {
-    const m = data.days[k].mode
-    const contiguous = prev && addDays(prev, 1) === k
-    if (!m) {
-      // off day: bridges the gap without counting
-      if (!contiguous) run = 0
-      prev = k
-      continue
-    }
-    if (m === 'miss') run = 0
-    else run = contiguous ? run + 1 : 1
-    best = Math.max(best, run)
-    prev = k
-  }
-  return { current, best: Math.max(best, current) }
-}
+/* ---------- Weeks ---------- */
 
 export function greenWeeks(data: AppData, todayKey: string) {
-  const starts = new Set(
-    Object.values(data.days)
-      .filter((d) => d.mode)
-      .map((d) => weekStartOf(d.date)),
-  )
+  const start = trackingStart(data)
   let green = 0
   let total = 0
-  for (const ws of starts) {
+  if (!start) return { green, total }
+  for (let ws = weekStartOf(start); ws <= todayKey; ws = addDays(ws, 7)) {
     const s = summarizeWeek(data, ws, todayKey)
-    const done = s.remaining === 0
-    if (done) total++
+    if (s.remaining > 0) continue
+    total++
     if (s.actual === 'green') green++
   }
   return { green, total }
@@ -253,7 +204,8 @@ export interface BlockStat {
 export function blockReport(days: DayLog[]): BlockStat[] {
   const map = new Map<string, BlockStat>()
   for (const day of days) {
-    if (day.mode !== 'ceiling' && day.mode !== 'floor') continue
+    // A day marked missed (or with nothing ticked) says nothing about any one block
+    if (!Object.keys(day.statuses).length || day.result === 'missed' || day.mode === 'miss' || day.off || day.pass === 'light' || day.pass === 'break') continue
     for (const b of day.blocks) {
       const key = b.title.trim()
       const s = map.get(key) ?? { title: key, done: 0, total: 0, pct: 0 }

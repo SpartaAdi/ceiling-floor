@@ -2,38 +2,76 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens: the only place colours, type, radius and weight are set.
+ * Calm UI: ~90% warm neutrals, one accent (Minfy navy; a light navy tint in
+ * dark mode), yellow only for XP / levels / rewards, and semantic colours only
+ * for meaning (green = productive, amber = not productive, red = missed).
+ */
 @theme {
+  /* Neutrals: warm stone. Every slate-* utility in the app maps here. */
+  --color-slate-50: #FAFAF9;
+  --color-slate-100: #F5F5F4;
+  --color-slate-200: #E7E5E4;
+  --color-slate-300: #D6D3D1;
+  --color-slate-400: #A8A29E;
+  --color-slate-500: #78716C;
+  --color-slate-600: #57534E;
+  --color-slate-700: #44403C;
+  --color-slate-800: #292524;
+  --color-slate-900: #1C1917;
+  --color-slate-950: #0C0A09;
+
+  /* Accent (primary buttons, links, active nav) */
   --color-brand: #0A2540;
   --color-brand-2: #1A3A5C;
-  --color-accent: #F9C642;
-  --color-ink: #333333;
-  --color-paper: #F5F5F5;
-  --color-night: #06182B;
-  --color-night-card: #0E2440;
-  --color-night-line: #1A3A5C;
-  --color-ceiling: #10B981;
-  --color-floor: #F59E0B;
-  --color-miss: #F43F5E;
-  /* Readable shades of the semantic colours (WCAG AA ≥ 4.5:1).
-     -ink: text & icons on cards (lighter in dark mode)
-     -solid: filled surfaces carrying white text */
-  --color-ceiling-ink: #047857;
+  /* Accent in dark mode + soft accent fills */
+  --color-accent: #9CC3F0;
+  /* Rewards only: XP, level, passes */
+  --color-xp: #F9C642;
+  --color-xp-ink: #8A5A00;
+
+  --color-ink: #1C1917;
+  --color-paper: #FAFAF9;
+  --color-night: #121110;
+  --color-night-card: #1C1B19;
+  --color-night-line: #34312E;
+
+  /* Semantic: productive / not productive / missed */
+  --color-ceiling: #16A34A;
+  --color-floor: #D97706;
+  --color-miss: #DC2626;
+  /* -ink: text & icons (lighter in dark mode) • -solid: fills carrying white text */
+  --color-ceiling-ink: #166534;
   --color-floor-ink: #92400E;
-  --color-miss-ink: #BE123C;
-  --color-ceiling-solid: #047857;
+  --color-miss-ink: #B91C1C;
+  --color-ceiling-solid: #15803D;
   --color-floor-solid: #B45309;
-  --color-miss-solid: #E11D48;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --color-miss-solid: #B91C1C;
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Variable", ui-monospace, Menlo, monospace;
+
+  /* Weights: 400 body, 500 labels, 600 headings — nothing heavier */
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
+
+  /* Radius: 6 small, 8 buttons/inputs, 12 cards/sheets */
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 0.75rem;
 }
 
 @layer base {
-  :root { --chart-surface: #FFFFFF; --chart-grid: #E2E8F0; --chart-ink: #64748B; }
-  html.dark { --chart-surface: #0E2440; --chart-grid: #1A3A5C; --chart-ink: #94A3B8; }
+  :root { --chart-surface: #FFFFFF; --chart-grid: #E7E5E4; --chart-ink: #57534E; }
+  html.dark { --chart-surface: #1C1B19; --chart-grid: #34312E; --chart-ink: #A8A29E; }
   html.dark {
-    --color-ceiling-ink: #34D399;
+    --color-ceiling-ink: #4ADE80;
     --color-floor-ink: #FBBF24;
-    --color-miss-ink: #FB7185;
+    --color-miss-ink: #F87171;
+    --color-xp-ink: #F9C642;
   }
   html {
     -webkit-tap-highlight-color: transparent;
@@ -46,6 +84,17 @@
   body {
     @apply bg-paper text-ink antialiased dark:bg-night dark:text-slate-100;
     overscroll-behavior-y: none;
+    font-feature-settings: "ss01", "cv11";
+  }
+  /* Numbers line up everywhere (metrics, times, scores) */
+  .tabular-nums, time, [data-num] { font-variant-numeric: tabular-nums; }
+  /* One visible focus ring for every control */
+  :where(button, a, input, select, textarea, [role='button'], [role='tab'], [role='radio'], [role='switch']):focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  html.dark :where(button, a, input, select, textarea, [role='button'], [role='tab'], [role='radio'], [role='switch']):focus-visible {
+    outline-color: var(--color-accent);
   }
   button {
     cursor: pointer;
@@ -122,11 +171,11 @@
 /* Cards settle in as a page opens. "backwards" fill = no transform once done,
    so fixed children (sheets, FAB) are never re-anchored after the first 0.3 s. */
 @keyframes rise-in {
-  from { opacity: 0; translate: 0 8px; }
+  from { opacity: 0; translate: 0 4px; }
   to { opacity: 1; translate: 0 0; }
 }
 @utility animate-rise {
-  animation: rise-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: rise-in 0.2s ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

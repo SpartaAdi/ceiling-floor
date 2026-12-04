@@ -26,10 +26,38 @@ export async function moveClock(page: Page, isoLocal: string) {
 }
 
 export const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).first().getByRole('button', { name: new RegExp(`^${name}`) })
-export const modeTile = (page: Page, mode: 'Ceiling' | 'Floor' | 'Miss') =>
-  page.getByRole('radiogroup', { name: 'Day mode' }).getByRole('radio', { name: new RegExp(`^(Plan )?${mode}`) })
 export const timeline = (page: Page) => page.getByRole('list', { name: 'Timeline' })
-export const budget = (page: Page) => page.getByRole('region', { name: 'Weekly budget' })
+/** This week: productive days vs target, one button per day */
+export const weekBar = (page: Page) => page.getByRole('region', { name: 'This week' })
+export const scoreCard = (page: Page) => page.getByRole('region', { name: 'Day score' })
+export const lightDay = (page: Page) => scoreCard(page).getByRole('radio', { name: 'Light day' })
+export const usualDay = (page: Page) => scoreCard(page).getByRole('radio', { name: /routine$/ })
+
+/** Day options sheet: passes, travel, sick. */
+export async function dayOption(page: Page, name: RegExp | string) {
+  await scoreCard(page).getByRole('button', { name: 'Day options' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Day options' })
+  await sheet.getByRole('button', { name }).click()
+  await expect(sheet).toBeHidden()
+}
+
+/** Tick a block done; long blocks ask how much, `amount` picks (default "All of it"). */
+export async function markDone(page: Page, title: string, amount?: string) {
+  await timeline(page).getByRole('button', { name: `${title} done` }).click()
+  const ask = page.getByRole('dialog', { name: 'How much did you get done?' })
+  if (await ask.waitFor({ state: 'visible', timeout: 1000 }).then(() => true, () => false)) {
+    await ask.getByRole('button', { name: amount ? new RegExp(`^${amount}$`) : /^All of it/ }).click()
+    await expect(ask).toBeHidden()
+  }
+}
+
+/** The Diet card with its meals list opened. */
+export async function openMeals(page: Page) {
+  const diet = page.getByRole('region', { name: 'Diet' })
+  const toggle = diet.getByRole('button', { name: /^Meals/ })
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  return { diet, meals: diet.getByRole('list', { name: 'Meals' }) }
+}
 export const essentials = (page: Page) => page.getByRole('group', { name: 'Daily essentials' })
 
 export async function loadDemo(page: Page) {
@@ -58,7 +86,7 @@ export async function phoneNav(page: Page, name: string) {
   } else {
     await bar.getByRole('button', { name: new RegExp(`^${name}`) }).click()
   }
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(name === 'Review' ? 'Weekly Review' : name)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(name === 'Review' ? 'Weekly review' : name)
 }
 
 /** Collect runtime errors for pages made outside the default fixture. */

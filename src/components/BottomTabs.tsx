@@ -93,7 +93,7 @@ function TabButton({
         <Icon size={24} strokeWidth={active ? 2.4 : 1.9} />
         {badge && <span className="absolute right-2.5 top-0.5 size-2.5 rounded-full bg-miss-solid ring-2 ring-white dark:ring-night-card" aria-hidden />}
       </span>
-      <span className={cx('whitespace-nowrap text-[11px] leading-none', active ? 'font-bold' : 'font-medium')}>{label}</span>
+      <span className={cx('whitespace-nowrap text-xs leading-none', active ? 'font-bold' : 'font-medium')}>{label}</span>
     </button>
   )
 }
@@ -168,7 +168,7 @@ export function BottomTabs({
             )
           })}
           <div className="mt-2">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Theme</p>
+            <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Theme</p>
             <Segmented<Theme> value={data.settings.theme} onChange={setTheme} options={THEME_OPTIONS} />
           </div>
           {status && <div className="mt-2 flex justify-center">{status}</div>}

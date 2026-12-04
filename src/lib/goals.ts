@@ -1,3 +1,4 @@
+import { isLogged } from './score'
 import type { AppData, Goal, GoalKind, GoalPeriod } from '../types'
 import { blockMinutes, facetOfCategory } from './facets'
 import { effectiveStatus } from './stats'
@@ -76,7 +77,7 @@ export function evaluateGoal(data: AppData, goal: Goal, today: string, ref = tod
   const target = Math.max(goal.target, 0.0001)
   const total = daysBetween(range.from, range.to) + 1
   // Pace counts finished days, plus today only once it has been logged
-  const todayLogged = !!data.days[today]?.mode
+  const todayLogged = isLogged(data.days[today])
   const elapsed = Math.min(total, Math.max(0, daysBetween(range.from, today) + (todayLogged ? 1 : 0)))
   const expected = (goal.target * elapsed) / total
   const daysLeft = Math.max(0, daysBetween(today, range.to) + 1)

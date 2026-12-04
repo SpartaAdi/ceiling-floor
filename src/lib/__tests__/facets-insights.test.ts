@@ -6,14 +6,17 @@ import { addDays } from '../time'
 
 describe('facet mapping + targets', () => {
   it('maps categories to life areas', () => {
-    expect(facetOfCategory('learning')).toBe('learning')
-    expect(facetOfCategory('care')).toBe('health')
-    expect(facetOfCategory('meal')).toBe('nutrition')
-    expect(facetOfCategory('work')).toBeUndefined()
+    expect(facetOfCategory('learning')).toBe('deep')
+    expect(facetOfCategory('care')).toBe('fitness')
+    expect(facetOfCategory('mind')).toBe('fitness')
+    expect(facetOfCategory('relax')).toBe('family')
+    // Neutral areas: tracked, never scored
+    expect(facetOfCategory('work')).toBe('office')
+    expect(facetOfCategory('meal')).toBe('chores')
   })
-  it('derives weekly targets from a Green-week plan (5 Ceiling + 2 Floor)', () => {
+  it('derives weekly targets from the daily goals (5 weekdays + 2 weekend days)', () => {
     const d = fresh()
-    expect(autoFacetTargets(d).deep).toBe(21)
+    expect(autoFacetTargets(d).deep).toBe(18.5) // 5 × 2h + 2 × 4.25h
     d.settings.facetTargets.deep = 15
     expect(facetTargets(d).deep).toBe(15)
   })
@@ -27,18 +30,17 @@ describe('facet mapping + targets', () => {
 describe('computeFacets', () => {
   it('credits done minutes per area and respects red ticks', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling', { set: { Reading: 'missed', 'Evening Sitting': 'missed' }, habits: ['meds', 'brush', 'eatright'] })
+    logDay(d, MON, 'usual', { set: { Reading: 'missed', 'Evening Sitting': 'missed' }, habits: ['meds', 'brush', 'eatright'] })
     const f = computeFacets(d, Object.values(d.days))
-    expect(f.deep.hours).toBe(1) // Morning Sitting only
-    expect(f.deep.blockPct).toBe(40) // 60 of 150 min
-    expect(f.learning.hours).toBe(0)
-    expect(f.fitness.hours).toBe(3.25)
-    expect(f.health.habitDone).toBe(2) // meds + brush (triphala, steam missing)
-    expect(f.health.habitPossible).toBe(4)
-    expect(f.nutrition.habitPct).toBe(100)
-    expect(growthHours(f)).toBeCloseTo(1 + 3.25 + 1 + 0)
+    expect(f.deep.hours).toBe(1) // Morning Sitting only (Evening Sitting + Reading missed)
+    expect(f.deep.blockPct).toBe(33) // 60 of 180 min
+    expect(f.fitness.hours).toBe(6) // body, mind and care blocks
+    expect(f.fitness.habitDone).toBe(3) // meds, brush, eat right
+    expect(f.fitness.habitPossible).toBe(7)
+    expect(f.office.hours).toBe(6)
+    expect(growthHours(f)).toBeCloseTo(1 + 6)
   })
-  it('gives Floor-day partial credit for green-ticked blocks', () => {
+  it('credits green-ticked blocks even on a day marked missed', () => {
     const d = fresh()
     logDay(d, MON, 'miss')
     d.days[MON].statuses[d.days[MON].blocks.find((b) => b.title === 'Gym')!.id] = 'completed'
@@ -47,7 +49,7 @@ describe('computeFacets', () => {
   })
   it('life score averages areas that have data', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling')
+    logDay(d, MON, 'usual')
     const s = lifeScore(computeFacets(d, Object.values(d.days)))
     expect(s).toBeGreaterThan(0)
     expect(s).toBeLessThanOrEqual(100)
@@ -62,33 +64,32 @@ describe('previousRange', () => {
 })
 
 describe('insights', () => {
-  it('spots area gains, Floor cost, and bottlenecks', () => {
+  it('spots area gains and bottlenecks, and leaves neutral areas out', () => {
     const d = fresh()
     // previous week: lots of misses on deep work
-    for (let i = 0; i < 5; i++) logDay(d, addDays(MON, -7 + i), 'floor', { set: { 'Morning Sitting': 'missed', 'Evening Sitting': 'missed' } })
+    for (let i = 0; i < 5; i++) logDay(d, addDays(MON, -7 + i), 'light', { set: { 'Morning Sitting': 'missed', 'Evening Sitting': 'missed' } })
     // this week: ceiling days, reading often missed
-    logDay(d, MON, 'ceiling', { set: { Reading: 'missed' }, energy: 5 })
-    logDay(d, TUE, 'ceiling', { set: { Reading: 'missed' }, energy: 4 })
-    logDay(d, WED, 'floor', { energy: 2 })
-    logDay(d, THU, 'floor', { energy: 3 })
-    logDay(d, FRI, 'ceiling', { energy: 4 })
+    logDay(d, MON, 'usual', { set: { Reading: 'missed' }, energy: 5 })
+    logDay(d, TUE, 'usual', { set: { Reading: 'missed' }, energy: 4 })
+    logDay(d, WED, 'light', { energy: 2 })
+    logDay(d, THU, 'light', { energy: 3 })
+    logDay(d, FRI, 'usual', { energy: 4 })
     const cur = Object.values(d.days).filter((x) => x.date >= MON)
     const prev = Object.values(d.days).filter((x) => x.date < MON)
     const out = buildInsights({ data: d, days: cur, prevDays: prev, rangeDays: 5 })
     const titles = out.map((i) => i.title)
-    expect(titles.some((t) => t.startsWith('Deep Work up'))).toBe(true)
-    expect(titles.some((t) => t.startsWith('Floor days cost'))).toBe(true)
+    expect(titles.some((t) => t.startsWith('Work & Growth up'))).toBe(true)
     expect(titles).toContain('Bottleneck • Reading')
-    expect(titles.some((t) => t.startsWith('Energy 4.3 on Ceiling days'))).toBe(true)
+    expect(titles.some((t) => t.startsWith('Office') || t.startsWith('Routine & Chores'))).toBe(false)
   })
   it('asks for more data when fewer than 3 days are logged', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling')
+    logDay(d, MON, 'usual')
     expect(buildInsights({ data: d, days: Object.values(d.days), prevDays: null, rangeDays: 1 })[0].title).toBe('Log a few more days')
   })
   it('weekday profile excludes sleep and averages completion', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling', { set: { Office: 'missed' } })
+    logDay(d, MON, 'usual', { set: { Office: 'missed' } })
     const p = weekdayProfile(Object.values(d.days))
     expect(p[0].pct).toBeLessThan(100)
     expect(p[1].pct).toBeNull()

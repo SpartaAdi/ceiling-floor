@@ -5,10 +5,18 @@ import type { DashboardLayout } from '../../types'
 const ids = (l: DashboardLayout, s = {}) => arrange(l, s).map((p) => p.id)
 
 describe('dashboard layout', () => {
-  it('defaults to headline numbers pinned and every widget shown', () => {
+  it('defaults to headline numbers pinned and four reports shown', () => {
     const l = defaultLayout()
-    expect(ids(l)[0]).toBe('kpis')
-    expect(ids(l)).toHaveLength(12)
+    expect(ids(l)).toEqual(['kpis', 'facets', 'calendar', 'insights'])
+    expect(l.order).toHaveLength(12)
+  })
+  it('a layout saved before the minimal dashboard keeps its pins and tucks the rest away once', () => {
+    const old = resolveLayout({ order: [], pinned: ['kpis', 'wins'], hidden: [], smart: true })
+    expect(ids(old)).toEqual(['kpis', 'wins', 'facets', 'calendar', 'insights'])
+    expect(old.v).toBe(2)
+    // After that, what you show stays shown
+    const again = resolveLayout(toggleHidden(old, 'trend'))
+    expect(ids(again)).toContain('trend')
   })
   it('pinning the calendar puts it right under the other pins', () => {
     const l = togglePin(defaultLayout(), 'calendar')
@@ -17,12 +25,12 @@ describe('dashboard layout', () => {
   })
   it('smart order lifts urgent widgets below pins, with a reason, and sinks empty ones', () => {
     const l = defaultLayout()
-    const placed = arrange(l, { blocks: { score: 1, reason: 'Gym missed most' }, wins: { score: -2 } })
-    expect(placed.map((p) => p.id).slice(0, 2)).toEqual(['kpis', 'blocks'])
-    expect(placed[1].reason).toBe('Gym missed most')
-    expect(placed.at(-1)!.id).toBe('wins')
+    const placed = arrange(l, { insights: { score: 1, reason: '2 things need attention' }, facets: { score: -2 } })
+    expect(placed.map((p) => p.id).slice(0, 2)).toEqual(['kpis', 'insights'])
+    expect(placed[1].reason).toBe('2 things need attention')
+    expect(placed.at(-1)!.id).toBe('facets')
     // Pins never move, and smart off keeps your order
-    expect(ids({ ...l, smart: false }, { blocks: { score: 9 } }).at(-1)).toBe('blocks')
+    expect(ids({ ...l, smart: false }, { insights: { score: 9 } }).at(-1)).toBe('insights')
   })
   it('moves within its group, hides (and unpins), and survives unknown or missing ids', () => {
     let l = togglePin(defaultLayout(), 'calendar')

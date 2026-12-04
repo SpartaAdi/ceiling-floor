@@ -23,7 +23,7 @@ describe('overnight blocks (sleep ends next morning)', () => {
   it('Sleep is a yes/no habit now: routines have no Sleep block', () => {
     const d = createDefaultData()
     expect(Object.values(d.templates).flat().some((b) => b.category === 'rest')).toBe(false)
-    expect(d.habits.find((h) => h.id === 'sleep')).toMatchObject({ label: 'Slept on time', facet: 'sleep' })
+    expect(d.habits.find((h) => h.id === 'sleep')).toMatchObject({ label: 'Slept on time', facet: 'fitness' })
   })
   it('existing users: Sleep blocks leave the routines once, lights-out goals move to the habit, history stays', () => {
     const base = createDefaultData()

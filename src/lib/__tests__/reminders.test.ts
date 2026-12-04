@@ -51,16 +51,17 @@ describe('dueReminders', () => {
 })
 
 describe('reminderMessage', () => {
-  it('morning mentions a planned mode', () => {
-    expect(reminderMessage('morning', { plan: 'floor' }).body).toBe('Today is a Floor day • Tick your morning blocks')
-    expect(reminderMessage('morning', null).body).toContain("Pick today's mode")
+  it('morning mentions a light day', () => {
+    expect(reminderMessage('morning', { light: true }).body).toBe('Light day today • Tick blocks as you go')
+    expect(reminderMessage('morning', { plan: 'floor' }).body).toBe('Light day today • Tick blocks as you go') // older saved plans
+    expect(reminderMessage('morning', null).body).toBe('Tick blocks as you go • Your day scores itself')
   })
   it('evening asks to update what you did today', () => {
     const none = reminderMessage('evening', null)
     expect(none.title).toBe('Update what you did today 🌙')
-    expect(none.body).toContain("Pick today's mode")
-    expect(reminderMessage('evening', { mode: 'ceiling' }).body).toBe('Mark any misses • Write your check-in')
-    expect(reminderMessage('evening', { mode: 'ceiling', reflection: { win: 'x' } }).body).toBe('Mark any misses • Plan tomorrow')
+    expect(none.body).toBe('Nothing ticked yet • An empty day counts as missed')
+    expect(reminderMessage('evening', { statuses: { a: 'completed' } }).body).toBe('Mark any misses • Write your check-in')
+    expect(reminderMessage('evening', { habits: { meds: true }, reflection: { win: 'x' } }).body).toBe('Mark any misses • Plan tomorrow')
   })
   it('never puts personal details on the lock screen', () => {
     const m = reminderMessage('evening', { mode: 'miss', reflection: { bother: 'private thing' } })

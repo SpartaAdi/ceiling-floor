@@ -1,78 +1,94 @@
 import { describe, expect, it } from 'vitest'
-import { applyDayMode, ensureSnapshot, resetDayLog, setDayPlan } from '../dayLogic'
-import { MON, SAT, fresh, logDay } from './helpers'
+import { ensureSnapshot, setBlockDone, setDayLight, setDayOff, setDayPass, setDayResult } from '../dayLogic'
+import { MON, SAT, fresh } from './helpers'
 
-describe('applyDayMode', () => {
-  it('Ceiling snapshots the template; blocks start unticked (nothing assumed done)', () => {
+describe('routine snapshot', () => {
+  it('snapshots the usual template; blocks start unticked (nothing assumed done)', () => {
     const d = fresh()
-    applyDayMode(d, MON, 'ceiling')
-    const day = d.days[MON]
+    const day = ensureSnapshot(d, MON)
     expect(day.template).toBe('weekday-ceiling')
     expect(day.blocks).toHaveLength(13)
     expect(day.statuses).toEqual({})
   })
-  it('Floor uses the Floor template', () => {
-    const d = fresh()
-    applyDayMode(d, SAT, 'floor')
-    expect(d.days[SAT].template).toBe('weekend-floor')
-    expect(d.days[SAT].blocks).toHaveLength(9)
-  })
-  it('Miss marks every planned block red; switching away clears the reason', () => {
-    const d = fresh()
-    logDay(d, MON, 'miss', { reason: 'Sick' })
-    expect(Object.values(d.days[MON].statuses).every((s) => s === 'missed')).toBe(true)
-    applyDayMode(d, MON, 'ceiling')
-    expect(d.days[MON].missReason).toBeUndefined()
-    expect(d.days[MON].statuses).toEqual({}) // red ticks don't carry over to a Ceiling day
-  })
-  it('keeps catch-up logs made before a mode was picked (same template)', () => {
-    const d = fresh()
-    const day = ensureSnapshot(d, MON)
-    day.statuses[day.blocks[0].id] = 'missed'
-    applyDayMode(d, MON, 'ceiling')
-    expect(d.days[MON].statuses[d.days[MON].blocks[0].id]).toBe('missed')
-  })
-  it('drops catch-up logs when switching to a different template', () => {
-    const d = fresh()
-    const day = ensureSnapshot(d, MON)
-    day.statuses[day.blocks[0].id] = 'missed'
-    applyDayMode(d, MON, 'floor')
-    expect(Object.values(d.days[MON].statuses).every((s) => s === 'completed')).toBe(true)
-  })
   it('protects history: editing a template later does not change logged days', () => {
     const d = fresh()
-    applyDayMode(d, MON, 'ceiling')
+    ensureSnapshot(d, MON)
     d.templates['weekday-ceiling'][0].title = 'Changed'
     d.templates['weekday-ceiling'].pop()
     expect(d.days[MON].blocks[0].title).toBe('Morning Reset')
     expect(d.days[MON].blocks).toHaveLength(13)
   })
-  it('keeps habits and energy when the day is reset', () => {
+})
+
+describe('light day', () => {
+  it('switches to the Light routine and back', () => {
     const d = fresh()
-    logDay(d, MON, 'ceiling', { habits: ['meds'], energy: 4 })
-    resetDayLog(d, MON)
-    expect(d.days[MON].mode).toBeUndefined()
-    expect(d.days[MON].blocks).toHaveLength(0)
-    expect(d.days[MON].habits.meds).toBe(true)
-    expect(d.days[MON].energy).toBe(4)
+    ensureSnapshot(d, SAT)
+    setDayLight(d, SAT, true)
+    expect(d.days[SAT]).toMatchObject({ light: true, template: 'weekend-floor' })
+    expect(d.days[SAT].blocks).toHaveLength(9)
+    setDayLight(d, SAT, false)
+    expect(d.days[SAT].light).toBeUndefined()
+    expect(d.days[SAT].template).toBe('weekend-ceiling')
+  })
+  it('only marks a day you have not opened yet (no snapshot)', () => {
+    const d = fresh()
+    setDayLight(d, SAT, true)
+    expect(d.days[SAT]).toMatchObject({ light: true, blocks: [] })
+  })
+  it('keeps blocks you added yourself and their ticks; drops template ticks', () => {
+    const d = fresh()
+    const day = ensureSnapshot(d, MON)
+    setBlockDone(d, MON, day.blocks[0].id, 'completed')
+    day.blocks.push({ id: 'adhoc-1', start: '18:00', end: '18:30', title: 'Walk', details: '', category: 'fitness', adhoc: true })
+    setBlockDone(d, MON, 'adhoc-1', 'completed', 20)
+    setDayLight(d, MON, true)
+    expect(d.days[MON].statuses).toEqual({ 'adhoc-1': 'completed' })
+    expect(d.days[MON].minutes).toEqual({ 'adhoc-1': 20 })
   })
 })
 
-describe('day plans', () => {
-  it('sets and clears a plan without logging the day', () => {
+describe('partial blocks', () => {
+  it('stores minutes only for a partly done block', () => {
     const d = fresh()
-    setDayPlan(d, SAT, 'floor')
-    expect(d.days[SAT]).toMatchObject({ plan: 'floor', blocks: [] })
-    expect(d.days[SAT].mode).toBeUndefined()
-    setDayPlan(d, SAT, undefined)
-    expect(d.days[SAT].plan).toBeUndefined()
+    const id = ensureSnapshot(d, MON).blocks[0].id
+    setBlockDone(d, MON, id, 'completed', 30)
+    expect(d.days[MON].minutes).toEqual({ [id]: 30 })
+    setBlockDone(d, MON, id, 'completed')
+    expect(d.days[MON].minutes).toBeUndefined()
+    setBlockDone(d, MON, id, 'missed', 30)
+    expect(d.days[MON].minutes).toBeUndefined()
   })
-  it('applying the mode keeps the plan for reference; reset clears both', () => {
+})
+
+describe('verdicts and passes', () => {
+  it('your verdict marks the day confirmed; clearing it goes back to automatic', () => {
     const d = fresh()
-    setDayPlan(d, MON, 'floor')
-    applyDayMode(d, MON, 'floor')
-    expect(d.days[MON]).toMatchObject({ mode: 'floor', plan: 'floor', template: 'weekday-floor' })
-    resetDayLog(d, MON)
-    expect(d.days[MON].plan).toBeUndefined()
+    setDayResult(d, MON, 'productive')
+    expect(d.days[MON]).toMatchObject({ result: 'productive', confirmed: true })
+    setDayResult(d, MON, undefined)
+    expect(d.days[MON].result).toBeUndefined()
+    expect(d.days[MON].confirmed).toBe(true)
+  })
+  it('a light pass turns on the Light routine; giving it back turns it off', () => {
+    const d = fresh()
+    setDayPass(d, SAT, 'light')
+    expect(d.days[SAT]).toMatchObject({ pass: 'light', light: true })
+    setDayPass(d, SAT, undefined)
+    expect(d.days[SAT].pass).toBeUndefined()
+    expect(d.days[SAT].light).toBeUndefined()
+  })
+  it('turning off the Light routine also gives back a light pass', () => {
+    const d = fresh()
+    setDayPass(d, SAT, 'light')
+    setDayLight(d, SAT, false)
+    expect(d.days[SAT].pass).toBeUndefined()
+  })
+  it('a travel or sick day replaces a pass', () => {
+    const d = fresh()
+    setDayPass(d, SAT, 'break')
+    setDayOff(d, SAT, 'travel')
+    expect(d.days[SAT]).toMatchObject({ off: 'travel' })
+    expect(d.days[SAT].pass).toBeUndefined()
   })
 })

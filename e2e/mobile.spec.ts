@@ -1,4 +1,4 @@
-import { budget, expect, modeTile, openAt, phoneNav, test, timeline } from './fixtures'
+import { dayOption, expect, lightDay, markDone, openAt, phoneNav, scoreCard, test, timeline, weekBar } from './fixtures'
 
 // Runs in the "iphone-15-pro" project (393×852, touch, iPhone UA)
 
@@ -22,7 +22,6 @@ test('phone tab bar: thumb-zone tabs, two-cue active state, More sheet, hides wh
   await expect(today.locator('span').last()).toHaveClass(/font-bold/)
 
   for (const name of ['Dashboard', 'Goals', 'Review', 'Routine', 'Settings', 'Today']) await phoneNav(page, name)
-  await expect(page.getByRole('main').locator('header')).toContainText('9:05 PM')
 
   // Hides when you scroll down, returns when you scroll up
   await phoneNav(page, 'Dashboard')
@@ -54,25 +53,30 @@ test('every page fits the iPhone width (no sideways scrolling)', async ({ page, 
 test('Today on the phone: what matters first, logging works with touch', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T21:05:00')
   const now = page.getByRole('region', { name: 'Now and next' })
-  const tiles = page.getByRole('radiogroup', { name: 'Day mode' })
+  const score = scoreCard(page)
   const habits = page.getByRole('group', { name: 'Daily essentials' })
-  const [yNow, yTiles, yHabits] = await Promise.all([now, tiles, habits].map(async (l) => (await l.boundingBox())!.y))
-  expect(yNow).toBeLessThan(yTiles)
-  expect(yTiles).toBeLessThan(yHabits)
-  // keyboard hints hidden on phone
-  await expect(tiles.locator('kbd').first()).toBeHidden()
+  const [yNow, yScore, yHabits] = await Promise.all([now, score, habits].map(async (l) => (await l.boundingBox())!.y))
+  expect(yNow).toBeLessThan(yScore)
+  expect(yScore).toBeLessThan(yHabits)
 
-  await modeTile(page, 'Ceiling').tap()
-  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible()
+  const growth = score.getByRole('list', { name: 'Scored areas' }).getByRole('listitem').first()
   await timeline(page).getByRole('button', { name: 'Reading done' }).tap()
-  await expect(page.getByText('Ceiling day • 1/13 blocks done')).toBeVisible()
+  await expect(growth).toContainText('30m/2h')
   await timeline(page).getByRole('button', { name: 'Reading missed' }).tap()
-  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible()
-  await expect(budget(page)).toContainText('1/5')
+  await expect(growth).toContainText('0m/2h')
+  // Long block: the "how much" sheet works by touch
+  await timeline(page).getByRole('button', { name: 'Evening Sitting done' }).tap()
+  const ask = page.getByRole('dialog', { name: 'How much did you get done?' })
+  await ask.getByRole('button', { name: '1h', exact: true }).tap()
+  await expect(growth).toContainText('1h/2h')
+  await expect(weekBar(page)).toContainText('0/5 productive')
+  // Every button in the score card is a comfortable touch target
+  for (const b of await score.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 })
 
 test('check-in writing dialog works on the phone', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T22:00:00')
+  await page.getByRole('button', { name: /^Check-in and time invested/ }).tap()
   await page.getByRole('button', { name: /^I'm grateful for/ }).tap()
   const pad = page.getByRole('textbox', { name: "I'm grateful for" })
   await expect(pad).toBeVisible()
@@ -95,7 +99,7 @@ test('first-run checklist shows real progress and guides each step', async ({ pa
   const welcome = page.getByRole('region', { name: 'Get started' })
   await expect(welcome).toContainText('1/5 done')
   await expect(welcome.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20')
-  await modeTile(page, 'Floor').tap()
+  await timeline(page).getByRole('button', { name: 'Morning Reset done' }).tap()
   await expect(welcome).toContainText('2/5 done')
   await welcome.getByRole('button', { name: /Set your first goal/ }).tap()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Goals')
@@ -115,7 +119,7 @@ test('empty screens always offer a next step', async ({ page, errors: _ }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today')
   await phoneNav(page, 'Dashboard')
   await expect(page.getByText('Insights unlock after 3 logged days')).toBeVisible()
-  await page.getByRole('button', { name: 'Open check-in' }).tap()
+  await page.getByRole('button', { name: 'Log today' }).first().tap()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today')
 })
 
@@ -134,35 +138,25 @@ test('Goals primary action sits in the thumb zone on the phone', async ({ page, 
 test('diet on the phone: one tap to tick, picker sheet, water', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T12:30:00')
   const diet = page.getByRole('region', { name: 'Diet' })
+  // Collapsed to one line until you open the meals
+  await expect(diet.getByRole('list', { name: 'Meals' })).toHaveCount(0)
+  await diet.getByRole('button', { name: /^Meals/ }).tap()
   await diet.getByRole('button', { name: 'Jeera water done' }).tap()
   await diet.getByRole('button', { name: 'Choose Salad & nuts' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Salad & nuts' })
   await sheet.getByRole('checkbox', { name: 'Spinach & Amla' }).tap()
   await sheet.getByRole('checkbox', { name: 'Sprouts & Carrot' }).tap()
   await sheet.getByRole('button', { name: 'Save' }).tap()
-  await diet.getByRole('button', { name: 'Add a glass of water' }).tap()
-  await expect(diet).toContainText('2/7')
-  await expect(diet).toContainText('Water 1/12 glasses')
+  await diet.getByRole('button', { name: 'Add a glass of water' }).first().tap()
+  await expect(diet).toContainText('2/7 meals on plan')
+  await expect(diet).toContainText('Water 1/12')
   const w = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(w).toBeLessThanOrEqual(393)
 })
 
-test('Today on the phone: sticky jump bar glides to each section and follows your scroll', async ({ page, errors: _ }) => {
-  await openAt(page, '2026-11-18T12:00:00')
-  const bar = page.getByRole('navigation', { name: 'Jump to' })
-  await expect(bar).toBeVisible()
-  await expect(bar.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-current', 'true')
-  await bar.getByRole('button', { name: 'Diet' }).tap()
-  await expect(page.getByRole('region', { name: 'Diet' })).toBeInViewport()
-  await expect(bar).toBeInViewport() // stays pinned while scrolled
-  await expect(bar.getByRole('button', { name: 'Diet' })).toHaveAttribute('aria-current', 'true')
-  await bar.getByRole('button', { name: 'Timeline' }).tap()
-  await expect(timeline(page)).toBeInViewport()
-})
-
 test('swipe a block right for done, left for missed', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T21:05:00')
-  await modeTile(page, 'Floor').tap()
+  await lightDay(page).tap()
   const row = timeline(page).locator('li', { hasText: 'Reading' }).locator('> div').last()
   const swipe = async (dx: number) => {
     const b = (await row.boundingBox())!
@@ -183,7 +177,7 @@ test('swipe a block right for done, left for missed', async ({ page, errors: _ }
 
 test('morning: the Now card asks about last night, and search opens from the header', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T21:05:00')
-  await modeTile(page, 'Floor').tap()
+  await markDone(page, 'Reading')
   await page.clock.setSystemTime(new Date('2026-11-19T07:10:00+05:30'))
   await page.reload()
   const ask = page.getByRole('group', { name: "Last night's sleep" })
@@ -204,11 +198,11 @@ test('changing days never leaves extra copies of the page behind', async ({ page
   await openAt(page, '2026-11-18T21:05:00')
   for (const k of ['Next day', 'Next day', 'Previous day', 'Previous day', 'Previous day', 'Next day']) {
     await page.getByRole('button', { name: k }).tap()
-    await expect(page.locator('nav[aria-label="Jump to"]')).toHaveCount(1)
+    await expect(scoreCard(page)).toHaveCount(1)
   }
   // Back on today
   await expect(page.getByRole('list', { name: 'Timeline' })).toHaveCount(1)
-  await expect(page.getByRole('heading', { name: /^How did today go\?/ })).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'This week' })).toHaveCount(1)
 })
 
 test('phone: quick add, travel day and backup reminder work by touch', async ({ page, errors: _ }) => {
@@ -219,8 +213,7 @@ test('phone: quick add, travel day and backup reminder work by touch', async ({ 
   await sheet.getByRole('radio', { name: 'Relax' }).tap()
   await sheet.getByRole('button', { name: 'Add block' }).tap()
   await expect(timeline(page).getByRole('heading', { name: 'Nap' })).toBeVisible()
-  const off = page.getByRole('group', { name: 'Day off' })
-  await off.getByRole('button', { name: 'Sick' }).tap()
-  await expect(off).toContainText('Sick day')
-  await expect(budget(page)).toContainText('1 off')
+  await dayOption(page, /^Sick day/)
+  await expect(scoreCard(page)).toContainText('Sick day')
+  await expect(weekBar(page)).toContainText('0/4 productive')
 })

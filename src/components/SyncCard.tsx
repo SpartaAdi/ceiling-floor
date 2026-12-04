@@ -41,7 +41,7 @@ export function SyncStatus({ dark = true }: { dark?: boolean }) {
   if (!configured) return null
   const dot = state === 'synced' ? 'bg-ceiling' : state === 'syncing' ? 'bg-accent animate-pulse' : state === 'error' ? 'bg-miss' : 'bg-slate-400'
   return (
-    <span className={cx('inline-flex items-center gap-1.5 text-[11px] font-medium', dark ? 'text-white/60' : 'text-slate-600')} role="status">
+    <span className={cx('inline-flex items-center gap-1.5 text-xs font-medium', dark ? 'text-white/60' : 'text-slate-600')} role="status">
       <span className={cx('size-2 rounded-full', dot)} />
       {syncLabel(state, lastSyncedAt)}
     </span>
@@ -154,11 +154,11 @@ function SignedIn() {
         <button
           onClick={() => void syncNow()}
           disabled={state === 'syncing'}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl border-2 border-slate-200 px-3 text-xs font-semibold text-slate-600 disabled:opacity-50 dark:border-night-line dark:text-slate-300"
+          className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-600 disabled:opacity-50 dark:border-night-line dark:text-slate-300"
         >
           <RefreshCw size={13} className={state === 'syncing' ? 'animate-spin' : ''} /> Sync now
         </button>
-        <button onClick={() => void signOut()} className="inline-flex h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-miss-ink">
+        <button onClick={() => void signOut()} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-miss-ink">
           <LogOut size={13} /> Sign out
         </button>
       </div>
@@ -232,11 +232,11 @@ function RemindersSection() {
       </div>
       <div className="mb-3 grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Morning • {fmt12(reminders.morning)}</span>
+          <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Morning • {fmt12(reminders.morning)}</span>
           <input type="time" aria-label="Morning reminder" value={reminders.morning} onChange={(e) => changeTime('morning', e.target.value)} className={inputCls} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Evening • {fmt12(reminders.evening)}</span>
+          <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Evening • {fmt12(reminders.evening)}</span>
           <input type="time" aria-label="Evening reminder" value={reminders.evening} onChange={(e) => changeTime('evening', e.target.value)} className={inputCls} />
         </label>
       </div>
@@ -255,10 +255,10 @@ function RemindersSection() {
           <span className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-ceiling/10 px-3 text-xs font-bold text-ceiling-ink">
             <Bell size={13} /> On for this device
           </span>
-          <button onClick={() => void test()} disabled={busy} className="inline-flex h-9 items-center gap-1.5 rounded-xl border-2 border-slate-200 px-3 text-xs font-semibold text-slate-600 disabled:opacity-50 dark:border-night-line dark:text-slate-300">
+          <button onClick={() => void test()} disabled={busy} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-600 disabled:opacity-50 dark:border-night-line dark:text-slate-300">
             <Send size={13} /> Send test
           </button>
-          <button onClick={() => void turnOff()} disabled={busy} className="inline-flex h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-miss-ink">
+          <button onClick={() => void turnOff()} disabled={busy} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-miss-ink">
             <BellOff size={13} /> Turn off
           </button>
         </div>

@@ -40,10 +40,10 @@ export function HabitPill({
       )}
     >
       {done ? <Check size={14} strokeWidth={3} className="animate-pop" /> : <span className="size-3.5 rounded-full border-2 border-current opacity-50" />}
-      <span className="min-w-0 text-center leading-tight [overflow-wrap:anywhere]">{label}</span>
-      {sub && !done && <span className="text-[10px] font-medium opacity-70">{sub}</span>}
+      <span className="min-w-0 text-center leading-tight [overflow-wrap:break-word] hyphens-auto">{label}</span>
+      {sub && !done && <span className="text-[11px] font-medium opacity-70">{sub}</span>}
       {!!streak && streak >= 2 && (
-        <span className={cx('inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold tabular-nums', done ? 'text-white/90' : 'text-floor-ink')} title={`${streak} days in a row`}>
+        <span className={cx('inline-flex shrink-0 items-center gap-0.5 text-xs font-bold tabular-nums', done ? 'text-white/90' : 'text-floor-ink')} title={`${streak} days in a row`}>
           <Flame size={11} aria-hidden />
           {streak}
           <span className="sr-only"> day streak</span>
@@ -64,7 +64,7 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
   const nudged = (h: Habit) => live && !!h.nudgeAfter && m >= toMin(h.nudgeAfter)
   const done = habits.filter((h) => day?.habits[h.id]).length
   return (
-    <div>
+    <div className="@container">
       <SectionHead
         icon={<ListTodo size={17} />}
         title="Daily essentials"
@@ -75,7 +75,7 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
           </span>
         }
       />
-      <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
         {habits.map((h) => (
           <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} nudge={nudged(h)} streak={habitStreak(data, h.id, date)} sub={(h.id === 'eatright' && day?.meals && Object.keys(day.meals).length) || (h.id === 'exercise' && day?.blocks.length) ? 'auto' : undefined} onToggle={() => toggleHabit(date, h.id)} />
         ))}
@@ -93,7 +93,7 @@ export function CareStrip({ date, always = false }: { date: string; always?: boo
   const elsewhere = habits.filter((h) => week?.care[h.id] && week.care[h.id] !== date)
   return (
     <div>
-      <p className="mb-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+      <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
         <Sparkles size={12} /> Weekend Care • 1x/week
       </p>
       <div role="group" aria-label="Weekend care" className="grid grid-cols-2 gap-2">
@@ -103,7 +103,7 @@ export function CareStrip({ date, always = false }: { date: string; always?: boo
         })}
       </div>
       {elsewhere.length > 0 && (
-        <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-400">{elsewhere.map((h) => `${h.label} done ${fmtLong(week!.care[h.id]!)}`).join(' • ')}</p>
+        <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{elsewhere.map((h) => `${h.label} done ${fmtLong(week!.care[h.id]!)}`).join(' • ')}</p>
       )}
     </div>
   )

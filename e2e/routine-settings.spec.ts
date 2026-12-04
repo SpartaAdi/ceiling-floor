@@ -1,11 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { budget, essentials, expect, modeTile, nav, openAt, test, timeline } from './fixtures'
+import { essentials, expect, lightDay, markDone, nav, openAt, scoreCard, test, timeline, weekBar } from './fixtures'
 
 test('routine editor: add, edit, delete blocks; snapshots protect history', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T12:00:00')
   // Lock yesterday with the original template
   await page.keyboard.press('ArrowLeft')
-  await modeTile(page, 'Ceiling').click()
+  await markDone(page, 'Reading')
   await page.keyboard.press('t')
 
   await nav(page, 'Routine').click()
@@ -21,7 +21,7 @@ test('routine editor: add, edit, delete blocks; snapshots protect history', asyn
   await dlg.getByLabel(/^Details/).fill('Neck • Back')
   await dlg.getByRole('radio', { name: 'Fitness' }).click()
   await dlg.getByRole('button', { name: 'Save block' }).click()
-  await expect(page.getByText('Weekday Ceiling • 14 blocks')).toBeVisible()
+  await expect(page.getByText('Weekday • 14 blocks')).toBeVisible()
 
   // Invalid time range blocked
   await page.getByRole('button', { name: 'Edit Stretch Break' }).click()
@@ -37,14 +37,14 @@ test('routine editor: add, edit, delete blocks; snapshots protect history', asyn
   await expect(timeline(page)).toContainText('Stretch Break')
   await page.keyboard.press('ArrowLeft')
   await expect(timeline(page)).not.toContainText('Stretch Break')
-  await expect(page.getByText('Ceiling day • 0/13 blocks done')).toBeVisible() // nothing was ticked yesterday
-  await expect(page.getByText('Weekday Ceiling • 13 blocks')).toBeVisible()
+  await expect(scoreCard(page)).toContainText('Not productive') // only Reading was ticked yesterday
+  await expect(page.getByText('Weekday • 13 blocks')).toBeVisible()
 
   // Delete (two-step)
   await nav(page, 'Routine').click()
   await page.getByRole('button', { name: 'Delete Stretch Break' }).click()
   await page.getByRole('button', { name: 'Confirm delete Stretch Break' }).click()
-  await expect(page.getByText('Weekday Ceiling • 13 blocks')).toBeVisible()
+  await expect(page.getByText('Weekday • 13 blocks')).toBeVisible()
 })
 
 test('habits editor: add habit linked to an area; appears on Today', async ({ page, errors: _ }) => {
@@ -54,7 +54,7 @@ test('habits editor: add habit linked to an area; appears on Today', async ({ pa
   await page.getByRole('button', { name: 'Add Daily Essentials habit' }).click()
   const dlg = page.getByRole('dialog', { name: 'New habit' })
   await dlg.getByLabel(/^Label/).fill('Water')
-  await dlg.getByRole('radiogroup', { name: 'Counts toward' }).getByRole('radio', { name: 'Nutrition' }).click()
+  await dlg.getByRole('radiogroup', { name: 'Counts toward' }).getByRole('radio', { name: 'Fitness & Care' }).click()
   await dlg.getByRole('button', { name: 'Save habit' }).click()
   await expect(page.getByText('Water')).toBeVisible()
   await nav(page, 'Today').click()
@@ -63,23 +63,32 @@ test('habits editor: add habit linked to an area; appears on Today', async ({ pa
   await expect(essentials(page).locator('..')).toContainText('1/8')
 })
 
-test('settings: budget targets, facet targets, theme', async ({ page, errors: _ }) => {
+test('settings: weekly target, day score rules, theme', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T12:00:00')
   await nav(page, 'Settings').click()
-  await page.getByRole('button', { name: 'Decrease Ceiling target' }).click()
-  await page.getByRole('button', { name: 'Increase Deep Work target' }).click()
+  await page.getByRole('button', { name: 'Decrease Productive days' }).click()
+  await page.getByRole('button', { name: 'Decrease Productive at' }).click()
+  await expect(page.getByRole('main')).toContainText('Productive at')
+  await page.getByRole('button', { name: 'Increase Work & Growth weekday goal' }).click()
   await expect(page.getByRole('button', { name: /Reset to auto/ })).toBeVisible()
+  await expect(page.getByText('Not scored').first()).toBeVisible() // Office and Routine & Chores
+  await page.getByRole('button', { name: 'Increase Office weight' }).click()
+  await expect(page.getByRole('button', { name: 'Increase Office weekday goal' })).toBeVisible() // now scored, gets a goal
   await page.getByRole('main').getByRole('radio', { name: 'Dark' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.getByRole('main').getByRole('radio', { name: 'Light' }).click()
   await expect(page.locator('html')).not.toHaveClass(/dark/)
   await nav(page, 'Today').click()
-  await expect(budget(page)).toContainText('0/4')
+  await expect(weekBar(page)).toContainText('0/4 productive')
+  await expect(scoreCard(page).getByRole('list', { name: 'Scored areas' }).getByRole('listitem')).toHaveCount(4)
+  await scoreCard(page).getByRole('button', { name: /Open breakdown/ }).click()
+  await expect(page.getByRole('dialog', { name: /^Day score/ })).toContainText('Productive when the weighted score reaches 65')
 })
 
 test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, testInfo) => {
   await openAt(page, '2026-11-18T12:00:00')
-  await modeTile(page, 'Floor').click()
+  await lightDay(page).click()
+  await markDone(page, 'Morning Sitting')
   await nav(page, 'Settings').click()
 
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export JSON/ }).click()])
@@ -87,7 +96,8 @@ test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, 
   await download.saveAs(file)
   const json = JSON.parse(readFileSync(file, 'utf8'))
   expect(json.version).toBe(2)
-  expect(json.days['2026-11-18'].mode).toBe('floor')
+  expect(json.days['2026-11-18']).toMatchObject({ light: true })
+  expect(json.days['2026-11-18'].mode).toBeUndefined()
 
   await page.getByRole('button', { name: /Clear All Data/ }).click()
   await page.getByRole('button', { name: /Tap again to confirm/ }).click()
@@ -104,7 +114,7 @@ test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, 
   await expect(page.getByRole('status')).toContainText('Invalid backup file')
 
   await nav(page, 'Today').click()
-  await expect(modeTile(page, 'Floor')).toHaveAttribute('aria-checked', 'true')
+  await expect(lightDay(page)).toHaveAttribute('aria-checked', 'true')
 })
 
 test('old v1 data migrates on load', async ({ page, errors: _ }) => {
@@ -123,7 +133,7 @@ test('old v1 data migrates on load', async ({ page, errors: _ }) => {
     )
   })
   await openAt(page, '2026-11-18T12:00:00')
-  await expect(essentials(page).getByRole('button', { name: 'Eat Right' })).toBeVisible()
+  await expect(essentials(page).getByRole('button', { name: 'Eat right' })).toBeVisible()
   await expect(timeline(page).locator('li', { hasText: 'Reading' })).toContainText('Reading')
 })
 
@@ -140,7 +150,8 @@ test('meal plan editor: change options and water target, reset to chart', async 
 
   await nav(page, 'Today').click()
   const diet = page.getByRole('region', { name: 'Diet' })
-  await expect(diet).toContainText('Water 0/13 glasses')
+  await expect(diet).toContainText('Water 0/13')
+  await diet.getByRole('button', { name: /^Meals/ }).click()
   await diet.getByRole('button', { name: 'Choose Lunch' }).click()
   await expect(page.getByRole('group', { name: 'Lunch options' }).getByRole('checkbox', { name: /Home thali/ })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -168,7 +179,7 @@ test('categories: Relax is built in, add your own, remove and restore', async ({
   await expect(form.getByRole('button', { name: 'Add category' })).toBeDisabled()
   await form.getByLabel('Category name').fill('Chores')
   await form.getByRole('radio', { name: 'Colour #F97316' }).click()
-  await form.getByRole('radio', { name: 'Family' }).click()
+  await form.getByRole('radio', { name: 'Family & Chill' }).click()
   await form.getByRole('button', { name: 'Add category' }).click()
   await expect(cats.getByRole('radio', { name: 'Chores' })).toHaveAttribute('aria-checked', 'true')
 
@@ -199,17 +210,18 @@ test('categories: Relax is built in, add your own, remove and restore', async ({
   await expect(cats.getByRole('radio', { name: 'Office' })).toBeVisible()
 })
 
-test('life areas: edit, add, delete and restore — Time Invested follows', async ({ page, errors: _ }) => {
+test('life areas: edit, add, delete and restore — Time invested follows', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T12:00:00')
-  await modeTile(page, 'Floor').click()
-  // Today's Time Invested links straight to the editor
+  await markDone(page, 'Reading')
+  // Today's Time invested links straight to the editor
+  await page.getByRole('button', { name: /^Check-in and time invested/ }).click()
   await page.getByRole('button', { name: 'Edit areas' }).first().click()
   await expect(page.getByRole('tab', { name: 'Life areas' })).toHaveAttribute('aria-selected', 'true')
 
-  // Rename Reading → Books
-  await page.getByRole('button', { name: 'Edit Reading' }).click()
+  // Rename Work & Growth → Growth
+  await page.getByRole('button', { name: 'Edit Work & Growth' }).click()
   const sheet = page.getByRole('dialog', { name: 'Edit life area' })
-  await sheet.getByLabel('Area name').fill('Books')
+  await sheet.getByLabel('Area name').fill('Growth')
   await sheet.getByRole('button', { name: 'Save' }).click()
 
   // Add "Downtime" that owns the Relax and Family categories
@@ -223,28 +235,29 @@ test('life areas: edit, add, delete and restore — Time Invested follows', asyn
   await add.getByRole('button', { name: 'Add life area' }).click()
   const list = page.getByRole('list', { name: 'Life areas' })
   await expect(list).toContainText('Downtime')
-  await expect(list.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Edit Family' }) })).toContainText('No categories yet')
+  await expect(list.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Edit Family & Chill' }) })).toContainText('No categories yet')
 
-  // Delete Family (two taps), then restore it
-  await page.getByRole('button', { name: 'Edit Family' }).click()
-  await sheet.getByRole('button', { name: 'Delete Family' }).click()
-  await sheet.getByRole('button', { name: 'Confirm delete Family' }).click()
-  await expect(page.getByRole('button', { name: 'Edit Family' })).toHaveCount(0)
+  // Delete Family & Chill (two taps), then restore it
+  await page.getByRole('button', { name: 'Edit Family & Chill' }).click()
+  await sheet.getByRole('button', { name: 'Delete Family & Chill' }).click()
+  await sheet.getByRole('button', { name: 'Confirm delete Family & Chill' }).click()
+  await expect(page.getByRole('button', { name: 'Edit Family & Chill' })).toHaveCount(0)
 
-  // Time Invested on Today follows the new areas
+  // Time invested on Today follows the new areas
   await nav(page, 'Today').click()
-  const invested = page.getByRole('heading', { name: 'Time Invested' }).locator('xpath=ancestor::section[1]')
-  await expect(invested).toContainText('Books')
+  await page.getByRole('button', { name: /^Check-in and time invested/ }).click()
+  const invested = page.getByRole('heading', { name: 'Time invested' }).locator('xpath=ancestor::section[1]')
+  await expect(invested).toContainText('Growth')
   await expect(invested).toContainText('Downtime')
-  await expect(invested).not.toContainText('Reading')
+  await expect(invested).not.toContainText('Work & Growth')
 
   await nav(page, 'Routine').click()
   await page.getByRole('tab', { name: 'Life areas' }).click()
-  await page.getByRole('button', { name: 'Family', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Edit Family' })).toBeVisible()
+  await page.getByRole('button', { name: 'Family & Chill', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit Family & Chill' })).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: 'Life areas' }).click()
-  await expect(list).toContainText('Books')
+  await expect(list).toContainText('Growth')
 })
 
 test('back up to iCloud or Drive opens the share sheet with the backup file; Today reminds weekly', async ({ page, errors: _ }) => {
@@ -257,7 +270,7 @@ test('back up to iCloud or Drive opens the share sheet with the backup file; Tod
   await openAt(page, '2026-11-18T12:00:00')
   // 3 logged days and no backup yet → weekly reminder on Today
   for (let i = 0; i < 3; i++) {
-    await modeTile(page, 'Floor').click()
+    await markDone(page, 'Reading')
     await page.getByRole('button', { name: 'Previous day' }).click()
   }
   await page.keyboard.press('t')

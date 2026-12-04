@@ -1,6 +1,7 @@
-import { Check, ChevronRight, Sparkles, X } from 'lucide-react'
+import { Check, ChevronRight, X } from 'lucide-react'
 import { useStore } from '../store/AppStore'
 import { useNav } from '../nav'
+import { isLogged } from '../lib/score'
 import { cx } from './ui'
 
 /** Ticked by the app itself, so they don't count as the user ticking a habit */
@@ -15,14 +16,14 @@ const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ b
 export function Welcome({ today }: { today: string }) {
   const { data, setOnboardingDone } = useStore()
   const { go } = useNav()
-  const logged = Object.values(data.days).filter((d) => d.mode).length
+  const logged = Object.values(data.days).filter(isLogged).length
   if (data.settings.onboardingDone || logged >= 3) return null
 
   const day = data.days[today]
   const steps = [
-    { label: 'App ready', sub: 'Your Ceiling & Floor plans are loaded', done: true, go: () => {} },
-    { label: "Pick today's mode", sub: 'Ceiling, Floor or Miss • Loads that plan', done: !!day?.mode, go: () => scrollTo('mode-card') },
-    { label: 'Tick your habits', sub: 'Meds • Triphala • Eat Right…', done: !!day && Object.entries(day.habits).some(([id, v]) => v && !AUTO_HABITS.has(id)), go: () => scrollTo('habits-card') },
+    { label: 'App ready', sub: 'Your weekday and weekend routines are loaded', done: true, go: () => {} },
+    { label: 'Tick a block', sub: 'Your day scores itself from what you do', done: Object.keys(day?.statuses ?? {}).length > 0, go: () => scrollTo('timeline-card') },
+    { label: 'Tick your essentials', sub: 'Meds • Slept on time • Eat right…', done: !!day && Object.entries(day.habits).some(([id, v]) => v && !AUTO_HABITS.has(id)), go: () => scrollTo('habits-card') },
     { label: 'Write a check-in', sub: 'One positive thing about today', done: Object.values(data.days).some((d) => Object.values(d.reflection ?? {}).some(Boolean)), go: () => scrollTo('checkin-card') },
     { label: 'Set your first goal', sub: 'e.g. Deep work 20h a week', done: data.goals.length > 0, go: () => go('goals') },
   ]
@@ -30,13 +31,10 @@ export function Welcome({ today }: { today: string }) {
   const pct = Math.round((done / steps.length) * 100)
 
   return (
-    <section aria-label="Get started" className="animate-fade mb-4 rounded-2xl border border-brand/15 bg-white p-4 dark:border-night-line dark:bg-night-card">
+    <section aria-label="Get started" className="animate-fade rounded-2xl border border-slate-200 bg-white p-4 dark:border-night-line dark:bg-night-card">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/25 text-brand dark:text-accent">
-          <Sparkles size={20} />
-        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-semibold text-brand dark:text-white">{done === steps.length ? "You're all set 🎉" : 'Get started'}</h2>
+          <h2 className="text-base font-semibold text-ink dark:text-white">{done === steps.length ? "You're all set 🎉" : 'Get started'}</h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {done}/{steps.length} done • About 2 minutes
           </p>
@@ -73,7 +71,7 @@ export function Welcome({ today }: { today: string }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className={cx('block text-sm font-semibold', s.done ? 'text-slate-600 line-through decoration-slate-300 dark:text-slate-400' : 'text-brand dark:text-white')}>{s.label}</span>
-                <span className="block truncate text-[11px] text-slate-600 dark:text-slate-400">{s.sub}</span>
+                <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{s.sub}</span>
               </span>
               {!s.done && <ChevronRight size={16} className="shrink-0 text-slate-400" />}
             </button>

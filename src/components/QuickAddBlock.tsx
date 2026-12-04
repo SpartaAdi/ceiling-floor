@@ -10,7 +10,7 @@ const uid = () => `adhoc-${Date.now().toString(36)}${Math.random().toString(36).
 const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const inputCls =
   'min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-brand outline-none placeholder:text-slate-500 focus:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:placeholder:text-slate-400 dark:focus:border-accent'
-const label = 'mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400'
+const label = 'mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400'
 
 /** A fresh one-off block: the half hour that just ended (today), or 9–10 AM on other days. */
 export function newAdhocBlock(nowMinutes: number | null): Block {

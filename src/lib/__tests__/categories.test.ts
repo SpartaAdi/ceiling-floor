@@ -5,9 +5,9 @@ import { facetOfCategory } from '../facets'
 afterEach(() => setCategorySettings(undefined, undefined))
 
 describe('block categories', () => {
-  it('has Relax built in, not counted toward any area', () => {
+  it('has Relax built in, counted toward Family & Chill', () => {
     expect(categoryMeta('relax').label).toBe('Relax')
-    expect(facetOfCategory('relax')).toBeUndefined()
+    expect(facetOfCategory('relax')).toBe('family')
   })
   it('your own categories show in the picker and can count toward an area', () => {
     setCategorySettings([{ id: 'cat-x', label: 'Chores', color: '#F97316', facet: 'family' }], ['work'])

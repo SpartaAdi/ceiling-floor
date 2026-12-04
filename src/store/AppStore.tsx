@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, LifeArea, OffDay, DayMode, FacetId, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
+import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, DayResult, LifeArea, OffDay, PassKind, FacetId, ScoringRules, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
-import { addDayBlock, applyDayMode, clearDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayLog, resetDayToRoutine, setDayBlocks, setDayOff, setDayPlan } from '../lib/dayLogic'
+import { addDayBlock, clearDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayToRoutine, setBlockDone, setDayBlocks, setDayLight, setDayOff, setDayPass, setDayResult } from '../lib/dayLogic'
 import { periodFor } from '../lib/goals'
 import { syncEatRight, syncExercise } from '../lib/diet'
 import { defaultMealPlan } from '../data/defaults'
@@ -22,10 +22,14 @@ interface Store {
   notify: (msg: string) => void
   /** Template used to preview a day that has no snapshot yet */
   previewBlocks: (date: string) => { template: TemplateKey; blocks: Block[] }
-  setDayMode: (date: string, mode: DayMode) => void
-  resetDay: (date: string) => void
-  setPlan: (date: string, mode: DayMode | undefined) => void
-  setBlockStatus: (date: string, blockId: string, status: BlockStatus) => void
+  /** Usual or Light routine for this day */
+  setDayLight: (date: string, light: boolean) => void
+  /** Your verdict for a day (undefined = automatic); marks it seen */
+  setDayResult: (date: string, result: DayResult | undefined) => void
+  /** Spend or give back a reward on a day */
+  setDayPass: (date: string, pass: PassKind | undefined) => void
+  /** Done (optionally only `minutes` of it) or missed */
+  setBlockStatus: (date: string, blockId: string, status: BlockStatus, minutes?: number) => void
   toggleBlock: (date: string, blockId: string) => void
   clearBlockStatus: (date: string, blockId: string) => void
   setEnergy: (date: string, energy: number | undefined) => void
@@ -49,6 +53,7 @@ interface Store {
   deleteHabit: (id: string) => void
   resetHabits: () => void
   setTargets: (t: Targets) => void
+  setScoring: (r: ScoringRules | undefined) => void
   setTheme: (t: Theme) => void
   replaceAll: (d: AppData) => void
   loadDemo: () => void
@@ -139,7 +144,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const previewBlocks = useCallback(
     (date: string) => {
-      const tk = templateFor(date, 'ceiling')
+      const tk = templateFor(date, false)
       return { template: tk, blocks: data.templates[tk] }
     },
     [data.templates],
@@ -153,21 +158,23 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       notify,
       previewBlocks,
 
-      setDayMode: (date, mode) =>
+      setDayLight: (date, light) =>
         mutate((d) => {
-          applyDayMode(d, date, mode)
+          setDayLight(d, date, light)
           syncExercise(d, date)
         }),
 
-      resetDay: (date) => mutate((d) => resetDayLog(d, date)),
+      setDayResult: (date, result) => mutate((d) => setDayResult(d, date, result)),
 
-      setPlan: (date, mode) => mutate((d) => setDayPlan(d, date, mode)),
-
-      setBlockStatus: (date, blockId, status) =>
+      setDayPass: (date, pass) =>
         mutate((d) => {
-          const day = ensureSnapshot(d, date)
-          day.statuses[blockId] = status
-          day.updatedAt = Date.now()
+          setDayPass(d, date, pass)
+          syncExercise(d, date)
+        }),
+
+      setBlockStatus: (date, blockId, status, minutes) =>
+        mutate((d) => {
+          setBlockDone(d, date, blockId, status, minutes)
           syncExercise(d, date)
         }),
 
@@ -185,6 +192,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           const day = d.days[date]
           if (!day) return
           delete day.statuses[blockId]
+          if (day.minutes) delete day.minutes[blockId]
           day.updatedAt = Date.now()
           syncExercise(d, date)
         }),
@@ -318,6 +326,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setTargets: (t) =>
         mutate((d) => {
           d.settings.targets = t
+        }),
+
+      setScoring: (r) =>
+        mutate((d) => {
+          if (r) d.settings.scoring = r
+          else delete d.settings.scoring
         }),
 
       setTheme: (t) =>
@@ -511,7 +525,7 @@ export function useDayView(date: string) {
   const { data, previewBlocks } = useStore()
   const day = data.days[date]
   const snapshot = !!day && (day.blocks.length > 0 || !!day.custom)
-  const plannedTk = !snapshot && day?.plan ? templateFor(date, day.plan) : undefined
+  const plannedTk = !snapshot && day?.light ? templateFor(date, true) : undefined
   const { blocks, template } = snapshot
     ? { blocks: day.blocks, template: day.template }
     : plannedTk

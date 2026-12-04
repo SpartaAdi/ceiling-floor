@@ -16,7 +16,7 @@ export const GOAL_STATUS: Record<GoalStatus, { label: string; cls: string; Icon:
 export function GoalStatusPill({ status }: { status: GoalStatus }) {
   const s = GOAL_STATUS[status]
   return (
-    <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold', s.cls)}>
+    <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold', s.cls)}>
       <s.Icon size={12} /> {s.label}
     </span>
   )

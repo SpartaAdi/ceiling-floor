@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData } from '../../types'
+import type { AppData, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
-import { applyDayMode, setDayPlan } from '../dayLogic'
+import { setDayLight, setDayResult } from '../dayLogic'
+
+/** A day edit each device can make: usual routine, Light day, or marked missed. */
+const applyDayMode = (d: AppData, date: string, m: 'ceiling' | 'floor' | 'miss') =>
+  m === 'miss' ? setDayResult(d, date, 'missed') : setDayLight(d, date, m === 'floor')
+const modeOf = (day: DayLog) => (day.result === 'missed' ? 'miss' : day.light ? 'floor' : 'ceiling')
 import { withDemoData, withoutDemoData } from '../demo'
 import { MON, TUE, WED, fresh } from './helpers'
 
@@ -79,16 +84,16 @@ describe('mergeData', () => {
     mac.edit((d) => applyDayMode(d, MON, 'ceiling'))
     phone.edit((d) => applyDayMode(d, TUE, 'floor'))
     const m = mergeData(mac.data, phone.data)
-    expect(m.days[MON].mode).toBe('ceiling')
-    expect(m.days[TUE].mode).toBe('floor')
+    expect(modeOf(m.days[MON])).toBe('ceiling')
+    expect(modeOf(m.days[TUE])).toBe('floor')
   })
   it('newest edit of the same day wins', () => {
     const mac = device()
     const phone = device()
     mac.edit((d) => applyDayMode(d, MON, 'ceiling'), 100)
     phone.edit((d) => applyDayMode(d, MON, 'miss'), 200)
-    expect(mergeData(mac.data, phone.data).days[MON].mode).toBe('miss')
-    expect(mergeData(phone.data, mac.data).days[MON].mode).toBe('miss')
+    expect(modeOf(mergeData(mac.data, phone.data).days[MON])).toBe('miss')
+    expect(modeOf(mergeData(phone.data, mac.data).days[MON])).toBe('miss')
   })
   it('deletions stick unless the day was edited again later', () => {
     const mac = device()
@@ -97,7 +102,7 @@ describe('mergeData', () => {
     mac.edit((d) => delete d.days[MON], 200)
     expect(mergeData(phone.data, mac.data).days[MON]).toBeUndefined()
     phone.edit((d) => applyDayMode(d, MON, 'floor'), 300) // edited after the delete
-    expect(mergeData(phone.data, mac.data).days[MON].mode).toBe('floor')
+    expect(modeOf(mergeData(phone.data, mac.data).days[MON])).toBe('floor')
   })
   it('whole sections follow the newest change; theme stays per device', () => {
     const mac = device()
@@ -115,7 +120,7 @@ describe('mergeData', () => {
     const mac = device()
     const phone = device()
     mac.edit((d) => applyDayMode(d, MON, 'ceiling'), 100)
-    phone.edit((d) => setDayPlan(d, WED, 'floor'), 110)
+    phone.edit((d) => setDayLight(d, WED, true), 110)
     const ab = mergeData(mac.data, phone.data)
     expect(sameSynced(mergeData(ab, phone.data), ab)).toBe(true)
     expect(sameSynced(ab, mergeData(phone.data, mac.data))).toBe(true)
@@ -143,7 +148,7 @@ describe('syncOnce with a shared cloud copy', () => {
     const phone = device()
     const r2 = await sync(phone, c)
     expect(r2.changedLocal).toBe(true)
-    expect(phone.data.days[MON].mode).toBe('ceiling')
+    expect(modeOf(phone.data.days[MON])).toBe('ceiling')
   })
   it('concurrent edits on both devices converge, and idle syncs push nothing', async () => {
     const c = cloud()
@@ -156,8 +161,8 @@ describe('syncOnce with a shared cloud copy', () => {
     await sync(mac, c)
     await sync(phone, c)
     await sync(mac, c)
-    expect(mac.data.days[TUE].mode).toBe('floor')
-    expect(phone.data.days[MON].mode).toBe('ceiling')
+    expect(modeOf(mac.data.days[TUE])).toBe('floor')
+    expect(modeOf(phone.data.days[MON])).toBe('ceiling')
     expect(sameSynced(mac.data, phone.data)).toBe(true)
     const before = c.pushes
     await sync(mac, c)

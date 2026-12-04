@@ -122,7 +122,7 @@ function TemplateEditor({ tk }: { tk: TemplateKey }) {
             <div className="flex min-h-16 items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-3 py-2 dark:border-night-line dark:bg-night-card">
               <div className="w-[76px] shrink-0 font-mono">
                 <Time12 hhmm={b.start} className="block text-[13px] font-semibold text-brand dark:text-white" />
-                <Time12 hhmm={b.end} end className="block text-[11px] text-slate-600 dark:text-slate-400" />
+                <Time12 hhmm={b.end} end className="block text-xs text-slate-600 dark:text-slate-400" />
               </div>
               <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: categoryMeta(b.category).color }} />
               <button onClick={() => setEditing(b)} className="min-w-0 flex-1 text-left">
@@ -169,7 +169,7 @@ const inputCls =
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{label}</span>
+      <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
       {children}
     </label>
   )
@@ -277,17 +277,17 @@ function HabitsEditor() {
                   <button onClick={() => setEditing(h)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <span className="truncate text-sm font-semibold text-brand dark:text-white">{h.label}</span>
                     {h.evening && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-night dark:text-slate-400">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-night dark:text-slate-400">
                         <Moon size={10} /> Night
                       </span>
                     )}
                     {h.facet && (
-                      <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: `${FACET_BY_ID[h.facet].color}1A`, color: FACET_BY_ID[h.facet].color }}>
+                      <span className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: `${FACET_BY_ID[h.facet].color}1A`, color: FACET_BY_ID[h.facet].color }}>
                         {FACET_BY_ID[h.facet].label}
                       </span>
                     )}
                     {h.nudgeAfter && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-floor/10 px-1.5 py-0.5 text-[10px] text-floor-ink">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-floor/10 px-1.5 py-0.5 text-[11px] text-floor-ink">
                         <Clock size={10} /> {fmt12(h.nudgeAfter)}
                       </span>
                     )}
@@ -355,7 +355,7 @@ function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) 
         <input value={h.label} maxLength={16} onChange={(e) => setH({ ...h, label: e.target.value })} placeholder="Water" className={inputCls} />
       </Field>
       <div>
-        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">Frequency</span>
+        <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Frequency</span>
         <div className="flex gap-2">
           {(['daily', 'weekly'] as HabitKind[]).map((k) => (
             <button
@@ -390,7 +390,7 @@ function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) 
             <input type="time" value={h.nudgeAfter ?? ''} onChange={(e) => setH({ ...h, nudgeAfter: e.target.value || undefined })} className={inputCls} />
           </Field>
           <div>
-            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Counts toward • Dashboard area</span>
+            <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Counts toward • Dashboard area</span>
             <div role="radiogroup" aria-label="Counts toward" className="flex flex-wrap gap-1.5">
               {[{ id: undefined, label: 'None', color: undefined as string | undefined }, ...FACETS].map((f) => {
                 const on = h.facet === f.id

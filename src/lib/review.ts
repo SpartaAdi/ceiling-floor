@@ -1,4 +1,5 @@
 import type { AppData, DayLog } from '../types'
+import { isLogged, scoreDay } from './score'
 import { activeGoals, evaluateGoal } from './goals'
 import { computeFacets, growthHours, lifeScore, logsIn } from './insights'
 import { HOUR_FACETS } from './facets'
@@ -15,17 +16,25 @@ export function weekReview(data: AppData, ws: string, today: string) {
   const prevDays = logsIn(data, [addDays(ws, -7), addDays(ws, -1)])
   const summary = summarizeWeek(data, ws, today)
   const facets = computeFacets(data, days)
-  const prevFacets = prevDays.some((d) => d.mode) ? computeFacets(data, prevDays) : null
+  const prevFacets = prevDays.some(isLogged) ? computeFacets(data, prevDays) : null
 
   const byDay = weekDays(ws).map((key) => {
     const d = data.days[key]
     const s = blockScore(d)
-    return { key, mode: d?.mode, done: s.done, total: s.total, pct: s.total ? Math.round((s.done / s.total) * 100) : null, energy: d?.energy }
+    const day = summary.days.find((x) => x.key === key)!
+    const logged = isLogged(d) && key <= today
+    return { key, result: day.result, logged, score: logged ? scoreDay(data, key, today).score : null, done: s.done, total: s.total, pct: s.total ? Math.round((s.done / s.total) * 100) : null, energy: d?.energy }
   })
-  const scored = byDay.filter((d) => d.mode && d.pct !== null)
+  const scored = byDay.filter((d) => d.logged && d.score !== null && d.result !== 'neutral').map((d) => ({ ...d, pct: d.score }))
   const best = scored.length ? scored.reduce((a, b) => (b.pct! > a.pct! ? b : a)) : null
   const toughest = scored.length > 1 ? scored.reduce((a, b) => (b.pct! < a.pct! ? b : a)) : null
   const energies = days.map((d) => d.energy).filter((e): e is number => !!e)
+  const avgOf = (keys: string[]) => {
+    const xs = keys.filter((k) => k < today || (k === today && isLogged(data.days[k]))).filter((k) => isLogged(data.days[k]) || k < today).map((k) => scoreDay(data, k, today)).filter((x) => !x.neutral && x.logged).map((x) => x.score)
+    return xs.length ? Math.round(xs.reduce((a, b) => a + b) / xs.length) : null
+  }
+  const avgScore = avgOf(weekDays(ws))
+  const prevAvgScore = avgOf(weekDays(addDays(ws, -7)))
 
   const elapsed = weekDays(ws).filter((k) => k <= today).length
   const habits = data.habits.map((h) =>
@@ -55,6 +64,8 @@ export function weekReview(data: AppData, ws: string, today: string) {
     byDay,
     best,
     toughest,
+    avgScore,
+    prevAvgScore,
     avgEnergy: energies.length ? energies.reduce((a, b) => a + b) / energies.length : null,
     habits,
     diet: { ...dietAdherence(data, days), eatOuts: eatOutsInWeek(data, ws).length, allowance: data.mealPlan.eatOutPerWeek },
@@ -68,7 +79,7 @@ export function weekReview(data: AppData, ws: string, today: string) {
       const w = d.reflection?.why
       return b ? (w ? `${b} — because ${w}` : b) : undefined
     }),
-    logged: days.filter((d) => d.mode).length,
+    logged: days.filter(isLogged).length,
   }
 }
 
@@ -78,7 +89,7 @@ export function reviewDue(data: AppData, today: string): string | null {
   if (dow > 1 && dow < 6) return null
   const ws = defaultReviewWeek(today)
   if (data.weeks[ws]?.review?.completedAt) return null
-  const logged = weekDays(ws).some((k) => data.days[k]?.mode)
+  const logged = weekDays(ws).some((k) => isLogged(data.days[k]))
   return logged ? ws : null
 }
 
@@ -93,8 +104,8 @@ const joinAnd = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, 
 export function weekStory(data: AppData, r: ReturnType<typeof weekReview>): string[] {
   const out: string[] = []
   const s = r.summary
-  const parts = [s.ceiling && `${s.ceiling} Ceiling`, s.floor && `${s.floor} Floor`, s.miss && `${s.miss} Miss`].filter(Boolean) as string[]
-  if (parts.length) out.push(`${joinAnd(parts)} day${s.ceiling + s.floor + s.miss === 1 ? '' : 's'} — ${s.remaining > 0 ? 'on course for' : 'closed as'} ${(s.remaining > 0 ? s.projected : s.actual).replace(/^\w/, (c) => c.toUpperCase())} Week.`)
+  const parts = [s.productive && `${s.productive} productive`, s.unproductive && `${s.unproductive} not productive`, s.missed && `${s.missed} missed`].filter(Boolean) as string[]
+  if (parts.length) out.push(`${joinAnd(parts)} day${s.logged === 1 ? '' : 's'} — ${s.remaining > 0 ? 'on course for a' : 'closed as a'} ${s.remaining > 0 ? s.projected : s.actual} week.`.replace(/^\w/, (c) => c.toUpperCase()))
 
   // Biggest move in an hours area, and the days that drove it
   if (r.prevFacets) {
@@ -102,7 +113,7 @@ export function weekStory(data: AppData, r: ReturnType<typeof weekReview>): stri
     moves.sort((a, b) => Math.abs(b.d) - Math.abs(a.d))
     const top = moves[0]
     if (top) {
-      const logged = r.byDay.filter((d) => d.mode)
+      const logged = r.byDay.filter((d) => d.logged)
       const perDay = logged.map((d) => ({ key: d.key, h: computeFacets(data, [data.days[d.key]])[top.f.id].hours }))
       perDay.sort((a, b) => (top.d < 0 ? a.h - b.h : b.h - a.h))
       const where = perDay.slice(0, 2).map((x) => DOW[dowIndex(x.key)])
@@ -111,8 +122,8 @@ export function weekStory(data: AppData, r: ReturnType<typeof weekReview>): stri
   }
 
   if (r.best && r.toughest && r.best.key !== r.toughest.key)
-    out.push(`Best day ${DOW[dowIndex(r.best.key)]} (${r.best.pct}% of blocks) • toughest ${DOW[dowIndex(r.toughest.key)]} (${r.toughest.pct}%).`)
-  else if (r.best) out.push(`Best day ${DOW[dowIndex(r.best.key)]} with ${r.best.pct}% of blocks done.`)
+    out.push(`Best day ${DOW[dowIndex(r.best.key)]} (score ${r.best.pct}) • toughest ${DOW[dowIndex(r.toughest.key)]} (${r.toughest.pct}).`)
+  else if (r.best) out.push(`Best day ${DOW[dowIndex(r.best.key)]} with a score of ${r.best.pct}.`)
 
   const daily = r.habits.filter((h) => h.habit.kind === 'daily' && h.of > 0)
   if (daily.length) {

@@ -28,11 +28,11 @@ export function CustomizeSheet({
     const canDown = i < group.length - 1
     return (
       <li key={id} className={cx('flex items-center gap-2 rounded-xl border px-2.5 py-2', hidden ? 'border-dashed border-slate-200 dark:border-night-line' : 'border-slate-200 bg-white dark:border-night-line dark:bg-night')}>
-        <div className="flex flex-col">
-          <button type="button" aria-label={`Move ${w.title} up`} disabled={!canUp || hidden} onClick={() => onChange(move(layout, id, -1))} className="flex h-6 min-h-6 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-night-card">
+        <div className="flex">
+          <button type="button" aria-label={`Move ${w.title} up`} disabled={!canUp || hidden} onClick={() => onChange(move(layout, id, -1))} className="flex h-11 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-night-card">
             <ChevronUp size={16} />
           </button>
-          <button type="button" aria-label={`Move ${w.title} down`} disabled={!canDown || hidden} onClick={() => onChange(move(layout, id, 1))} className="flex h-6 min-h-6 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-night-card">
+          <button type="button" aria-label={`Move ${w.title} down`} disabled={!canDown || hidden} onClick={() => onChange(move(layout, id, 1))} className="flex h-11 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-night-card">
             <ChevronDown size={16} />
           </button>
         </div>
@@ -84,7 +84,7 @@ export function CustomizeSheet({
         </span>
       </button>
 
-      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">
         <Pin size={12} /> Pinned • Always on top
       </p>
       {pinned.length ? (
@@ -95,7 +95,7 @@ export function CustomizeSheet({
         <p className="mb-4 rounded-xl border border-dashed border-slate-200 px-3 py-3 text-xs text-slate-600 dark:border-night-line dark:text-slate-400">Nothing pinned • Tap the pin on any widget below</p>
       )}
 
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{layout.smart ? 'Everything else • Smart order' : 'Everything else • Your order'}</p>
+      <p className="mb-2 text-xs font-bold text-slate-600 dark:text-slate-400">{layout.smart ? 'Everything else • Smart order' : 'Everything else • Your order'}</p>
       <ul className="flex flex-col gap-2" aria-label="Other widgets">
         {rest.map((id) => row(id, rest))}
       </ul>

@@ -1,22 +1,23 @@
-import { useEffect, type ReactNode } from 'react'
-import { Search, X } from 'lucide-react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { ChevronDown, Search, X } from 'lucide-react'
 import { useNav } from '../nav'
-import type { DayMode } from '../types'
+import type { DayResult } from '../types'
 import { to12 } from '../lib/time'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
-export const MODE_META: Record<DayMode, { label: string; text: string; bg: string; solid: string; soft: string; ring: string; dot: string; border: string }> = {
-  ceiling: { label: 'Ceiling', text: 'text-ceiling-ink', bg: 'bg-ceiling', solid: 'bg-ceiling-solid', soft: 'bg-ceiling/10', ring: 'ring-ceiling', dot: 'bg-ceiling', border: 'border-ceiling' },
-  floor: { label: 'Floor', text: 'text-floor-ink', bg: 'bg-floor', solid: 'bg-floor-solid', soft: 'bg-floor/10', ring: 'ring-floor', dot: 'bg-floor', border: 'border-floor' },
-  miss: { label: 'Miss', text: 'text-miss-ink', bg: 'bg-miss', solid: 'bg-miss-solid', soft: 'bg-miss/10', ring: 'ring-miss', dot: 'bg-miss', border: 'border-miss' },
+/** Day results: colour + icon + word, never colour alone. */
+export const RESULT_META: Record<DayResult, { label: string; short: string; text: string; bg: string; solid: string; soft: string; dot: string; border: string; hex: string }> = {
+  productive: { label: 'Productive', short: 'Productive', text: 'text-ceiling-ink', bg: 'bg-ceiling', solid: 'bg-ceiling-solid', soft: 'bg-ceiling/10', dot: 'bg-ceiling', border: 'border-ceiling', hex: '#16A34A' },
+  unproductive: { label: 'Not productive', short: 'Not prod.', text: 'text-floor-ink', bg: 'bg-floor', solid: 'bg-floor-solid', soft: 'bg-floor/10', dot: 'bg-floor', border: 'border-floor', hex: '#D97706' },
+  missed: { label: 'Missed', short: 'Missed', text: 'text-miss-ink', bg: 'bg-miss', solid: 'bg-miss-solid', soft: 'bg-miss/10', dot: 'bg-miss', border: 'border-miss', hex: '#DC2626' },
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <section
       className={cx(
-        'animate-rise rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(10,37,64,0.05),0_12px_28px_-16px_rgba(10,37,64,0.18)] dark:border-night-line dark:bg-night-card dark:shadow-none',
+        'animate-rise rounded-2xl border border-slate-200 bg-white p-4 dark:border-night-line dark:bg-night-card',
         className,
       )}
     >
@@ -28,12 +29,12 @@ export function Card({ children, className }: { children: ReactNode; className?:
 /** One header style for every Today / Dashboard / Review section: icon chip, title, short line, optional action. */
 export function SectionHead({ icon, title, sub, right, id }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; id?: string }) {
   return (
-    <div id={id} className="mb-3 flex items-center gap-2.5">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/[0.06] text-brand dark:bg-accent/10 dark:text-accent" aria-hidden>
+    <div id={id} className="mb-3 flex items-center gap-2">
+      <span className="flex shrink-0 text-slate-500 dark:text-slate-400 [&>svg]:size-4" aria-hidden>
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="text-base font-bold leading-tight text-brand dark:text-white">{title}</h2>
+        <h2 className="text-base font-semibold leading-tight text-ink dark:text-white">{title}</h2>
         {sub && <p className="truncate text-xs text-slate-600 dark:text-slate-400">{sub}</p>}
       </div>
       {right}
@@ -44,7 +45,7 @@ export function SectionHead({ icon, title, sub, right, id }: { icon: ReactNode; 
 /** A tinted panel that groups tiles/rows into one clearly separate section. */
 export function Panel({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
   return (
-    <section aria-label={label} className={cx('animate-rise rounded-3xl border border-slate-200 bg-slate-100/70 p-3 sm:p-4 dark:border-night-line dark:bg-night-card/50', className)}>
+    <section aria-label={label} className={cx('animate-rise', className)}>
       {children}
     </section>
   )
@@ -54,7 +55,7 @@ export function CardTitle({ title, sub, right }: { title: string; sub?: string; 
   return (
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold text-brand dark:text-white">{title}</h2>
+        <h2 className="text-base font-semibold text-ink dark:text-white">{title}</h2>
         {sub && <p className="truncate text-xs text-slate-600 dark:text-slate-400">{sub}</p>}
       </div>
       {right}
@@ -78,7 +79,7 @@ export function Segmented<T extends string>({
   return (
     <div
       role="radiogroup"
-      className="flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-night"
+      className="flex gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-night-line dark:bg-night"
     >
       {options.map((o) => {
         const active = o.value === value
@@ -92,7 +93,7 @@ export function Segmented<T extends string>({
               'flex-1 rounded-lg font-semibold transition-all',
               size === 'md' ? 'min-h-11 text-sm' : 'min-h-11 whitespace-nowrap px-2 text-xs',
               active
-                ? cx('shadow-sm', colorFor ? colorFor(o.value) : 'bg-white text-brand dark:bg-brand-2 dark:text-white')
+                ? cx(colorFor ? colorFor(o.value) : 'bg-white text-ink ring-1 ring-slate-200 dark:bg-night-line dark:text-white dark:ring-0')
                 : 'text-slate-600 hover:text-brand dark:text-slate-400 dark:hover:text-white',
             )}
           >
@@ -134,12 +135,12 @@ export function BottomSheet({
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6" role="dialog" aria-modal="true" aria-label={title}>
-      <button aria-label="Close" className="animate-fade absolute inset-0 bg-brand/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className={cx('animate-sheet md:animate-fade relative flex max-h-[88dvh] w-full flex-col', wide ? 'max-w-[760px]' : 'max-w-[560px]', 'rounded-t-3xl bg-paper pb-safe shadow-2xl shadow-brand/25 md:rounded-3xl dark:bg-night')}>
+      <button aria-label="Close" className="animate-fade absolute inset-0 bg-slate-900/40" onClick={onClose} />
+      <div className={cx('animate-sheet md:animate-fade relative flex max-h-[88dvh] w-full flex-col', wide ? 'max-w-[760px]' : 'max-w-[560px]', 'rounded-t-2xl border border-slate-200 bg-paper pb-safe shadow-[0_16px_48px_-12px_rgba(28,25,23,0.25)] md:rounded-2xl dark:border-night-line dark:bg-night')}>
         <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 md:hidden dark:bg-night-line" />
         <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-3">
           <div className="min-w-0">
-            <h3 className="truncate text-base font-semibold text-brand dark:text-white">{title}</h3>
+            <h3 className="truncate text-base font-semibold text-ink dark:text-white">{title}</h3>
             {sub && <p className="truncate text-xs text-slate-600 dark:text-slate-400">{sub}</p>}
           </div>
           <button
@@ -160,22 +161,22 @@ export function Toast({ message }: { message: string | null }) {
   if (!message) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 md:bottom-8 md:left-60" role="status" aria-live="polite">
-      <div className="animate-fade rounded-full bg-brand px-4 py-2 text-sm font-medium text-white shadow-lg shadow-brand/25 dark:bg-accent dark:text-brand">
+      <div className="animate-fade rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-[0_8px_24px_-8px_rgba(28,25,23,0.35)] dark:bg-slate-100 dark:text-slate-900">
         {message}
       </div>
     </div>
   )
 }
 
-export function StatusDot({ mode, size = 'size-2.5' }: { mode?: DayMode; size?: string }) {
-  return <span className={cx('inline-block rounded-full', size, mode ? MODE_META[mode].dot : 'bg-slate-300 dark:bg-night-line')} />
+export function StatusDot({ result, size = 'size-2.5' }: { result?: DayResult; size?: string }) {
+  return <span className={cx('inline-block rounded-full', size, result ? RESULT_META[result].dot : 'bg-slate-300 dark:bg-night-line')} />
 }
 
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <kbd
       className={cx(
-        'inline-flex h-5 min-w-5 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 px-1 font-mono text-[10px] font-semibold text-slate-600 dark:border-night-line dark:bg-night dark:text-slate-400',
+        'inline-flex h-5 min-w-5 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 px-1 font-mono text-[11px] font-semibold text-slate-600 dark:border-night-line dark:bg-night dark:text-slate-400',
         className,
       )}
     >
@@ -203,7 +204,7 @@ export function PageHeader({ title, sub, right }: { title: ReactNode; sub?: Reac
     <header className="relative mb-4 flex flex-wrap items-end justify-between gap-3 md:mb-5">
       <SearchButton />
       <div className="min-w-0 max-md:pr-12">
-        <h1 className="text-xl font-bold tracking-tight text-brand md:text-2xl dark:text-white">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink dark:text-white">{title}</h1>
         {sub && <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{sub}</p>}
       </div>
       {right && <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">{right}</div>}
@@ -212,7 +213,7 @@ export function PageHeader({ title, sub, right }: { title: ReactNode; sub?: Reac
 }
 
 export function Label({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cx('mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400', className)}>{children}</p>
+  return <p className={cx('mb-2 text-xs font-medium text-slate-600 dark:text-slate-400', className)}>{children}</p>
 }
 
 /** 12-hour time with a smaller AM/PM, e.g. 9:30<sub>PM</sub>. Pass `end` for block end times. */
@@ -243,7 +244,7 @@ export function EmptyState({
   return (
     <div className={cx('flex flex-col items-center text-center', compact ? 'py-3' : 'py-8')}>
       <span className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-400">{icon}</span>
-      <p className="mt-3 text-[15px] font-semibold text-brand dark:text-white">{title}</p>
+      <p className="mt-3 text-base font-semibold text-ink dark:text-white">{title}</p>
       <p className="mt-1 max-w-xs text-sm leading-relaxed text-slate-600 dark:text-slate-400">{tip}</p>
       {action && (
         <button
@@ -254,5 +255,27 @@ export function EmptyState({
         </button>
       )}
     </div>
+  )
+}
+
+/** A folded section: title + one-line summary; opens in place. */
+export function Fold({ title, summary, children, defaultOpen = false }: { title: string; summary?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
+  const id = useId()
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white dark:border-night-line dark:bg-night-card">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={id} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-ink dark:text-white">{title}</span>
+          {summary && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{summary}</span>}
+        </span>
+        <ChevronDown size={18} className={cx('shrink-0 text-slate-500 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div id={id} className="border-t border-slate-200 p-4 dark:border-night-line">
+          {children}
+        </div>
+      )}
+    </section>
   )
 }

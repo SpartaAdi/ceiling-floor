@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronRight, Clock3, Droplets, Minus, Plus, Repeat2, Salad, Sparkles, Trash2, Utensils, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Clock3, Droplets, Minus, Plus, Repeat2, Salad, Sparkles, Trash2, Utensils, X } from 'lucide-react'
 import type { FoodEntry, LoggedFood, MealLog, MealSlot } from '../types'
 import { useStore } from '../store/AppStore'
 import { allowedEatOuts, currentSlotId, daySummary, eatOutsInWeek, mealState, offPlanEntries, optionsOf, type MealState } from '../lib/diet'
@@ -59,14 +59,14 @@ function Meter({ label, value, range, unit }: { label: string; value: number; ra
   return (
     <div className="rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-night">
       <div className="flex items-baseline justify-between gap-1">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">{label}</span>
-        <span className={cx('text-[10px] font-bold', st === 'ok' ? 'text-ceiling-ink' : st === 'high' ? 'text-miss-ink' : 'text-floor-ink')}>{note}</span>
+        <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label}</span>
+        <span className={cx('text-[11px] font-bold', st === 'ok' ? 'text-ceiling-ink' : st === 'high' ? 'text-miss-ink' : 'text-floor-ink')}>{note}</span>
       </div>
       <p className="mt-0.5 whitespace-nowrap text-xl font-bold tabular-nums text-brand dark:text-white">
         {v.toLocaleString()}
         {unit && <span className="text-sm font-semibold">{unit}</span>}
       </p>
-      <p className="whitespace-nowrap text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-400">
+      <p className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-600 dark:text-slate-400">
         Target {range[0].toLocaleString()}–{range[1].toLocaleString()}{unit || ' kcal'}
       </p>
       <div className="relative mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-night-line">
@@ -84,6 +84,7 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
   const yMeals = data.days[yesterday]?.meals
   const canRepeat = !!yMeals && Object.values(yMeals).some((m) => m.status !== 'skipped') && !Object.keys(data.days[date]?.meals ?? {}).length
   const [open, setOpen] = useState<MealSlot | null>(null)
+  const [more, setMore] = useState(false)
   const [logSheet, setLogSheet] = useState<{ entry?: FoodEntry } | null>(null)
   const plan = data.mealPlan
   const day = data.days[date]
@@ -106,38 +107,55 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
 
   return (
     <Card>
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-[#A16207]/10 text-[#A16207] dark:text-amber-400">
-            <Salad size={20} />
-          </span>
-          <div>
-            <h2 className="text-[15px] font-semibold text-brand dark:text-white">Diet</h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">Tap what you ate • Live estimates</p>
-          </div>
-        </div>
-        <p className="shrink-0 text-right">
-          <span className="text-2xl font-bold tabular-nums text-brand dark:text-white">
-            {sum.onPlan}/{sum.total}
-          </span>
-          <span className="block whitespace-nowrap text-[11px] font-semibold text-slate-600 dark:text-slate-400">on plan</span>
-        </p>
+      <div className="flex items-center gap-2">
+        <Salad size={16} className="shrink-0 text-slate-500 dark:text-slate-400" aria-hidden />
+        <h2 className="text-base font-semibold text-ink dark:text-white">Diet</h2>
+        <span className="ml-auto text-xs tabular-nums text-slate-600 dark:text-slate-400">
+          {sum.onPlan}/{sum.total} meals on plan
+        </span>
+      </div>
+      <p className="mt-1 text-sm tabular-nums text-ink dark:text-slate-100" aria-label="Today's estimate">
+        ≈ {round(total.kcal).toLocaleString()} kcal <span className="text-slate-500" aria-hidden>•</span> {round(total.protein)} g protein <span className="text-slate-500" aria-hidden>•</span> Water {sum.water}/{sum.waterTarget}
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          onClick={() => setLogSheet({})}
+          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand text-sm font-semibold text-white hover:bg-brand-2 dark:bg-accent dark:text-brand"
+        >
+          <Plus size={16} /> Log food
+        </button>
+        <button
+          onClick={() => setWater(date, sum.water + 1)}
+          aria-label="Add a glass of water"
+          title="Add a glass of water"
+          className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink hover:border-slate-400 dark:border-night-line dark:bg-night-card dark:text-slate-100"
+        >
+          <Droplets size={16} className="text-sky-700 dark:text-sky-300" /> +1
+        </button>
+        <button
+          onClick={() => setMore((v) => !v)}
+          aria-expanded={more}
+          className="inline-flex h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink hover:border-slate-400 dark:border-night-line dark:bg-night-card dark:text-slate-100"
+        >
+          Meals <ChevronDown size={15} className={cx('transition-transform', more && 'rotate-180')} />
+        </button>
       </div>
 
+      {more && (
+      <div className="mt-4 flex flex-col">
       <div className="mb-3 flex gap-1" aria-hidden>
         {plan.slots.map((s) => (
-          <span key={s.id} className={cx('h-2 flex-1 rounded-full', STATE_UI[mealState(data, date, s, allowed)].bar)} />
+          <span key={s.id} className={cx('h-1.5 flex-1 rounded-full', STATE_UI[mealState(data, date, s, allowed)].bar)} />
         ))}
       </div>
 
-      {/* Estimated nutrition vs your chart */}
-      <section aria-label="Today's estimate" className="mb-3">
+      <section aria-label="Estimated nutrition" className="mb-3">
         <div className="grid grid-cols-2 gap-2">
           {METERS.map((m) => (
             <Meter key={m.key} label={m.label} unit={m.unit} value={total[m.key]} range={targets[m.key]} />
           ))}
         </div>
-        <p className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400">
+        <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
           <Sparkles size={11} /> Rough estimates from portions • No weighing needed
         </p>
       </section>
@@ -145,7 +163,7 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
       <div className="mb-3 flex flex-wrap gap-1.5 text-xs font-semibold">
         <span className={cx('inline-flex items-center gap-1 rounded-full px-2.5 py-1', sum.eatRight ? 'bg-ceiling/10 text-ceiling-ink' : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-300')}>
           {sum.eatRight ? <Check size={13} strokeWidth={3} /> : null}
-          Eat Right {sum.eatRight ? '• auto' : sum.eatRight === false ? '• not yet' : '• log meals'}
+          Eat right {sum.eatRight ? '• auto' : sum.eatRight === false ? '• not yet' : '• log meals'}
         </span>
         <span className={cx('inline-flex items-center gap-1 rounded-full px-2.5 py-1', eatOuts > plan.eatOutPerWeek ? 'bg-miss/10 text-miss-ink' : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-300')}>
           <Utensils size={12} /> Eating out {Math.min(eatOuts, plan.eatOutPerWeek)}/{plan.eatOutPerWeek} this week
@@ -169,21 +187,6 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
         </button>
       )}
 
-      {/* Log anything, any time — on or off plan */}
-      <button
-        onClick={() => setLogSheet({})}
-        className="group mb-2 flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-dashed border-brand/25 bg-accent/10 px-3 py-2 text-left transition-colors hover:border-brand hover:bg-accent/20 dark:border-accent/35 dark:bg-accent/5 dark:hover:border-accent"
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-brand shadow-sm transition-transform group-active:scale-95">
-          <Plus size={20} strokeWidth={2.6} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold text-brand dark:text-white">Log food or drink</span>
-          <span className="block text-xs text-slate-600 dark:text-slate-400">Anything, any time • snacks, off-plan, eating out</span>
-        </span>
-        <ChevronRight size={18} className="shrink-0 text-slate-400" />
-      </button>
-
       <ol aria-label="Meals" className="flex flex-col gap-1.5">
         {timeline.map((row) => {
           if (row.entry) {
@@ -203,7 +206,7 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
                     <span className="block truncate text-sm font-semibold text-brand dark:text-white">{food?.name ?? e.name}</span>
                     <span className="block truncate text-xs tabular-nums text-slate-600 dark:text-slate-400">{food ? [brandLabel(food), qtyLabel(food, e.qty), `≈ ${round(n.kcal)} kcal`].filter(Boolean).join(' • ') : 'Note • not counted'}</span>
                   </span>
-                  <span className={cx('shrink-0 rounded-full px-2 py-1 text-[11px] font-bold', off ? 'bg-miss/10 text-miss-ink' : 'bg-accent/25 text-brand dark:text-accent')}>{off ? 'Off plan' : 'Extra'}</span>
+                  <span className={cx('shrink-0 rounded-full px-2 py-1 text-xs font-bold', off ? 'bg-miss/10 text-miss-ink' : 'bg-accent/25 text-brand dark:text-accent')}>{off ? 'Off plan' : 'Extra'}</span>
                 </button>
               </li>
             )
@@ -230,12 +233,12 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className={cx('truncate text-sm font-semibold', state === 'skipped' ? 'text-slate-500 line-through dark:text-slate-400' : 'text-brand dark:text-white')}>{slot.title}</span>
-                      {isFocus && <span className="shrink-0 rounded-full bg-brand px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-accent dark:bg-accent dark:text-brand">NOW</span>}
+                      {isFocus && <span className="shrink-0 rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-medium text-white dark:bg-accent dark:text-brand">Now</span>}
                     </span>
                     <span className="block truncate text-xs text-slate-600 dark:text-slate-400">
                       {summary || (suggestLight ? 'Ate out earlier • Light dinner suggested' : slot.details)}
                     </span>
-                    {n.kcal > 0 && <span className="block text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-400">{est(n)}</span>}
+                    {n.kcal > 0 && <span className="block text-xs font-medium tabular-nums text-slate-600 dark:text-slate-400">{est(n)}</span>}
                   </span>
                 </button>
                 {state === 'open' ? (
@@ -256,7 +259,7 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
                     </button>
                   </div>
                 ) : (
-                  <span className={cx('shrink-0 rounded-full px-2 py-1 text-[11px] font-bold', ui.cls)}>{ui.label}</span>
+                  <span className={cx('shrink-0 rounded-full px-2 py-1 text-xs font-bold', ui.cls)}>{ui.label}</span>
                 )}
               </div>
             </li>
@@ -272,16 +275,19 @@ export function DietCard({ date, now, live }: { date: string; now: Date; live: b
           </p>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {liters(sum.water)} of {liters(sum.waterTarget)}
-            {sum.water < sum.waterTarget ? ` • ${sum.waterTarget - sum.water} to go` : ' • Target hit 🎉'}
+            {sum.water < sum.waterTarget ? ` • ${sum.waterTarget - sum.water} to go` : ' • Target hit'}
           </p>
         </div>
-        <button onClick={() => setWater(date, sum.water - 1)} disabled={sum.water <= 0} aria-label="One less glass" className="flex size-11 items-center justify-center rounded-xl bg-white text-brand shadow-sm disabled:opacity-30 dark:bg-night-card dark:text-white">
+        <button onClick={() => setWater(date, sum.water - 1)} disabled={sum.water <= 0} aria-label="One less glass" className="flex size-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-ink disabled:opacity-30 dark:border-night-line dark:bg-night-card dark:text-white">
           <Minus size={16} />
         </button>
-        <button onClick={() => setWater(date, sum.water + 1)} aria-label="Add a glass of water" className="flex size-11 items-center justify-center rounded-xl bg-brand text-white shadow-sm dark:bg-accent dark:text-brand">
+        <button onClick={() => setWater(date, sum.water + 1)} aria-label="Add a glass of water" className="flex size-11 items-center justify-center rounded-xl bg-brand text-white dark:bg-accent dark:text-brand">
           <Plus size={16} />
         </button>
       </div>
+
+      </div>
+      )}
 
       {logSheet && <LogFoodSheet key={logSheet.entry?.id ?? 'new'} date={date} entry={logSheet.entry} defaultTime={live ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` : '13:00'} onClose={() => setLogSheet(null)} />}
       {open && <MealSheet key={open.id} date={date} slot={open} suggestLight={ateOutEarlier(open)} eatOutsUsed={eatOuts} onClose={() => setOpen(null)} />}
@@ -339,7 +345,7 @@ function MealSheet({ date, slot, suggestLight, eatOutsUsed, onClose }: { date: s
       <div className="flex flex-col gap-5 pb-2">
         {/* Plan options — select as many as apply */}
         <section>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">From your plan</p>
+          <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-400">From your plan</p>
           <div role="group" aria-label={`${slot.title} options`} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {slot.options.map((o) => {
               const on = picked.includes(o.id)
@@ -362,8 +368,8 @@ function MealSheet({ date, slot, suggestLight, eatOutsUsed, onClose }: { date: s
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-brand dark:text-white">{adjustFood && on ? `${o.label} • ${qtyLabel(adjustFood, s)}` : o.label}</span>
                       {o.details && <span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-400">{o.details}</span>}
-                      {n.kcal > 0 && <span className="block text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{est(n)}</span>}
-                      {tag && <span className={cx('mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold', tag.c)}>{tag.t}</span>}
+                      {n.kcal > 0 && <span className="block text-xs tabular-nums text-slate-600 dark:text-slate-400">{est(n)}</span>}
+                      {tag && <span className={cx('mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold', tag.c)}>{tag.t}</span>}
                     </span>
                   </button>
                   {on && (o.items?.length ?? 0) > 0 && (
@@ -401,7 +407,7 @@ function MealSheet({ date, slot, suggestLight, eatOutsUsed, onClose }: { date: s
 
         {slot.addOns?.length ? (
           <section>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Also had</p>
+            <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Also had</p>
             <div className="flex flex-wrap gap-1.5">
               {slot.addOns.map((a) => {
                 const on = addOns.includes(a.id)
@@ -417,7 +423,7 @@ function MealSheet({ date, slot, suggestLight, eatOutsUsed, onClose }: { date: s
 
         {/* Anything else, in your own words or picked from the list */}
         <section>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Anything else?</p>
+          <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Anything else?</p>
           <FoodPicker items={extras} onItems={setExtras} recent={recent} label="What else did you have" placeholder="Search or type: 2 roti, dal, chai" />
         </section>
 
@@ -436,7 +442,7 @@ function MealSheet({ date, slot, suggestLight, eatOutsUsed, onClose }: { date: s
                 Clear
               </button>
             )}
-            <button disabled={!canSave} onClick={saveDraft} className="h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-white shadow-lg shadow-brand/20 disabled:opacity-40 dark:bg-accent dark:text-brand">
+            <button disabled={!canSave} onClick={saveDraft} className="h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-white disabled:opacity-40 dark:bg-accent dark:text-brand">
               {canSave ? 'Save' : 'Pick or type what you had'}
             </button>
           </div>
@@ -480,7 +486,7 @@ function LogFoodSheet({ date, entry, defaultTime, onClose }: { date: string; ent
     <BottomSheet open onClose={onClose} title={entry ? 'Edit food' : 'Log food or drink'} sub="Pick from the list • no weighing needed" wide>
       <div className="flex flex-col gap-5 pb-2">
         <section>
-          <p className="mb-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+          <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
             <Clock3 size={11} /> When
           </p>
           <div className="flex items-center gap-2">
@@ -510,7 +516,7 @@ function LogFoodSheet({ date, entry, defaultTime, onClose }: { date: string; ent
         </section>
 
         <section>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">What did you have?</p>
+          <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-400">What did you have?</p>
           <FoodPicker items={items} onItems={setItems} recent={recent} label="Search food or drink" placeholder="Try: coffee, vada pav, 2 samosa" autoFocus={!entry} />
         </section>
 
@@ -531,7 +537,7 @@ function LogFoodSheet({ date, entry, defaultTime, onClose }: { date: string; ent
                 <Trash2 size={15} /> Delete
               </button>
             )}
-            <button disabled={!count && !entry} onClick={save} className="h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-white shadow-lg shadow-brand/20 disabled:opacity-40 dark:bg-accent dark:text-brand">
+            <button disabled={!count && !entry} onClick={save} className="h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-white disabled:opacity-40 dark:bg-accent dark:text-brand">
               {entry ? 'Save' : count ? `Log ${count} item${count > 1 ? 's' : ''}` : 'Add something first'}
             </button>
           </div>

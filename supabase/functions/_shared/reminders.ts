@@ -15,8 +15,14 @@ export interface ReminderSub {
 
 /** Minimal shape of a logged day used to personalise the text. */
 export interface DayLite {
+  /** Legacy (older app versions) */
   mode?: 'ceiling' | 'floor' | 'miss'
   plan?: 'ceiling' | 'floor' | 'miss'
+  /** Light routine day */
+  light?: boolean
+  /** Light / break pass: a day off, no nudges */
+  pass?: 'light' | 'break' | 'cheat'
+  habits?: Record<string, boolean>
   /** Travel / sick day: no nudges */
   off?: 'travel' | 'sick'
   statuses?: Record<string, string>
@@ -55,22 +61,23 @@ export function dueReminders(sub: ReminderSub, now: Date, override: { evening?: 
   return out
 }
 
-const LABEL = { ceiling: 'Ceiling', floor: 'Floor', miss: 'Miss' } as const
+/** Anything ticked or answered that day */
+const logged = (day?: DayLite | null) => !!day && (Object.keys(day.statuses ?? {}).length > 0 || Object.values(day.habits ?? {}).some(Boolean) || !!day.mode)
 
 /** Notification text. Kept short and generic: it shows on the lock screen. */
 export function reminderMessage(kind: ReminderKind | 'test', day?: DayLite | null) {
   if (kind === 'test') return { title: 'Reminders are on ✅', body: 'You will get a nudge each morning and evening', tag: 'test', url: '/' }
   if (kind === 'morning') {
-    const plan = day?.mode ?? day?.plan
+    const light = day?.light || day?.mode === 'floor' || day?.plan === 'floor'
     return {
       title: 'Good morning ☀️',
-      body: plan ? `Today is a ${LABEL[plan]} day • Tick your morning blocks` : "Pick today's mode • Tick your morning blocks",
+      body: light ? 'Light day today • Tick blocks as you go' : 'Tick blocks as you go • Your day scores itself',
       tag: 'morning',
       url: '/',
     }
   }
-  if (!day?.mode) return { title: 'Update what you did today 🌙', body: "Pick today's mode • Tick your blocks • Check-in", tag: 'evening', url: '/' }
-  const reflected = Object.values(day.reflection ?? {}).some(Boolean)
+  if (!logged(day)) return { title: 'Update what you did today 🌙', body: 'Nothing ticked yet • An empty day counts as missed', tag: 'evening', url: '/' }
+  const reflected = Object.values(day?.reflection ?? {}).some(Boolean)
   return {
     title: 'Update what you did today 🌙',
     body: reflected ? 'Mark any misses • Plan tomorrow' : 'Mark any misses • Write your check-in',
@@ -103,8 +110,8 @@ export function reviewWeekDue(state: StateLite | null, date: string): string | n
   if (d !== 6 && d !== 0) return null
   const ws = d === 6 ? shift(date, -6) : shift(date, -7)
   if (state?.weeks?.[ws]?.review?.completedAt) return null
-  const logged = Array.from({ length: 7 }, (_, i) => state?.days?.[shift(ws, i)]?.mode).some(Boolean)
-  return logged ? ws : null
+  const any = Array.from({ length: 7 }, (_, i) => logged(state?.days?.[shift(ws, i)])).some(Boolean)
+  return any ? ws : null
 }
 
 /** When you usually finish your review (median local time of past reviews), clamped to 7 AM–11 PM. Needs 2+ reviews. */
@@ -122,21 +129,21 @@ export function usualReviewTime(state: StateLite | null, tz: string): string | n
 
 /**
  * Smart text: the evening nudge is skipped when the day is fully logged
- * (mode, every block ticked, check-in written) and no review is due; it
+ * (something ticked, every block ticked, check-in written) and no review is due; it
  * counts what's still open, and leads with the weekly review when due.
  * Returns null when there's nothing to nudge about.
  */
 export function smartMessage(kind: ReminderKind, day: DayLite | null, reviewDue = false) {
-  if (day?.off) return null // travel / sick day: routine paused
+  if (day?.off || day?.pass === 'light' || day?.pass === 'break') return null // a day off: routine paused
   if (kind === 'morning') return reminderMessage('morning', day)
   const total = day?.blocks?.length ?? 0
   const open = total - Object.keys(day?.statuses ?? {}).length
   const reflected = Object.values(day?.reflection ?? {}).some(Boolean)
-  const allLogged = !!day?.mode && open <= 0 && reflected
+  const allLogged = logged(day) && open <= 0 && reflected
   if (allLogged && !reviewDue) return null
   if (reviewDue && allLogged) return { title: 'Weekly review time 📋', body: 'Today is logged • 10 minutes to review the week', tag: 'review', url: '/' }
   const base = reminderMessage('evening', day)
-  const todo = [!day?.mode ? "Pick today's mode" : open > 0 ? `${open} block${open > 1 ? 's' : ''} still open` : null, !reflected ? 'Write your check-in' : null].filter(Boolean).join(' • ')
+  const todo = [!logged(day) ? 'Nothing ticked yet' : open > 0 ? `${open} block${open > 1 ? 's' : ''} still open` : null, !reflected ? 'Write your check-in' : null].filter(Boolean).join(' • ')
   return {
     ...base,
     title: reviewDue ? 'Log today • then your weekly review 📋' : base.title,

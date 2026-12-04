@@ -1,4 +1,4 @@
-import { expect, modeTile, nav, openAt, test, timeline } from './fixtures'
+import { expect, markDone, nav, openAt, test } from './fixtures'
 
 test('goals: starter, auto-tracking, manual count, edit, archive, delete', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T12:00:00')
@@ -9,9 +9,8 @@ test('goals: starter, auto-tracking, manual count, edit, archive, delete', async
   await page.getByRole('button', { name: /Deep work 20h/ }).click()
   await expect(page.getByRole('status')).toContainText('Goal added')
   await nav(page, 'Today').click()
-  await modeTile(page, 'Ceiling').click()
   // only ticked blocks count toward the goal
-  for (const t of ['Morning Sitting', 'Evening Sitting']) await timeline(page).getByRole('button', { name: `${t} done` }).click()
+  for (const t of ['Morning Sitting', 'Evening Sitting']) await markDone(page, t)
   await nav(page, 'Goals').click()
   const deep = page.locator('section', { has: page.getByRole('heading', { name: 'Deep work 20h' }) })
   await expect(deep).toContainText('2.5h')
@@ -20,14 +19,14 @@ test('goals: starter, auto-tracking, manual count, edit, archive, delete', async
   // New manual monthly goal
   await page.getByRole('button', { name: 'New goal' }).click()
   const dlg = page.getByRole('dialog', { name: 'New goal' })
-  await dlg.getByRole('button', { name: 'Reading' }).click()
+  await dlg.getByRole('button', { name: 'Work & Growth' }).click()
   await dlg.getByPlaceholder('Deep work 20h').fill('Finish 3 books')
   await dlg.getByRole('button', { name: /^Count/ }).click()
   await dlg.getByLabel(/^Target/).fill('3')
   await dlg.getByRole('button', { name: 'Monthly' }).click()
   await dlg.getByRole('button', { name: 'Save goal' }).click()
   const books = page.locator('section', { has: page.getByRole('heading', { name: 'Finish 3 books' }) })
-  await expect(books).toContainText('Reading • Monthly • Count')
+  await expect(books).toContainText('Work & Growth • Monthly • Count')
   await books.getByRole('button', { name: 'Increase Finish 3 books' }).click()
   await books.getByRole('button', { name: 'Increase Finish 3 books' }).click()
   await expect(books).toContainText(/2\s*\/\s*3/)
@@ -43,13 +42,14 @@ test('goals: starter, auto-tracking, manual count, edit, archive, delete', async
   // Habit goal needs a habit
   await page.getByRole('button', { name: 'New goal' }).click()
   const d2 = page.getByRole('dialog', { name: 'New goal' })
+  await d2.getByRole('button', { name: 'Fitness & Care' }).click()
   await d2.getByPlaceholder('Deep work 20h').fill('Eat right 6 days')
   await d2.getByRole('button', { name: /^Habit days/ }).click()
   // Smart default: a habit is pre-picked, so the form is never stuck
   const habitPick = d2.getByRole('radiogroup', { name: 'Habit' })
   await expect(habitPick.getByRole('radio', { checked: true })).toHaveCount(1)
-  await habitPick.getByRole('radio', { name: 'Eat Right' }).click()
-  await expect(habitPick.getByRole('radio', { name: 'Eat Right' })).toHaveAttribute('aria-checked', 'true')
+  await habitPick.getByRole('radio', { name: 'Eat right' }).click()
+  await expect(habitPick.getByRole('radio', { name: 'Eat right' })).toHaveAttribute('aria-checked', 'true')
   await d2.getByLabel(/^Target/).fill('6')
   await expect(d2.getByRole('button', { name: 'Save goal' })).toBeEnabled()
   await d2.getByRole('button', { name: 'Save goal' }).click()
@@ -57,7 +57,7 @@ test('goals: starter, auto-tracking, manual count, edit, archive, delete', async
 
   // Summary counts + filter
   await expect(page.getByText('Active', { exact: true }).locator('..')).toContainText('3')
-  await page.getByRole('tab', { name: 'Reading' }).click()
+  await page.getByRole('tab', { name: 'Fitness & Care' }).click()
   await expect(page.getByRole('heading', { name: 'Deep work 20h' })).toBeHidden()
   await page.getByRole('tab', { name: 'All areas' }).click()
 

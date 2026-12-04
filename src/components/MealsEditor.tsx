@@ -54,11 +54,11 @@ export function MealsEditor() {
           <Card key={slot.id} className="flex flex-col gap-3">
             <div className="grid grid-cols-[120px_1fr_auto] items-end gap-2">
               <label className="block">
-                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Time</span>
+                <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Time</span>
                 <input type="time" aria-label={`${slot.title} time`} value={slot.time} onChange={(e) => e.target.value && setSlot(slot.id, { time: e.target.value })} className={input} />
               </label>
               <label className="block min-w-0">
-                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Meal</span>
+                <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Meal</span>
                 <input aria-label="Meal name" value={slot.title} maxLength={28} onChange={(e) => setSlot(slot.id, { title: e.target.value })} className={input} />
               </label>
               <button
@@ -74,13 +74,13 @@ export function MealsEditor() {
               <input type="checkbox" checked={!!slot.main} onChange={(e) => setSlot(slot.id, { main: e.target.checked || undefined })} className="size-5 accent-[#0A2540]" />
             </label>
             <div>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Options</p>
+              <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400">Options</p>
               <ul className="flex flex-col gap-1.5">
                 {slot.options.map((o) => (
                   <li key={o.id} className="flex items-center gap-2">
                     <input aria-label="Option" value={o.label} maxLength={40} onChange={(e) => setOption(slot, o.id, { label: e.target.value })} className={cx(input, 'flex-1')} />
                     {(o.offPlan || o.eatingOut || o.afterEatingOut) && (
-                      <span className="hidden shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 sm:inline dark:bg-night dark:text-slate-300">
+                      <span className="hidden shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 sm:inline dark:bg-night dark:text-slate-300">
                         {o.offPlan ? 'Off plan' : o.eatingOut ? 'Eating out' : 'After eating out'}
                       </span>
                     )}
@@ -140,7 +140,7 @@ export function MealsEditor() {
             setMealPlan(draft)
             notify('Meal plan saved')
           }}
-          className="h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-white shadow-lg shadow-brand/20 disabled:opacity-40 dark:bg-accent dark:text-brand"
+          className="h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-white disabled:opacity-40 dark:bg-accent dark:text-brand"
         >
           {!valid ? 'Name every meal & option' : dirty ? 'Save meal plan' : 'Saved'}
         </button>

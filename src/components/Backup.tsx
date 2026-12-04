@@ -1,3 +1,4 @@
+import { isLogged } from '../lib/score'
 import { useState } from 'react'
 import { CloudUpload, X } from 'lucide-react'
 import { useStore } from '../store/AppStore'
@@ -42,7 +43,7 @@ export function BackupNudge({ now }: { now: Date }) {
       return false
     }
   })
-  const logged = Object.values(data.days).filter((d) => d.mode && !d.demo).length
+  const logged = Object.values(data.days).filter((d) => isLogged(d) && !d.demo).length
   const last = data.settings.lastBackupAt
   const due = logged >= 3 && (!last || now.getTime() - last >= BACKUP_EVERY_DAYS * DAY)
   if (!due || hidden) return null
@@ -68,7 +69,7 @@ export function BackupNudge({ now }: { now: Date }) {
         >
           <X size={16} />
         </button>
-        <button onClick={run} disabled={busy} className="h-10 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-2 disabled:opacity-50 dark:bg-accent dark:text-brand">
+        <button onClick={run} disabled={busy} className="h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-2 disabled:opacity-50 dark:bg-accent dark:text-brand">
           Back up
         </button>
       </div>

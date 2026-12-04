@@ -37,6 +37,10 @@ export interface FacetDef {
   /** Counts toward "Growth Hours" */
   growth: boolean
   Icon: LucideIcon
+  /** Share of the day score (0 = tracked, not scored) */
+  weight: number
+  /** Daily goal in minutes; missing = 70% of what your routine plans */
+  goal?: { weekday?: number; weekend?: number }
 }
 
 /** Icons you can pick for a life area (stored by key). */
@@ -47,27 +51,46 @@ export const AREA_ICONS: Record<string, LucideIcon> = {
 }
 const iconKey = (I: LucideIcon) => Object.keys(AREA_ICONS).find((k) => AREA_ICONS[k] === I) ?? 'sparkles'
 
+/**
+ * Three scored areas make up the day score (weights 40 / 35 / 25); Office and
+ * Routine & Chores are tracked for time but never scored.
+ */
 export const DEFAULT_FACETS: FacetDef[] = [
-  { id: 'deep', label: 'Deep Work', sub: 'Build • Study • Create', metric: 'hours', categories: ['deep'], color: '#1D4ED8', growth: true, Icon: Brain },
-  { id: 'fitness', label: 'Fitness', sub: 'Gym • Cardio • Move', metric: 'hours', categories: ['fitness'], color: '#0F9F8F', growth: true, Icon: Dumbbell },
-  { id: 'mind', label: 'Mindfulness', sub: 'Yoga • Meditate', metric: 'hours', categories: ['mind'], color: '#C2410C', growth: true, Icon: Leaf },
-  { id: 'learning', label: 'Reading', sub: 'Books • Kindle', metric: 'hours', categories: ['learning'], color: '#65A30D', growth: true, Icon: BookOpen },
-  { id: 'family', label: 'Family', sub: 'Bunny • Family time', metric: 'hours', categories: ['family'], color: '#DB2777', growth: false, Icon: Heart },
-  { id: 'health', label: 'Health & Care', sub: 'Rituals • Meds • Care', metric: 'adherence', categories: ['health', 'care'], color: '#0891B2', growth: false, Icon: HeartPulse },
-  { id: 'nutrition', label: 'Nutrition', sub: 'Eat right • Meals', metric: 'adherence', categories: ['meal'], color: '#A16207', growth: false, Icon: Salad },
-  { id: 'sleep', label: 'Sleep', sub: 'Slept on time', metric: 'adherence', categories: ['rest'], color: '#475569', growth: false, Icon: Moon },
+  { id: 'deep', label: 'Work & Growth', sub: 'Deep work • Study • Reading', metric: 'hours', categories: ['deep', 'learning'], color: '#2563EB', growth: true, Icon: Brain, weight: 40 },
+  { id: 'fitness', label: 'Fitness & Care', sub: 'Gym • Yoga • Self-care', metric: 'hours', categories: ['fitness', 'mind', 'health', 'care'], color: '#0D9488', growth: true, Icon: Dumbbell, weight: 35 },
+  { id: 'family', label: 'Family & Chill', sub: 'Family • Play • Relax', metric: 'hours', categories: ['family', 'relax'], color: '#DB2777', growth: false, Icon: Heart, weight: 25 },
+  { id: 'office', label: 'Office', sub: 'Job hours • Not scored', metric: 'hours', categories: ['work'], color: '#64748B', growth: false, Icon: Briefcase, weight: 0 },
+  { id: 'chores', label: 'Routine & Chores', sub: 'Meals • Errands • Not scored', metric: 'hours', categories: ['meal', 'rest'], color: '#A16207', growth: false, Icon: Coffee, weight: 0 },
 ]
+
+/** Older life areas fold into the scored ones (habits, goals and priorities follow). */
+export const LEGACY_AREA_MAP: Record<string, FacetId> = {
+  deep: 'deep',
+  learning: 'deep',
+  fitness: 'fitness',
+  mind: 'fitness',
+  health: 'fitness',
+  nutrition: 'fitness',
+  sleep: 'fitness',
+  family: 'family',
+}
 
 /** Default areas as editable settings (what "Reset" goes back to). */
 export const defaultLifeAreas = (): LifeArea[] =>
-  DEFAULT_FACETS.map((f) => ({ id: f.id, label: f.label, sub: f.sub, metric: f.metric, categories: [...f.categories], color: f.color, growth: f.growth, icon: iconKey(f.Icon) }))
+  DEFAULT_FACETS.map((f) => ({ id: f.id, label: f.label, sub: f.sub, metric: f.metric, categories: [...f.categories], color: f.color, growth: f.growth, icon: iconKey(f.Icon), weight: f.weight }))
 
-const toDef = (a: LifeArea): FacetDef => ({ ...a, sub: a.sub ?? '', Icon: AREA_ICONS[a.icon] ?? Sparkles })
+const toDef = (a: LifeArea): FacetDef => ({ ...a, sub: a.sub ?? '', Icon: AREA_ICONS[a.icon] ?? Sparkles, weight: a.weight ?? 0 })
 
 // Live bindings: every screen reads the current areas. Hidden (deleted) areas
 // stay in FACET_BY_ID so old goals and habits still render.
 export let FACETS: FacetDef[] = DEFAULT_FACETS
-export let FACET_BY_ID = Object.fromEntries(FACETS.map((f) => [f.id, f])) as Record<FacetId, FacetDef>
+/** id → area, with older area ids (Learning, Mind…) pointing at the area they folded into, so stray old data never breaks a screen. */
+const byId = (defs: FacetDef[]) => {
+  const map = Object.fromEntries(defs.map((f) => [f.id, f])) as Record<FacetId, FacetDef>
+  for (const [old, now] of Object.entries(LEGACY_AREA_MAP)) if (!map[old] && map[now]) map[old] = map[now]
+  return map
+}
+export let FACET_BY_ID = byId(FACETS)
 export let HOUR_FACETS = FACETS.filter((f) => f.metric === 'hours')
 export let GROWTH_FACETS = FACETS.filter((f) => f.growth)
 
@@ -79,7 +102,7 @@ export function setLifeAreas(areas: LifeArea[] | undefined) {
   const all = areas ? areas.map(toDef) : DEFAULT_FACETS
   const hidden = new Set((areas ?? []).filter((a) => a.hidden).map((a) => a.id))
   FACETS = all.filter((f) => !hidden.has(f.id))
-  FACET_BY_ID = Object.fromEntries([...DEFAULT_FACETS, ...all].map((f) => [f.id, f])) as Record<FacetId, FacetDef>
+  FACET_BY_ID = byId([...DEFAULT_FACETS, ...all])
   HOUR_FACETS = FACETS.filter((f) => f.metric === 'hours')
   GROWTH_FACETS = FACETS.filter((f) => f.growth)
 }
@@ -98,19 +121,25 @@ const minutesByFacet = (blocks: Block[]) => {
   return out
 }
 
-/**
- * Weekly hours a "Green week" implies: Ceiling share of an all-Ceiling week
- * plus Floor share of an all-Floor week, using the current templates.
- */
+const r15 = (m: number) => Math.round(m / 15) * 15
+
+/** What your usual (non-light) routine plans for an area on a weekday / weekend, in minutes. */
+export function plannedMinutes(data: AppData, id: FacetId, type: 'weekday' | 'weekend') {
+  const tk: TemplateKey = type === 'weekend' ? 'weekend-ceiling' : 'weekday-ceiling'
+  return minutesByFacet(data.templates[tk])[id] ?? 0
+}
+
+/** Daily goal (minutes) for an area: yours if set, else 70% of what the routine plans. */
+export function areaGoal(data: AppData, id: FacetId, type: 'weekday' | 'weekend') {
+  const own = FACET_BY_ID[id]?.goal?.[type]
+  return own ?? r15(plannedMinutes(data, id, type) * 0.7)
+}
+
+/** Weekly hours each area aims for: five weekday goals plus two weekend goals. */
 export function autoFacetTargets(data: AppData): Record<FacetId, number> {
-  const tpl = (k: TemplateKey) => minutesByFacet(data.templates[k])
-  const [wdc, wec, wdf, wef] = [tpl('weekday-ceiling'), tpl('weekend-ceiling'), tpl('weekday-floor'), tpl('weekend-floor')]
-  const { ceiling, floor } = data.settings.targets
   const out = {} as Record<FacetId, number>
   for (const f of FACETS) {
-    const weekC = 5 * (wdc[f.id] ?? 0) + 2 * (wec[f.id] ?? 0)
-    const weekF = 5 * (wdf[f.id] ?? 0) + 2 * (wef[f.id] ?? 0)
-    const mins = (ceiling / 7) * weekC + (floor / 7) * weekF
+    const mins = 5 * areaGoal(data, f.id, 'weekday') + 2 * areaGoal(data, f.id, 'weekend')
     out[f.id] = Math.round((mins / 60) * 2) / 2
   }
   return out

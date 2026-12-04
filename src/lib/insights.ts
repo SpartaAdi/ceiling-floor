@@ -1,7 +1,7 @@
-import type { AppData, DayLog, DayMode, FacetId } from '../types'
+import type { AppData, DayLog, DayResult, FacetId } from '../types'
+import { doneMinutes, isLogged, scoreDay } from './score'
 import { FACETS, FACET_BY_ID, GROWTH_FACETS, ADHERENCE_TARGET, blockMinutes, facetOfCategory, facetTargets, fmtH } from './facets'
 import { blockReport, effectiveStatus, weakest, type Timeframe } from './stats'
-import { dietAdherence } from './diet'
 import { DOW_SHORT, addDays, dowIndex, fromKey, toKey, weekDays, weekStartOf } from './time'
 
 /* ---------- Facet stats ---------- */
@@ -19,11 +19,11 @@ export interface FacetStat {
   score: number | null
 }
 
-const tracked = (d: DayLog) => !!d.mode || Object.values(d.habits).some(Boolean) || !!d.energy
+const tracked = (d: DayLog) => isLogged(d) || !!d.energy
 
 export function computeFacets(data: AppData, allDays: DayLog[]): Record<FacetId, FacetStat> {
   const out = {} as Record<FacetId, FacetStat>
-  const days = allDays.filter((d) => !d.off) // travel / sick days don't count for or against
+  const days = allDays.filter((d) => !d.off && d.pass !== 'light' && d.pass !== 'break') // days off don't count for or against
   for (const f of FACETS)
     out[f.id] = { id: f.id, plannedMin: 0, doneMin: 0, hours: 0, blockPct: null, habitPct: null, habitDone: 0, habitPossible: 0, score: null }
 
@@ -34,7 +34,7 @@ export function computeFacets(data: AppData, allDays: DayLog[]): Record<FacetId,
       if (!f || !status) continue
       const m = blockMinutes(b)
       out[f].plannedMin += m
-      if (status === 'completed') out[f].doneMin += m
+      if (status === 'completed') out[f].doneMin += doneMinutes(day, b)
     }
   }
 
@@ -46,12 +46,9 @@ export function computeFacets(data: AppData, allDays: DayLog[]): Record<FacetId,
     s.habitDone += trackedDays.filter((d) => d.habits[h.id]).length
   }
 
-  const diet = dietAdherence(data, days)
   for (const s of Object.values(out)) {
     s.hours = s.doneMin / 60
     s.blockPct = s.plannedMin ? Math.round((s.doneMin / s.plannedMin) * 100) : null
-    // Nutrition follows the meal plan when you log it (share of planned meals eaten as planned)
-    if (s.id === 'nutrition' && diet.pct !== null) s.blockPct = diet.pct
     s.habitPct = s.habitPossible ? Math.round((s.habitDone / s.habitPossible) * 100) : null
     const parts = [s.blockPct, s.habitPct].filter((x): x is number => x !== null)
     s.score = FACET_BY_ID[s.id].metric === 'hours' ? s.blockPct : parts.length ? Math.round(parts.reduce((a, b) => a + b) / parts.length) : null
@@ -143,28 +140,31 @@ export function weeklySeries(data: AppData, todayKey: string, n = 8): WeekPoint[
 export function weekdayProfile(days: DayLog[]) {
   const acc = DOW_SHORT.map((label) => ({ label, done: 0, planned: 0, days: 0 }))
   for (const d of days) {
-    if (!d.mode) continue
+    if (!isLogged(d)) continue
     const row = acc[dowIndex(d.date)]
     row.days++
     for (const b of d.blocks) {
       if (b.category === 'rest') continue
       const m = blockMinutes(b)
       row.planned += m
-      if (effectiveStatus(d, b.id) === 'completed') row.done += m
+      if (effectiveStatus(d, b.id) === 'completed') row.done += doneMinutes(d, b)
     }
   }
   return acc.map((r) => ({ label: r.label, days: r.days, pct: r.planned ? Math.round((r.done / r.planned) * 100) : null }))
 }
 
-export function modeComparison(data: AppData, days: DayLog[]) {
-  const by = (m: DayMode) => {
-    const list = days.filter((d) => d.mode === m)
+/** Growth hours and energy on Productive vs other days. */
+export function resultComparison(data: AppData, days: DayLog[]) {
+  const today = toKey(new Date())
+  const scored = days.filter((d) => isLogged(d) && d.date < today).map((d) => ({ d, r: scoreDay(data, d.date, today).result }))
+  const by = (r: DayResult) => {
+    const list = scored.filter((x) => x.r === r).map((x) => x.d)
     const growth = list.map((d) => growthHours(computeFacets(data, [d])))
     const energy = list.map((d) => d.energy).filter((e): e is number => !!e)
     const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y) / a.length : null)
     return { n: list.length, growth: avg(growth), energy: avg(energy), energyN: energy.length }
   }
-  return { ceiling: by('ceiling'), floor: by('floor'), miss: by('miss') }
+  return { productive: by('productive'), unproductive: by('unproductive'), missed: by('missed') }
 }
 
 /* ---------- Insight generator ---------- */
@@ -185,13 +185,14 @@ export function buildInsights(p: {
   const { data, days, prevDays, rangeDays } = p
   const out: Insight[] = []
   const cur = computeFacets(data, days)
-  const prev = prevDays && prevDays.some((d) => d.mode) ? computeFacets(data, prevDays) : null
-  const logged = days.filter((d) => d.mode).length
+  const prev = prevDays && prevDays.some(isLogged) ? computeFacets(data, prevDays) : null
+  const logged = days.filter(isLogged).length
 
   // Too little data for trustworthy verdicts
   if (logged < 3) return [{ tone: 'info', title: 'Log a few more days', sub: `${logged}/3 days logged • Insights unlock at 3`, weight: 1 }]
 
-  for (const f of FACETS) {
+  // Neutral areas (Office, Routine & Chores) don't make insights
+  for (const f of FACETS.filter((x) => x.weight > 0)) {
     const s = cur[f.id]
     const { status, expected } = facetStatus(f.id, s, rangeDays, data)
     if (status === 'no-data') continue
@@ -210,16 +211,16 @@ export function buildInsights(p: {
     }
   }
 
-  const mc = modeComparison(data, days)
-  if (mc.ceiling.n >= 2 && mc.floor.n >= 2 && mc.ceiling.growth !== null && mc.floor.growth !== null) {
-    const diff = mc.ceiling.growth - mc.floor.growth
-    if (diff >= 0.5) out.push({ tone: 'info', title: `Floor days cost ${fmtH(diff)}`, sub: 'Growth hours • Ceiling vs Floor day', weight: 1.5 })
+  const mc = resultComparison(data, days)
+  if (mc.productive.n >= 2 && mc.unproductive.n >= 2 && mc.productive.growth !== null && mc.unproductive.growth !== null) {
+    const diff = mc.productive.growth - mc.unproductive.growth
+    if (diff >= 0.5) out.push({ tone: 'info', title: `Productive days add ${fmtH(diff)} of growth`, sub: 'Growth hours • Productive vs other days', weight: 1.5 })
   }
-  const others = [mc.floor, mc.miss].filter((x) => x.energy !== null)
+  const others = [mc.unproductive, mc.missed].filter((x) => x.energy !== null)
   const otherN = others.reduce((a, x) => a + x.energyN, 0)
-  if (mc.ceiling.energy !== null && mc.ceiling.energyN >= 3 && otherN >= 2) {
+  if (mc.productive.energy !== null && mc.productive.energyN >= 3 && otherN >= 2) {
     const otherAvg = others.reduce((a, x) => a + (x.energy ?? 0) * x.energyN, 0) / otherN
-    out.push({ tone: 'info', title: `Energy ${mc.ceiling.energy.toFixed(1)} on Ceiling days`, sub: `vs ${otherAvg.toFixed(1)} on other days`, weight: 1.2 })
+    out.push({ tone: 'info', title: `Energy ${mc.productive.energy.toFixed(1)} on productive days`, sub: `vs ${otherAvg.toFixed(1)} on other days`, weight: 1.2 })
   }
 
   const worst = weakest(blockReport(days))[0]

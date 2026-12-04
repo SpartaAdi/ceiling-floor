@@ -8,7 +8,7 @@ import { BottomSheet, Card, cx } from './ui'
 
 const uid = () => `area-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const AREA_COLORS = ['#1D4ED8', '#0F9F8F', '#C2410C', '#65A30D', '#DB2777', '#0891B2', '#A16207', '#475569', '#38BDF8', '#22C55E', '#EAB308', '#EF4444']
-const label = 'mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400'
+const label = 'mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400'
 const chip = 'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium'
 const chipOn = 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand'
 const chipOff = 'border-slate-200 bg-white text-slate-600 dark:border-night-line dark:bg-night-card dark:text-slate-300'
@@ -61,11 +61,11 @@ export function LifeAreasEditor() {
             const Icon = AREA_ICONS[a.icon] ?? AREA_ICONS.sparkles
             return (
               <li key={a.id} className="flex min-h-16 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-2 py-2 dark:border-night-line dark:bg-night-card">
-                <div className="flex flex-col">
-                  <button aria-label={`Move ${a.label} up`} disabled={i === 0} onClick={() => move(a.id, -1)} className="flex h-6 min-h-6 w-8 items-center justify-center rounded-md text-slate-500 disabled:opacity-25">
+                <div className="flex">
+                  <button aria-label={`Move ${a.label} up`} disabled={i === 0} onClick={() => move(a.id, -1)} className="flex h-11 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-night">
                     <ChevronUp size={16} />
                   </button>
-                  <button aria-label={`Move ${a.label} down`} disabled={i === shown.length - 1} onClick={() => move(a.id, 1)} className="flex h-6 min-h-6 w-8 items-center justify-center rounded-md text-slate-500 disabled:opacity-25">
+                  <button aria-label={`Move ${a.label} down`} disabled={i === shown.length - 1} onClick={() => move(a.id, 1)} className="flex h-11 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-25 dark:hover:bg-night">
                     <ChevronDown size={16} />
                   </button>
                 </div>
@@ -216,12 +216,12 @@ function AreaForm({ initial, isNew, areas, onSave, onDelete }: { initial: LifeAr
               <button key={c.id} type="button" aria-pressed={on} onClick={() => toggleCat(c.id)} className={cx(chip, on ? chipOn : chipOff)} title={!on && other ? `Now in ${other.label}` : undefined}>
                 <span className="size-2 rounded-full" style={{ background: c.color }} />
                 {c.label}
-                {!on && other && <span className="text-[10px] opacity-75">in {other.label}</span>}
+                {!on && other && <span className="text-[11px] opacity-75">in {other.label}</span>}
               </button>
             )
           })}
         </div>
-        <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">Each category counts in one area • picking one here moves it • make new categories from any block</p>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Each category counts in one area • picking one here moves it • make new categories from any block</p>
       </div>
 
       {initial.metric === 'hours' || isNew ? (
@@ -239,7 +239,7 @@ function AreaForm({ initial, isNew, areas, onSave, onDelete }: { initial: LifeAr
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-brand dark:text-white">Weekly target</p>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   {target === undefined ? 'Auto from your templates' : (
                     <button type="button" onClick={() => setFacetTarget(a.id, undefined)} className="font-semibold text-brand underline dark:text-accent">
                       Reset to auto • {fmtH(auto)}
@@ -248,11 +248,11 @@ function AreaForm({ initial, isNew, areas, onSave, onDelete }: { initial: LifeAr
                 </p>
               </div>
               <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1 dark:bg-night">
-                <button type="button" aria-label="Decrease weekly target" disabled={value <= 0} onClick={() => setFacetTarget(a.id, value - 1)} className="flex size-9 min-h-9 min-w-9 items-center justify-center rounded-full bg-white text-brand shadow-sm disabled:opacity-30 dark:bg-night-card dark:text-white">
+                <button type="button" aria-label="Decrease weekly target" disabled={value <= 0} onClick={() => setFacetTarget(a.id, value - 1)} className="flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white text-ink dark:border-night-line disabled:opacity-30 dark:bg-night-card dark:text-white">
                   <Minus size={15} />
                 </button>
                 <span className="w-14 text-center text-sm font-bold tabular-nums text-brand dark:text-white">{fmtH(value)}</span>
-                <button type="button" aria-label="Increase weekly target" onClick={() => setFacetTarget(a.id, value + 1)} className="flex size-9 min-h-9 min-w-9 items-center justify-center rounded-full bg-white text-brand shadow-sm dark:bg-night-card dark:text-white">
+                <button type="button" aria-label="Increase weekly target" onClick={() => setFacetTarget(a.id, value + 1)} className="flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white text-ink dark:border-night-line dark:bg-night-card dark:text-white">
                   <Plus size={15} />
                 </button>
               </div>

@@ -74,12 +74,12 @@ export const defaultTemplates = (): Record<TemplateKey, Block[]> => ({
 })
 
 export const defaultHabits = (): Habit[] => [
-  { id: 'meds', label: 'Meds', kind: 'daily', evening: true, facet: 'health' },
-  { id: 'triphala', label: 'Triphala', kind: 'daily', nudgeAfter: '19:30', facet: 'health' },
-  { id: 'steam', label: 'Steam', kind: 'daily', evening: true, facet: 'health' },
-  { id: 'brush', label: 'Brush', kind: 'daily', evening: true, facet: 'health' },
-  { id: 'eatright', label: 'Eat Right', kind: 'daily', facet: 'nutrition' },
-  { id: 'sleep', label: 'Slept on time', kind: 'daily', facet: 'sleep' },
+  { id: 'meds', label: 'Meds', kind: 'daily', evening: true, facet: 'fitness' },
+  { id: 'triphala', label: 'Triphala', kind: 'daily', nudgeAfter: '19:30', facet: 'fitness' },
+  { id: 'steam', label: 'Steam', kind: 'daily', evening: true, facet: 'fitness' },
+  { id: 'brush', label: 'Brush', kind: 'daily', evening: true, facet: 'fitness' },
+  { id: 'eatright', label: 'Eat right', kind: 'daily', facet: 'fitness' },
+  { id: 'sleep', label: 'Slept on time', kind: 'daily', facet: 'fitness' },
   { id: 'exercise', label: 'Exercise', kind: 'daily', facet: 'fitness' },
   { id: 'besan', label: 'Besan Scrub', kind: 'weekly' },
   { id: 'oiling', label: 'Oiling', kind: 'weekly' },
@@ -90,6 +90,7 @@ export const defaultSettings = (): Settings => ({
   theme: 'system',
   facetTargets: {},
   addedHabits: ['exercise', 'sleep'],
+  areasVersion: 2,
 })
 
 /** From the user's Daily High-Protein Meal Cheat Sheet. Options are made of foods so estimates scale with quantity. */
@@ -221,10 +222,10 @@ export const createDefaultData = (): AppData => ({
 })
 
 export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
-  'weekday-ceiling': 'Weekday Ceiling',
-  'weekday-floor': 'Weekday Floor',
-  'weekend-ceiling': 'Weekend Ceiling',
-  'weekend-floor': 'Weekend Floor',
+  'weekday-ceiling': 'Weekday',
+  'weekday-floor': 'Light weekday',
+  'weekend-ceiling': 'Weekend',
+  'weekend-floor': 'Light weekend',
 }
 
 /** Built-in categories. Colours are hex so your own categories render the same way. */

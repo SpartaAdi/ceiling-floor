@@ -1,6 +1,7 @@
 import { toMin } from '../lib/time'
 import type { AppData, Block, TemplateKey } from '../types'
 import { createDefaultData, upgradeMealPlan } from '../data/defaults'
+import { LEGACY_AREA_MAP, defaultLifeAreas } from '../lib/facets'
 
 /**
  * Storage adapter contract. Async on purpose so a remote backend
@@ -86,6 +87,8 @@ export function normalize(input: unknown): AppData {
   }
   if (input.version !== 2) migrateToV2(out)
   fixOvernightSleep(out)
+  migrateDayModes(out)
+  if (((settingsIn.areasVersion as number | undefined) ?? 1) < 2) migrateToScoredAreas(out)
   // Newer default habits appear once for existing users (deleting them afterwards sticks)
   for (const id of ['exercise', 'sleep']) {
     const added = out.settings.addedHabits ?? []
@@ -130,6 +133,52 @@ export function fixOvernightSleep(d: AppData) {
 function sleepToHabit(d: AppData) {
   for (const k of Object.keys(d.templates) as TemplateKey[]) d.templates[k] = d.templates[k].filter((b) => b.category !== 'rest')
   for (const g of d.goals) if (g.facet === 'sleep' && g.kind === 'sessions') Object.assign(g, { kind: 'habit', habitId: 'sleep' })
+}
+
+/**
+ * Ceiling / Floor / Miss → automatic scoring. A Floor day becomes a Light
+ * routine day, a Miss stays Missed (your call back then), and every day you
+ * had logged counts as seen. Idempotent, so older synced copies convert too.
+ */
+export function migrateDayModes(d: AppData) {
+  for (const day of Object.values(d.days)) {
+    if (!day) continue
+    if (day.mode) {
+      if (day.mode === 'floor') day.light = true
+      if (day.mode === 'miss' && !day.result) day.result = 'missed'
+      day.confirmed = true
+      delete day.mode
+    }
+    if (day.plan) {
+      if (day.plan === 'floor') day.light = true
+      delete day.plan
+    }
+  }
+}
+
+/**
+ * Eight life areas → three scored ones (Work & Growth, Fitness & Care, Family
+ * & Chill) plus Office and Routine & Chores, which are tracked but not scored.
+ * Habits, goals and week priorities move to the area their old one folded into.
+ * Areas you created yourself are kept (not scored until you give them a weight).
+ */
+export function migrateToScoredAreas(d: AppData) {
+  const map = (id?: string) => (id && LEGACY_AREA_MAP[id]) || id
+  const custom = (d.settings.lifeAreas ?? []).filter((a) => !(a.id in LEGACY_AREA_MAP) && !['office', 'chores'].includes(a.id) && !a.hidden)
+  if (custom.length) {
+    const taken = new Set(custom.flatMap((a) => a.categories))
+    d.settings.lifeAreas = [...defaultLifeAreas().map((a) => ({ ...a, categories: a.categories.filter((c) => !taken.has(c)) })), ...custom.map((a) => ({ ...a, weight: 0 }))]
+  } else delete d.settings.lifeAreas
+  for (const h of d.habits) if (h.facet) h.facet = map(h.facet)
+  for (const g of d.goals) g.facet = map(g.facet)!
+  for (const c of d.settings.categories ?? []) if (c.facet) c.facet = map(c.facet)
+  for (const w of Object.values(d.weeks)) {
+    if (!w?.plan) continue
+    const seen = new Set<string>()
+    w.plan.priorities = w.plan.priorities.map((p) => ({ ...p, facet: map(p.facet)! })).filter((p) => !seen.has(p.facet) && !!seen.add(p.facet))
+  }
+  d.settings.facetTargets = {}
+  d.settings.areasVersion = 2
 }
 
 /** v1 → v2: Reading gets its own category; habits gain facets; Eat Right added. */

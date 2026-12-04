@@ -1,3 +1,4 @@
+import { RESULT_LABEL, isLogged, scoreDay } from './score'
 import type { AppData } from '../types'
 import type { Tab } from '../components/Sidebar'
 import { TABS } from '../components/Sidebar'
@@ -71,7 +72,7 @@ export function searchAll(data: AppData, query: string, today: string): SearchHi
   const day = parseDay(query, today)
   if (day) {
     const d = data.days[day]
-    hits.push({ id: `day-${day}`, group: 'Days', title: fmtLong(day), sub: d?.mode ? `${d.mode[0].toUpperCase()}${d.mode.slice(1)} day` : day > today ? 'Plan this day' : 'Not logged', action: { kind: 'day', date: day } })
+    hits.push({ id: `day-${day}`, group: 'Days', title: fmtLong(day), sub: day > today ? 'Plan this day' : isLogged(d) ? `${RESULT_LABEL[scoreDay(data, day, today).result]} day` : day === today ? 'Not started' : 'Not logged', action: { kind: 'day', date: day } })
   }
 
   if (q.length >= 2) {

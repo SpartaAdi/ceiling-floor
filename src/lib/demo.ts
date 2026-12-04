@@ -101,9 +101,9 @@ export function withDemoData(data: AppData, todayKey: string): AppData {
   const goals: Goal[] = [
     { id: 'demo-g1', facet: 'deep', title: 'Deep work 20h', kind: 'hours', target: 20, period: 'week', createdAt: start, demo: true },
     { id: 'demo-g2', facet: 'fitness', title: 'Gym 5x', kind: 'sessions', target: 5, period: 'week', createdAt: start, demo: true },
-    { id: 'demo-g3', facet: 'nutrition', title: 'Eat right 6 days', kind: 'habit', habitId: 'eatright', target: 6, period: 'week', createdAt: start, demo: true },
-    { id: 'demo-g4', facet: 'learning', title: 'Finish 2 books', kind: 'manual', target: 2, period: 'month', manual: { [monthKey]: 1 }, createdAt: start, demo: true },
-    { id: 'demo-g5', facet: 'mind', title: 'Meditate 24 days', kind: 'sessions', target: 24, period: 'month', createdAt: start, demo: true },
+    { id: 'demo-g3', facet: 'fitness', title: 'Eat right 6 days', kind: 'habit', habitId: 'eatright', target: 6, period: 'week', createdAt: start, demo: true },
+    { id: 'demo-g4', facet: 'deep', title: 'Finish 2 books', kind: 'manual', target: 2, period: 'month', manual: { [monthKey]: 1 }, createdAt: start, demo: true },
+    { id: 'demo-g5', facet: 'family', title: 'Family time 10h', kind: 'hours', target: 10, period: 'week', createdAt: start, demo: true },
   ]
   next.goals = [...next.goals.filter((g) => !g.demo), ...goals]
 
@@ -125,8 +125,8 @@ export function withDemoData(data: AppData, todayKey: string): AppData {
   const tw = (next.weeks[thisWeek] ??= { weekStart: thisWeek, care: {} })
   tw.plan ??= {
     priorities: [
-      { facet: 'deep', note: 'Ship GoML module' },
-      { facet: 'learning', note: 'Read 20 min daily' },
+      { facet: 'deep', note: 'Ship GoML module • Read 20 min daily' },
+      { facet: 'fitness', note: 'Gym 5 days' },
     ],
     demo: true,
   }

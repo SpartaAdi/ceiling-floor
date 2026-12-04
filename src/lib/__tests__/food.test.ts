@@ -5,7 +5,7 @@ import { dayN, foodN, mealN, rangeStatus } from '../nutrition'
 import { daySummary, mealState, offPlanEntries, syncEatRight, syncExercise } from '../diet'
 import { mergeData, stampChanges } from '../../sync/merge'
 import { foodFromRecipe, foodLike, recipePerServing, SERVE_UNITS } from '../myFoods'
-import { applyDayMode } from '../dayLogic'
+import { ensureSnapshot } from '../dayLogic'
 import { normalize } from '../../services/storageService'
 import { defaultMealPlan, upgradeMealPlan } from '../../data/defaults'
 import { MON, fresh } from './helpers'
@@ -132,7 +132,7 @@ describe('plan adherence with multi-select and typed foods', () => {
 describe('Exercise auto-habit', () => {
   it('ticks when any fitness block is done, unticks when they are all missed', () => {
     const d = fresh()
-    applyDayMode(d, MON, 'ceiling')
+    ensureSnapshot(d, MON)
     syncExercise(d, MON)
     expect(d.days[MON].habits.exercise).toBe(false) // nothing ticked yet = not done
     const gym = d.days[MON].blocks.find((b) => b.category === 'fitness')!

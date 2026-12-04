@@ -1,4 +1,4 @@
-import type { AppData, Block, BlockStatus, DayLog, DayMode, OffDay } from '../types'
+import type { AppData, Block, BlockStatus, DayLog, DayResult, OffDay, PassKind } from '../types'
 import { templateFor, toMin } from './time'
 
 /** Pure mutations on a draft AppData. The store clones before calling these. */
@@ -6,11 +6,11 @@ import { templateFor, toMin } from './time'
 export const ensureDay = (d: AppData, date: string): DayLog =>
   (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: Date.now() })
 
-/** Snapshot the preview (the planned mode, else Ceiling) so pre-mode logs and day edits have blocks to attach to. */
+/** Snapshot the day's routine (usual or light) so ticks and day edits have blocks to attach to. */
 export function ensureSnapshot(d: AppData, date: string): DayLog {
   const day = ensureDay(d, date)
   if (!day.blocks.length && !day.custom) {
-    const tk = templateFor(date, day.mode ?? day.plan ?? 'ceiling')
+    const tk = templateFor(date, !!day.light)
     day.blocks = structuredClone(d.templates[tk])
     day.template = tk
   }
@@ -18,37 +18,58 @@ export function ensureSnapshot(d: AppData, date: string): DayLog {
 }
 
 /**
- * Set a day mode: snapshot that mode's template. Blocks start unticked
- * (not done until you tick them — or use "All ✓"); a Miss day marks them ✕.
- * Ticks made before any mode was picked are kept when they were made
- * against the same template.
+ * Switch a day between your usual and your Light routine. Blocks you added
+ * yourself (and their ticks) stay; a day you planned yourself keeps its blocks.
  */
-export function applyDayMode(d: AppData, date: string, mode: DayMode) {
+export function setDayLight(d: AppData, date: string, light: boolean) {
   const day = ensureDay(d, date)
-  const tk = templateFor(date, mode)
-  if (day.custom) {
-    // Your own plan for this day: keep its blocks and ticks, only the mode changes
-    day.mode = mode
-    delete day.off
-    if (mode === 'miss') for (const b of day.blocks) day.statuses[b.id] ??= 'missed'
-    if (mode !== 'miss') delete day.missReason
-    day.updatedAt = Date.now()
-    return
+  if (light) day.light = true
+  else delete day.light
+  if (day.pass === 'light' && !light) delete day.pass
+  if (!day.custom && (day.blocks.length || day.template)) {
+    const tk = templateFor(date, light)
+    const adhoc = day.blocks.filter((b) => b.adhoc)
+    const keep = Object.fromEntries(adhoc.filter((b) => day.statuses[b.id]).map((b) => [b.id, day.statuses[b.id]]))
+    day.blocks = sortByStart([...structuredClone(d.templates[tk]), ...adhoc])
+    day.template = tk
+    day.statuses = keep
+    if (day.minutes) {
+      for (const id of Object.keys(day.minutes)) if (!keep[id]) delete day.minutes[id]
+      if (!Object.keys(day.minutes).length) delete day.minutes
+    }
   }
-  const keep = !day.mode && day.template === tk ? day.statuses : {}
-  // Blocks you quick-added on the day survive a mode change, with their ticks
-  const adhoc = day.blocks.filter((b) => b.adhoc)
-  const adhocStatus = Object.fromEntries(adhoc.filter((b) => day.statuses[b.id]).map((b) => [b.id, day.statuses[b.id]]))
-  day.blocks = sortByStart([...structuredClone(d.templates[tk]), ...adhoc])
-  day.template = tk
-  day.mode = mode
-  delete day.off
-  day.statuses = {}
-  for (const b of day.blocks) {
-    const s: BlockStatus | undefined = adhocStatus[b.id] ?? keep[b.id] ?? (mode === 'miss' && !b.adhoc ? 'missed' : undefined)
-    if (s) day.statuses[b.id] = s
-  }
-  if (mode !== 'miss') delete day.missReason
+  day.updatedAt = Date.now()
+}
+
+/** Mark a block done (optionally only part of it) or missed. */
+export function setBlockDone(d: AppData, date: string, blockId: string, status: BlockStatus, minutes?: number) {
+  const day = ensureSnapshot(d, date)
+  day.statuses[blockId] = status
+  const mins = { ...day.minutes }
+  if (status === 'completed' && minutes !== undefined) mins[blockId] = minutes
+  else delete mins[blockId]
+  if (Object.keys(mins).length) day.minutes = mins
+  else delete day.minutes
+  day.updatedAt = Date.now()
+}
+
+/** Your own verdict for a day (undefined = back to the automatic one). Either way it counts as seen. */
+export function setDayResult(d: AppData, date: string, result: DayResult | undefined) {
+  const day = ensureDay(d, date)
+  if (result) day.result = result
+  else delete day.result
+  day.confirmed = true
+  day.updatedAt = Date.now()
+}
+
+/** Spend (or give back) a reward on a day. A light pass also switches the day to the Light routine. */
+export function setDayPass(d: AppData, date: string, pass: PassKind | undefined) {
+  const day = ensureDay(d, date)
+  const was = day.pass
+  if (pass) day.pass = pass
+  else delete day.pass
+  if (pass === 'light' && !day.light) setDayLight(d, date, true)
+  if (!pass && was === 'light' && day.light) setDayLight(d, date, false)
   day.updatedAt = Date.now()
 }
 
@@ -59,9 +80,7 @@ export function setDayOff(d: AppData, date: string, off: OffDay | undefined) {
   const day = ensureDay(d, date)
   if (off) {
     day.off = off
-    delete day.mode
-    delete day.plan
-    delete day.missReason
+    delete day.pass
   } else delete day.off
   day.updatedAt = Date.now()
 }
@@ -80,6 +99,7 @@ export function removeDayBlock(d: AppData, date: string, id: string) {
   const was = day.blocks.find((b) => b.id === id)
   day.blocks = day.blocks.filter((b) => b.id !== id)
   delete day.statuses[id]
+  if (day.minutes) delete day.minutes[id]
   if (was && !was.adhoc) day.custom = true
   day.updatedAt = Date.now()
 }
@@ -118,11 +138,11 @@ export function clearDayBlocks(d: AppData, date: string) {
 export function resetDayToRoutine(d: AppData, date: string) {
   const day = ensureDay(d, date)
   delete day.custom
-  const mode = day.mode
+  delete day.minutes
   day.blocks = []
   day.statuses = {}
   day.template = undefined
-  if (mode) applyDayMode(d, date, mode)
+  ensureSnapshot(d, date)
   day.updatedAt = Date.now()
 }
 
@@ -135,22 +155,3 @@ export function copyMeals(d: AppData, from: string, to: string) {
   day.updatedAt = Date.now()
 }
 
-export function resetDayLog(d: AppData, date: string) {
-  const day = d.days[date]
-  if (!day) return
-  day.mode = undefined
-  day.template = undefined
-  day.blocks = []
-  day.statuses = {}
-  delete day.missReason
-  delete day.plan // otherwise today's plan would re-apply immediately
-  day.updatedAt = Date.now()
-}
-
-/** Plan (or clear) a mode for a future day without logging anything. */
-export function setDayPlan(d: AppData, date: string, mode: DayMode | undefined) {
-  const day = ensureDay(d, date)
-  if (mode) day.plan = mode
-  else delete day.plan
-  day.updatedAt = Date.now()
-}

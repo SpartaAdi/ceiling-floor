@@ -1,5 +1,10 @@
 import type { Food } from './data/foods'
+/** Legacy (before auto-scoring): the day mode you picked by hand. Read only by the migration. */
 export type DayMode = 'ceiling' | 'floor' | 'miss'
+/** How a day went, scored automatically from what you did (you can change it). */
+export type DayResult = 'productive' | 'unproductive' | 'missed'
+/** Rewards you spend on a day: light = Light routine that doesn't count, break = day fully off, cheat = diet slack */
+export type PassKind = 'light' | 'break' | 'cheat'
 export type DayType = 'weekday' | 'weekend'
 export type TemplateKey = 'weekday-ceiling' | 'weekday-floor' | 'weekend-ceiling' | 'weekend-floor'
 export type BlockStatus = 'completed' | 'missed'
@@ -50,6 +55,10 @@ export interface LifeArea {
   /** Key into AREA_ICONS */
   icon: string
   hidden?: boolean
+  /** Share of the day score (0 or missing = tracked, not scored) */
+  weight?: number
+  /** Daily goal in minutes (missing = 70% of what your routine plans) */
+  goal?: { weekday?: number; weekend?: number }
 }
 
 export interface Block {
@@ -90,9 +99,20 @@ export type OffDay = 'travel' | 'sick'
 
 export interface DayLog {
   date: string // YYYY-MM-DD
+  /** Legacy hand-picked mode (migrated to `light` / `result` on load) */
   mode?: DayMode
-  /** Mode chosen in advance for a future day; auto-applied when the day arrives */
+  /** Legacy planned mode for a future day (migrated to `light`) */
   plan?: DayMode
+  /** This day follows the Light routine (the old Floor routine) */
+  light?: boolean
+  /** Your own verdict when you changed the automatic one */
+  result?: DayResult
+  /** You saw and agreed with (or changed) this day's result the next morning */
+  confirmed?: boolean
+  /** Minutes actually done for blocks you only partly finished (block id → minutes) */
+  minutes?: Record<string, number>
+  /** A reward spent on this day */
+  pass?: PassKind
   /** You planned this day yourself (edited, moved, cleared blocks): picking a mode keeps your blocks */
   custom?: boolean
   /** A day off your routine: doesn't count against the week, streaks or diet */
@@ -172,6 +192,7 @@ export interface Goal {
   demo?: boolean
 }
 
+/** Weekly targets. `ceiling` = Productive days for a Green week, `miss` = Missed days allowed. `floor` is unused (legacy). */
 export interface Targets {
   ceiling: number
   floor: number
@@ -202,6 +223,17 @@ export interface Settings {
   hiddenCategories?: string[]
   /** Dashboard widget layout (synced, so it matches on every device) */
   dashboard?: DashboardLayout
+  /** Day score rules (missing = 70% and a third of each area) */
+  scoring?: ScoringRules
+  /** Version of the life-area layout (2 = scored areas) */
+  areasVersion?: number
+}
+
+export interface ScoringRules {
+  /** Day score (0–100) needed for a Productive day */
+  threshold: number
+  /** Every scored area must reach this share of its goal (0–1) */
+  minShare: number
 }
 
 export type WidgetId = 'kpis' | 'facets' | 'goals' | 'insights' | 'trend' | 'calendar' | 'habits' | 'weekday' | 'mix' | 'wins' | 'blocks' | 'patterns'
@@ -214,6 +246,8 @@ export interface DashboardLayout {
   hidden: WidgetId[]
   /** Unpinned widgets move up when they need attention */
   smart: boolean
+  /** Layout version (2 = minimal default) */
+  v?: number
 }
 
 /** Bookkeeping for cross-device sync (set automatically, never by hand). */

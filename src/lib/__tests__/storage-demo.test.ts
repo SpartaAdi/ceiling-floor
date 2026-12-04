@@ -23,7 +23,7 @@ describe('normalize + migration', () => {
     expect(d.templates['weekday-ceiling'][0].category).toBe('learning')
     expect(d.days['2026-11-16'].blocks[0].category).toBe('learning')
     expect(d.habits.map((h) => h.id)).toEqual(['meds', 'brush', 'eatright', 'sleep', 'exercise', 'besan'])
-    expect(d.habits[0].facet).toBe('health')
+    expect(d.habits[0].facet).toBe('fitness') // essentials count toward Fitness & Care
     expect(d.settings.targets).toEqual({ ceiling: 4, floor: 2, miss: 0 })
     expect(d.settings.theme).toBe('dark')
     expect(d.goals).toEqual([])
@@ -35,7 +35,7 @@ describe('normalize + migration', () => {
   })
   it('round-trips current data unchanged', () => {
     const d = fresh()
-    logDay(d, '2026-11-16', 'floor')
+    logDay(d, '2026-11-16', 'light')
     expect(normalize(JSON.parse(JSON.stringify(d)))).toEqual(JSON.parse(JSON.stringify(d)))
   })
 })
@@ -54,7 +54,7 @@ describe('demo data', () => {
   })
   it('removing demo keeps real logs, goals and reviews', () => {
     const d = fresh()
-    logDay(d, today, 'ceiling')
+    logDay(d, today, 'usual')
     d.goals.push({ id: 'mine', facet: 'deep', title: 'Mine', kind: 'hours', target: 5, period: 'week', createdAt: today })
     const lastWeek = addDays(weekStartOf(today), -14)
     d.weeks[lastWeek] = { weekStart: lastWeek, care: {}, review: { rating: 5, completedAt: 1 } }

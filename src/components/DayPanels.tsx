@@ -3,6 +3,7 @@ import { ArrowRight, CloudRain, Crosshair, Heart, Hourglass, Lightbulb, Moon, Sp
 import type { Block, DayLog, FacetId, Reflection } from '../types'
 import { HOUR_FACETS, blockMinutes, facetOfCategory, fmtH } from '../lib/facets'
 import { effectiveStatus } from '../lib/stats'
+import { doneMinutes } from '../lib/score'
 import { endMin, fmt12, fmtLong, nowMin, overnight, toMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { EditAreasLink } from '../nav'
@@ -29,7 +30,7 @@ export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNigh
   const m = !today && carried ? clock + 1440 : clock
   const next = blocks.find((b) => toMin(b.start) > clock)
   return (
-    <section aria-label="Now and next" className="overflow-hidden rounded-2xl bg-brand text-white shadow-lg shadow-brand/20 dark:bg-brand-2">
+    <section aria-label="Now and next" className="overflow-hidden rounded-2xl bg-brand text-white dark:border dark:border-night-line dark:bg-night-card">
       {focus && (
         <div className="flex items-center gap-2 border-b border-white/10 bg-white/5 px-4 py-2 text-xs">
           <Crosshair size={14} className="shrink-0 text-accent" />
@@ -45,11 +46,11 @@ export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNigh
           </span>
           <button
             onClick={() => setHabit(lastNightDate, 'sleep', true)}
-            className="h-9 min-h-9 rounded-lg bg-ceiling-solid px-3 text-xs font-bold text-white"
+            className="h-11 rounded-lg bg-white px-3 text-xs font-semibold text-brand"
           >
             Yes, on time
           </button>
-          <button onClick={() => setHabit(lastNightDate, 'sleep', false)} className="h-9 min-h-9 rounded-lg bg-white/10 px-3 text-xs font-bold text-white hover:bg-white/15">
+          <button onClick={() => setHabit(lastNightDate, 'sleep', false)} className="h-11 rounded-lg bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/15">
             Late
           </button>
         </div>
@@ -58,12 +59,12 @@ export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNigh
         {cur ? (
           <>
             <div className="flex items-center justify-between">
-              <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold tracking-wider text-brand">NOW</span>
+              <span className="text-xs font-medium text-accent">Now</span>
               <span className="font-mono text-xs text-white/60">
                 {fmt12(cur.start)} – {fmt12(cur.end, true)}
               </span>
             </div>
-            <h2 className="mt-2 text-xl font-bold">{cur.title}</h2>
+            <h2 className="mt-1 text-xl font-semibold">{cur.title}</h2>
             <p className="text-sm text-white/60">{cur.details}</p>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
@@ -75,13 +76,13 @@ export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNigh
           </>
         ) : next ? (
           <>
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">Between blocks</span>
-            <h2 className="mt-1 text-xl font-bold">Day starts soon</h2>
+            <span className="text-xs font-semibold text-white/50">Between blocks</span>
+            <h2 className="mt-1 text-xl font-semibold">Day starts soon</h2>
           </>
         ) : (
           <>
             <Moon size={20} className="text-accent" />
-            <h2 className="mt-1 text-xl font-bold">Day complete</h2>
+            <h2 className="mt-1 text-xl font-semibold">Day complete</h2>
             <p className="text-sm text-white/60">Log blocks • Reflect • Rest</p>
           </>
         )}
@@ -107,7 +108,7 @@ export function DayFacets({ day, blocks, future = false }: { day?: DayLog; block
     if (!f) continue
     const mins = blockMinutes(b)
     planned[f] = (planned[f] ?? 0) + mins
-    if (day && effectiveStatus(day, b.id) === 'completed') done[f] = (done[f] ?? 0) + mins
+    if (day && effectiveStatus(day, b.id) === 'completed') done[f] = (done[f] ?? 0) + doneMinutes(day, b)
   }
   const rows = HOUR_FACETS.filter((f) => planned[f.id])
   const growthDone = rows.filter((f) => f.growth).reduce((a, f) => a + (done[f.id] ?? 0), 0) / 60
@@ -116,12 +117,12 @@ export function DayFacets({ day, blocks, future = false }: { day?: DayLog; block
     <Card>
       <SectionHead
         icon={<Hourglass size={17} />}
-        title={future ? 'Planned Time' : 'Time Invested'}
+        title={future ? 'Planned time' : 'Time invested'}
         sub={future ? 'What this plan gives each area' : 'Done vs planned • This day'}
         right={
           <p className="shrink-0 text-right">
-            <span className="text-xl font-bold tabular-nums text-brand dark:text-white">{fmtH(future ? growthPlan : growthDone)}</span>
-            <span className="block text-[11px] text-slate-600 dark:text-slate-400">{future ? 'growth planned' : `of ${fmtH(growthPlan)} growth`}</span>
+            <span className="text-xl font-semibold tabular-nums text-ink dark:text-white">{fmtH(future ? growthPlan : growthDone)}</span>
+            <span className="block text-xs text-slate-600 dark:text-slate-400">{future ? 'growth planned' : `of ${fmtH(growthPlan)} growth`}</span>
           </p>
         }
       />
@@ -193,14 +194,14 @@ export function ReflectionCard({ date, day }: { date: string; day?: DayLog }) {
               aria-checked={active}
               onClick={() => setEnergy(date, active ? undefined : v)}
               className={cx(
-                'flex min-h-12 flex-col items-center justify-center rounded-xl border-2 text-xs font-semibold transition-colors',
+                'flex min-h-12 flex-col items-center justify-center rounded-xl border text-xs font-medium transition-colors',
                 active
                   ? 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand'
                   : 'border-slate-200 text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-400',
               )}
             >
-              <span className="text-base font-bold leading-none">{v}</span>
-              <span className="mt-0.5 text-[10px]">{label}</span>
+              <span className="text-base font-semibold leading-none">{v}</span>
+              <span className="mt-0.5 text-[11px]">{label}</span>
             </button>
           )
         })}
@@ -250,9 +251,7 @@ function WriteDialog({
 }
 
 const SHORTCUTS: [string[], string][] = [
-  [['C'], 'Ceiling day'],
-  [['F'], 'Floor day'],
-  [['M'], 'Miss day'],
+  [['L'], 'Light day on or off'],
   [['←', '→'], 'Previous • Next day'],
   [['T'], 'Jump to today'],
   [['1', '2', '3'], 'Today • Dashboard • Goals'],

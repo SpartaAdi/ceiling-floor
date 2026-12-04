@@ -82,7 +82,7 @@ export function Sidebar({
         {!collapsed && (
           <div className="min-w-0 flex-1 leading-tight">
             <p className="text-[15px] font-bold">Ceiling • Floor</p>
-            <p className="text-[11px] text-white/60">Daily system</p>
+            <p className="text-xs text-white/60">Daily system</p>
           </div>
         )}
         <button
@@ -117,17 +117,17 @@ export function Sidebar({
               {!collapsed && (
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">{label}</span>
-                  <span className="block truncate text-[11px] text-white/60">{sub}</span>
+                  <span className="block truncate text-xs text-white/60">{sub}</span>
                 </span>
               )}
               {badges[id] ? (
                 collapsed ? (
                   <span className="absolute right-2 top-2 size-2.5 rounded-full bg-accent" aria-label={badges[id]} />
                 ) : (
-                  <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-brand">{badges[id]}</span>
+                  <span className="rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-bold text-brand">{badges[id]}</span>
                 )
               ) : (
-                !collapsed && <span className="font-mono text-[10px] text-white/50 opacity-0 transition-opacity group-hover:opacity-100">{key}</span>
+                !collapsed && <span className="font-mono text-[11px] text-white/50 opacity-0 transition-opacity group-hover:opacity-100">{key}</span>
               )}
             </button>
           )
@@ -149,7 +149,7 @@ export function Sidebar({
           {!collapsed && (
             <>
               Search
-              <span className="ml-auto rounded border border-white/20 px-1.5 font-mono text-[10px]">⌘K</span>
+              <span className="ml-auto rounded border border-white/20 px-1.5 font-mono text-[11px]">⌘K</span>
             </>
           )}
         </button>
@@ -166,12 +166,12 @@ export function Sidebar({
           {!collapsed && (
             <>
               Shortcuts
-              <span className="ml-auto rounded border border-white/20 px-1.5 font-mono text-[10px]">?</span>
+              <span className="ml-auto rounded border border-white/20 px-1.5 font-mono text-[11px]">?</span>
             </>
           )}
         </button>
         <ThemeSwitch theme={data.settings.theme} setTheme={setTheme} vertical={collapsed} />
-        {!collapsed && <p className="px-1 text-[10px] text-white/50">Local-first • Works offline</p>}
+        {!collapsed && <p className="px-1 text-[11px] text-white/50">Local-first • Works offline</p>}
       </div>
     </aside>
   )
