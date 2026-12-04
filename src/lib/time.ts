@@ -1,4 +1,4 @@
-import type { DayMode, DayType, TemplateKey } from '../types'
+import type { DayType, TemplateKey } from '../types'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -34,9 +34,8 @@ export const isWeekend = (key: string) => {
 export const dayTypeOf = (key: string): DayType => (isWeekend(key) ? 'weekend' : 'weekday')
 
 /** Routine for a day: the usual one, or the Light one (`true`; old 'floor' mode also means light). */
-export const templateFor = (key: string, light: boolean | DayMode = false): TemplateKey => {
-  const t = dayTypeOf(key)
-  return light === true || light === 'floor' ? `${t}-floor` : `${t}-ceiling`
+export const templateFor = (key: string): TemplateKey => {
+  return dayTypeOf(key)
 }
 
 /** Minutes since midnight. "23:59" is treated as end of day (1440). */

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { IPHONE, lightDay, phoneNav, timeline, watchErrors } from './fixtures'
+import { IPHONE, NOT_COUNTED, dayOption, phoneNav, scoreCard, timeline, watchErrors } from './fixtures'
 import { fakeSupabase } from './fakeSupabase'
 
 // Runs in the "sync" project: the app built with sync on, against an in-memory Supabase.
@@ -27,7 +27,7 @@ test('Mac and iPhone stay in sync through the cloud', async ({ browser }) => {
   watchErrors(mac, errors)
   watchErrors(phone, errors)
 
-  // --- Mac: create the account, then make today a light day
+  // --- Mac: create the account, then mark today as a day that doesn't count
   await mac.goto('/')
   await expect(mac.getByRole('heading', { level: 1 })).toBeVisible()
   await mac.keyboard.press('6')
@@ -40,9 +40,9 @@ test('Mac and iPhone stay in sync through the cloud', async ({ browser }) => {
   await expect(mac.getByRole('complementary', { name: 'Sidebar' }).getByRole('status')).toContainText('Synced')
 
   await mac.keyboard.press('1')
-  await mac.keyboard.press('l')
-  await expect(lightDay(mac)).toHaveAttribute('aria-checked', 'true')
-  await expect.poll(() => cloud.row(EMAIL)?.days?.[todayKey()]?.light, { timeout: 10_000 }).toBe(true)
+  await dayOption(mac, NOT_COUNTED)
+  await expect(scoreCard(mac)).toContainText("Doesn't count for or against you")
+  await expect.poll(() => cloud.row(EMAIL)?.days?.[todayKey()]?.off, { timeout: 10_000 }).toBe('off')
 
   // --- iPhone: sign in with the same account → Mac's day appears
   await phone.goto('/')
@@ -59,7 +59,7 @@ test('Mac and iPhone stay in sync through the cloud', async ({ browser }) => {
   await phone.getByText('Daily reminders').scrollIntoViewIfNeeded()
   await shot(phone, 'phone-signed-in')
   await phoneNav(phone, 'Today')
-  await expect(lightDay(phone)).toHaveAttribute('aria-checked', 'true')
+  await expect(scoreCard(phone)).toContainText("Doesn't count for or against you")
 
   // --- iPhone edits a block → Mac receives it
   await timeline(phone).getByRole('button', { name: 'Reading missed' }).tap()
@@ -86,7 +86,7 @@ test('Mac and iPhone stay in sync through the cloud', async ({ browser }) => {
 
   // --- Reload on iPhone: still signed in, data still there (persisted session + local copy)
   await phone.reload()
-  await expect(lightDay(phone)).toHaveAttribute('aria-checked', 'true')
+  await expect(scoreCard(phone)).toContainText("Doesn't count for or against you")
 
   // --- Wrong password is reported, not crashed
   const other = await (await browser.newContext({ serviceWorkers: 'block' })).newPage()
@@ -104,7 +104,7 @@ test('Mac and iPhone stay in sync through the cloud', async ({ browser }) => {
   await phone.getByRole('button', { name: 'Sign out' }).tap()
   await expect(phone.getByRole('button', { name: 'Create account' })).toBeVisible()
   await phoneNav(phone, 'Today')
-  await expect(lightDay(phone)).toHaveAttribute('aria-checked', 'true')
+  await expect(scoreCard(phone)).toContainText("Doesn't count for or against you")
 
   expect(errors.filter((e) => !/Failed to load resource.*400/.test(e))).toEqual([])
 })

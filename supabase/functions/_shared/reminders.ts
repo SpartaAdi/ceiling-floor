@@ -24,7 +24,7 @@ export interface DayLite {
   pass?: 'light' | 'break' | 'cheat'
   habits?: Record<string, boolean>
   /** Travel / sick day: no nudges */
-  off?: 'travel' | 'sick'
+  off?: string
   statuses?: Record<string, string>
   blocks?: unknown[]
   reflection?: Record<string, string | undefined>

@@ -251,7 +251,6 @@ function WriteDialog({
 }
 
 const SHORTCUTS: [string[], string][] = [
-  [['L'], 'Light day on or off'],
   [['←', '→'], 'Previous • Next day'],
   [['T'], 'Jump to today'],
   [['1', '2', '3'], 'Today • Dashboard • Goals'],

@@ -1,4 +1,4 @@
-import { dayOption, expect, lightDay, markDone, openAt, phoneNav, scoreCard, test, timeline, weekBar } from './fixtures'
+import { NOT_COUNTED, dayOption, expect, markDone, openAt, phoneNav, scoreCard, test, timeline, weekBar } from './fixtures'
 
 // Runs in the "iphone-15-pro" project (393×852, touch, iPhone UA)
 
@@ -156,7 +156,6 @@ test('diet on the phone: one tap to tick, picker sheet, water', async ({ page, e
 
 test('swipe a block right for done, left for missed', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T21:05:00')
-  await lightDay(page).tap()
   const row = timeline(page).locator('li', { hasText: 'Reading' }).locator('> div').last()
   const swipe = async (dx: number) => {
     const b = (await row.boundingBox())!
@@ -205,7 +204,7 @@ test('changing days never leaves extra copies of the page behind', async ({ page
   await expect(page.getByRole('region', { name: 'This week' })).toHaveCount(1)
 })
 
-test('phone: quick add, travel day and backup reminder work by touch', async ({ page, errors: _ }) => {
+test("phone: quick add, a day that doesn't count and backup reminder work by touch", async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T19:10:00')
   await page.getByRole('button', { name: 'Add something you did' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Add a block' })
@@ -213,7 +212,7 @@ test('phone: quick add, travel day and backup reminder work by touch', async ({ 
   await sheet.getByRole('radio', { name: 'Relax' }).tap()
   await sheet.getByRole('button', { name: 'Add block' }).tap()
   await expect(timeline(page).getByRole('heading', { name: 'Nap' })).toBeVisible()
-  await dayOption(page, /^Sick day/)
-  await expect(scoreCard(page)).toContainText('Sick day')
+  await dayOption(page, NOT_COUNTED)
+  await expect(scoreCard(page)).toContainText("Doesn't count for or against you")
   await expect(weekBar(page)).toContainText('0/4 productive')
 })

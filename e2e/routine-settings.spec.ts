@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { essentials, expect, lightDay, markDone, nav, openAt, scoreCard, test, timeline, weekBar } from './fixtures'
+import { essentials, expect, markDone, nav, openAt, scoreCard, test, timeline, weekBar } from './fixtures'
 
 test('routine editor: add, edit, delete blocks; snapshots protect history', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T12:00:00')
@@ -87,7 +87,6 @@ test('settings: weekly target, day score rules, theme', async ({ page, errors: _
 
 test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, testInfo) => {
   await openAt(page, '2026-11-18T12:00:00')
-  await lightDay(page).click()
   await markDone(page, 'Morning Sitting')
   await nav(page, 'Settings').click()
 
@@ -96,7 +95,7 @@ test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, 
   await download.saveAs(file)
   const json = JSON.parse(readFileSync(file, 'utf8'))
   expect(json.version).toBe(2)
-  expect(json.days['2026-11-18']).toMatchObject({ light: true })
+  expect(Object.values(json.days['2026-11-18'].statuses)).toContain('completed')
   expect(json.days['2026-11-18'].mode).toBeUndefined()
 
   await page.getByRole('button', { name: /Clear All Data/ }).click()
@@ -114,7 +113,7 @@ test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, 
   await expect(page.getByRole('status')).toContainText('Invalid backup file')
 
   await nav(page, 'Today').click()
-  await expect(lightDay(page)).toHaveAttribute('aria-checked', 'true')
+  await expect(timeline(page).getByRole('button', { name: 'Morning Sitting done' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('old v1 data migrates on load', async ({ page, errors: _ }) => {

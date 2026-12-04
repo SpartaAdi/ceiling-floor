@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Flag, Plane, Thermometer } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CalendarOff, Flag } from 'lucide-react'
 import { FACET_BY_ID } from '../lib/facets'
 import { useDayView, useStore } from '../store/AppStore'
 import { addDays, dayTypeOf, fromKey, toKey, weekStartOf } from '../lib/time'
@@ -35,7 +35,7 @@ export function DayScreen({
   reviewDue: string | null
   onOpenReview: (ws: string) => void
 }) {
-  const { data, setDayLight } = useStore()
+  const { data } = useStore()
   const today = toKey(now)
   const isToday = date === today
   const future = date > today
@@ -59,8 +59,7 @@ export function DayScreen({
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key.toLowerCase()
-      if (k === 'l') setDayLight(date, !data.days[date]?.light)
-      else if (e.key === 'ArrowLeft') setDate(addDays(date, -1))
+      if (e.key === 'ArrowLeft') setDate(addDays(date, -1))
       else if (e.key === 'ArrowRight' && date < maxDate) setDate(addDays(date, 1))
       else if (k === 't') setDate(today)
       else return
@@ -68,7 +67,7 @@ export function DayScreen({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [date, today, maxDate, data.days, setDayLight, setDate])
+  }, [date, today, maxDate, setDate])
 
   const title = isToday ? 'Today' : fromKey(date).toLocaleDateString(undefined, { weekday: 'long' })
   const fullDate = fromKey(date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long' })
@@ -217,9 +216,9 @@ export function DayScreen({
             <div className="order-1 lg:order-none">
               {day?.off ? (
                 <section aria-label="Now and next" className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-night-line dark:bg-night-card">
-                  {day.off === 'travel' ? <Plane size={20} className="shrink-0 text-slate-500" /> : <Thermometer size={20} className="shrink-0 text-slate-500" />}
+                  <CalendarOff size={20} className="shrink-0 text-slate-500" />
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-ink dark:text-white">{day.off === 'travel' ? 'Travel day' : 'Sick day'} • Routine paused</h2>
+                    <h2 className="text-base font-semibold text-ink dark:text-white">Doesn't count today • Routine paused</h2>
                     <p className="text-sm text-slate-600 dark:text-slate-400">No nudges • Tick anything you still did</p>
                   </div>
                 </section>

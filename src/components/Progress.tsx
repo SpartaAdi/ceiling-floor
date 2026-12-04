@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, Coffee, Flame, Palmtree, ShieldCheck, Sparkles, Trophy } from 'lucide-react'
+import { Check, ChevronDown, Coffee, Flame, Palmtree, ShieldCheck, Sparkles, TrendingDown, Trophy } from 'lucide-react'
 import type { DayResult } from '../types'
-import { RANKS, computeProgress, todayXp, type Progress, type ProgressEvent } from '../lib/progress'
+import { STREAK_FOR_PASS, STREAK_XP, computeProgress, streakXp, todayXp, type Progress, type ProgressEvent } from '../lib/progress'
 import { RESULT_LABEL, rulesOf, scoreDay } from '../lib/score'
 import { addDays, fmtLong } from '../lib/time'
 import { useStore } from '../store/AppStore'
@@ -12,7 +12,7 @@ export function useProgress(today: string) {
   return useMemo(() => computeProgress(data, today), [data, today])
 }
 
-/** Small "Lv 4 • Steady" pill with an XP bar. Opens the Progress sheet. */
+/** Small level pill with an XP bar and your streak. Opens the Progress sheet. */
 export function LevelPill({ today, className }: { today: string; className?: string }) {
   const p = useProgress(today)
   const [open, setOpen] = useState(false)
@@ -21,12 +21,12 @@ export function LevelPill({ today, className }: { today: string; className?: str
     <>
       <button
         onClick={() => setOpen(true)}
-        aria-label={`Level ${p.level}, ${p.rank} • ${p.xp} XP • ${p.streak} day streak • Open progress`}
+        aria-label={`Level ${p.level} • ${p.xp} XP • ${p.streak} day streak • Open progress`}
         className={cx('inline-flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 hover:border-slate-400 dark:border-night-line dark:bg-night-card', className)}
       >
         <span className="flex size-6 items-center justify-center rounded-md bg-xp text-xs font-semibold tabular-nums text-slate-900">{p.level}</span>
         <span className="flex flex-col items-start gap-1">
-          <span className="text-xs font-medium leading-none text-ink dark:text-white">{p.rank}</span>
+          <span className="text-xs font-medium leading-none tabular-nums text-ink dark:text-white">{p.xp} XP</span>
           <span className="block h-1 w-14 overflow-hidden rounded-full bg-slate-200 dark:bg-night-line">
             <span className="block h-full rounded-full bg-xp" style={{ width: `${pct}%` }} />
           </span>
@@ -44,24 +44,22 @@ export function LevelPill({ today, className }: { today: string; className?: str
 
 const EVENT_ICON: Partial<Record<ProgressEvent['kind'], typeof Trophy>> = {
   'level-up': Trophy,
-  rank: Trophy,
+  'level-down': TrendingDown,
   light: Coffee,
   break: Palmtree,
   cheat: Sparkles,
   grace: ShieldCheck,
-  comeback: Flame,
 }
 
 function ProgressSheet({ today, p, onClose }: { today: string; p: Progress; onClose: () => void }) {
   const { data } = useStore()
   const [how, setHow] = useState(false)
-  const rank = RANKS.find((r) => r.name === p.rank)!
-  const next = RANKS.find((r) => r.from > p.level)
   const toNext = p.levelTo - p.xp
-  const xpToday = todayXp(data, today)
+  const xpToday = todayXp(data, today, p.streak)
+  const nextDay = streakXp(p.streak + 1)
   const events = p.events.filter((e) => e.kind !== 'xp').slice(0, 8)
   return (
-    <BottomSheet open onClose={onClose} title="Your progress" sub={`Level ${p.level} • ${p.rank}${next ? ` • ${next.name} at level ${next.from}` : ''}`}>
+    <BottomSheet open onClose={onClose} title="Your progress" sub={`Level ${p.level} • ${p.streak ? `${p.streak} productive day${p.streak > 1 ? 's' : ''} in a row` : 'Start a streak today'}`}>
       <div className="flex flex-col gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-night-line dark:bg-night-card">
           <div className="flex items-end justify-between">
@@ -78,10 +76,10 @@ function ProgressSheet({ today, p, onClose }: { today: string; p: Progress; onCl
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <Stat Icon={Flame} label="Productive streak" value={`${p.streak}`} sub={`Best ${p.best}`} />
-          <Stat Icon={ShieldCheck} label="Grace misses" value={`${p.graceLeft}`} sub={rank.grace ? `${rank.grace} a month at ${p.rank}` : 'From Steady rank (level 5)'} />
-          <Stat Icon={Coffee} label="Light day passes" value={`${p.light}`} sub="Every 5 productive days in a row" />
-          <Stat Icon={Palmtree} label="Break days" value={`${p.breakDays}`} sub={p.breakUntil ? `Use by ${fmtLong(p.breakUntil)}` : '3 strong weeks in a row'} />
+          <Stat Icon={Flame} label="Productive streak" value={`${p.streak}`} sub={`Next one +${nextDay} XP • Best ${p.best}`} />
+          <Stat Icon={ShieldCheck} label="Grace miss" value={`${p.graceLeft}`} sub="1 a month • Saves your streak" />
+          <Stat Icon={Coffee} label="Light day passes" value={`${p.light}`} sub={`Every ${STREAK_FOR_PASS} productive days in a row`} />
+          <Stat Icon={Palmtree} label="Break days" value={`${p.breakDays}`} sub={p.breakUntil ? `Use by ${fmtLong(p.breakUntil)}` : '3 green weeks in a row'} />
         </div>
         {p.cheatUntil && (
           <p className="flex items-center gap-2 rounded-xl bg-xp/15 px-3 py-2 text-sm text-ink dark:text-slate-100">
@@ -130,14 +128,14 @@ function ProgressSheet({ today, p, onClose }: { today: string; p: Progress; onCl
           </button>
           {how && (
             <ul className="flex flex-col gap-1.5 border-t border-slate-200 px-3 py-3 text-xs leading-relaxed text-slate-600 dark:border-night-line dark:text-slate-400">
-              <li>Productive day: +10 XP, up to +5 more for a high score. First productive day after a miss: +5.</li>
-              <li>Not productive: +2 XP, because an honest log still counts.</li>
-              <li>Missed: −10 XP, unless a grace miss covers it. Levels can go down.</li>
-              <li>Travel, sick and pass days: no change, streak kept.</li>
-              <li>5 productive days in a row earn a light day pass (hold up to 2).</li>
-              <li>3 weeks in a row with 5+ productive days earn 2 break days (use within 30 days).</li>
+              <li>Productive days pay more the longer your streak: {STREAK_XP.join(', ')} XP, then {STREAK_XP[STREAK_XP.length - 1]} a day.</li>
+              <li>Not productive: +2 XP, because an honest log still counts. The streak starts again.</li>
+              <li>Missed: −10 XP and the streak starts again. Levels can go down.</li>
+              <li>One grace miss a month covers a missed day, so your streak survives.</li>
+              <li>Days that don't count and pass days: no change, streak kept.</li>
+              <li>{STREAK_FOR_PASS} productive days in a row earn a light day pass (hold up to 2). Use it on a tired day: it doesn't count, and your streak is kept.</li>
+              <li>3 green weeks in a row earn 2 break days (use within 30 days).</li>
               <li>Eat right on 6 of 7 days earns a cheat meal for the next 3 days.</li>
-              <li>Higher ranks forgive more misses each month: Steady 1, Consistent 2, Disciplined and up 3.</li>
             </ul>
           )}
         </div>
@@ -153,7 +151,7 @@ function Stat({ Icon, label, value, sub }: { Icon: typeof Flame; label: string; 
         <Icon size={13} aria-hidden /> {label}
       </p>
       <p className="mt-1 text-xl font-semibold tabular-nums text-ink dark:text-white">{value}</p>
-      <p className="truncate text-xs text-slate-600 dark:text-slate-400">{sub}</p>
+      <p className="text-xs leading-snug text-slate-600 dark:text-slate-400">{sub}</p>
     </div>
   )
 }
@@ -171,7 +169,7 @@ export function MorningCard({ today }: { today: string }) {
   const [changing, setChanging] = useState(false)
   const started = p.daily.length > 0
   if (!started || day?.confirmed || s.neutral) return null
-  const rewards = p.events.filter((e) => e.date === y && ['light', 'break', 'cheat', 'level-up', 'rank', 'level-down', 'grace'].includes(e.kind))
+  const rewards = p.events.filter((e) => e.date === y && ['light', 'break', 'cheat', 'level-up', 'level-down', 'grace'].includes(e.kind))
   const meta = RESULT_META[s.result]
   const rules = rulesOf(data)
   return (

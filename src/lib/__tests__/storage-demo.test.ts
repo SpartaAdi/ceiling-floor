@@ -20,14 +20,14 @@ describe('normalize + migration', () => {
     }
     const d = normalize(v1)
     expect(d.version).toBe(2)
-    expect(d.templates['weekday-ceiling'][0].category).toBe('learning')
+    expect(d.templates.weekday[0].category).toBe('learning')
     expect(d.days['2026-11-16'].blocks[0].category).toBe('learning')
     expect(d.habits.map((h) => h.id)).toEqual(['meds', 'brush', 'eatright', 'sleep', 'exercise', 'besan'])
     expect(d.habits[0].facet).toBe('fitness') // essentials count toward Fitness & Care
     expect(d.settings.targets).toEqual({ ceiling: 4, floor: 2, miss: 0 })
     expect(d.settings.theme).toBe('dark')
     expect(d.goals).toEqual([])
-    expect(d.templates['weekend-floor'].length).toBeGreaterThan(0)
+    expect(d.templates.weekday.length).toBeGreaterThan(0)
   })
   it('rejects non-objects', () => {
     expect(() => normalize('nope')).toThrow()
@@ -65,5 +65,27 @@ describe('demo data', () => {
     expect(cleaned.goals.map((g) => g.id)).toEqual(['mine'])
     expect(cleaned.weeks[lastWeek].review?.rating).toBe(5)
     expect(cleaned.weeks[weekStartOf(today)].plan).toBeUndefined()
+  })
+})
+
+describe('two routines', () => {
+  it('turns the four Ceiling / Floor routines into Weekday and Weekend', () => {
+    const old = JSON.parse(JSON.stringify(fresh())) as Record<string, unknown> & { templates: Record<string, unknown>; days: Record<string, unknown> }
+    const mine = [{ id: 'm1', start: '05:30', end: '06:00', title: 'My own start', details: '', category: 'health' }]
+    old.templates = { 'weekday-ceiling': mine, 'weekday-floor': [], 'weekend-ceiling': [], 'weekend-floor': [] }
+    old.days = {
+      '2026-11-16': { date: '2026-11-16', template: 'weekday-floor', light: true, blocks: [], statuses: {}, habits: {}, updatedAt: 0 },
+      '2026-11-21': { date: '2026-11-21', template: 'weekend-ceiling', blocks: [], statuses: {}, habits: {}, updatedAt: 0 },
+      '2026-11-18': { date: '2026-11-18', off: 'sick', blocks: [], statuses: {}, habits: {}, updatedAt: 0 },
+    }
+    const d = normalize(old)
+    expect(Object.keys(d.templates).sort()).toEqual(['weekday', 'weekend'])
+    expect(d.templates.weekday).toEqual(mine) // your weekday is kept as is
+    expect(d.templates.weekend.some((b) => b.title === 'Learning Block')).toBe(true)
+    expect(d.days['2026-11-16'].template).toBe('weekday')
+    expect(d.days['2026-11-16'].light).toBeUndefined()
+    expect(d.days['2026-11-18'].off).toBe('off') // travel and sick are one "doesn't count" day
+    expect(d.days['2026-11-21'].template).toBe('weekend')
+    expect(normalize(JSON.parse(JSON.stringify(d))).templates).toEqual(d.templates) // runs once
   })
 })

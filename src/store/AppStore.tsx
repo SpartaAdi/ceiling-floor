@@ -3,7 +3,7 @@ import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, DayR
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
-import { addDayBlock, clearDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayToRoutine, setBlockDone, setDayBlocks, setDayLight, setDayOff, setDayPass, setDayResult } from '../lib/dayLogic'
+import { addDayBlock, clearDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayToRoutine, setBlockDone, setDayBlocks, setDayOff, setDayPass, setDayResult } from '../lib/dayLogic'
 import { periodFor } from '../lib/goals'
 import { syncEatRight, syncExercise } from '../lib/diet'
 import { defaultMealPlan } from '../data/defaults'
@@ -22,8 +22,6 @@ interface Store {
   notify: (msg: string) => void
   /** Template used to preview a day that has no snapshot yet */
   previewBlocks: (date: string) => { template: TemplateKey; blocks: Block[] }
-  /** Usual or Light routine for this day */
-  setDayLight: (date: string, light: boolean) => void
   /** Your verdict for a day (undefined = automatic); marks it seen */
   setDayResult: (date: string, result: DayResult | undefined) => void
   /** Spend or give back a reward on a day */
@@ -144,7 +142,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const previewBlocks = useCallback(
     (date: string) => {
-      const tk = templateFor(date, false)
+      const tk = templateFor(date)
       return { template: tk, blocks: data.templates[tk] }
     },
     [data.templates],
@@ -157,12 +155,6 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       toast,
       notify,
       previewBlocks,
-
-      setDayLight: (date, light) =>
-        mutate((d) => {
-          setDayLight(d, date, light)
-          syncExercise(d, date)
-        }),
 
       setDayResult: (date, result) => mutate((d) => setDayResult(d, date, result)),
 
@@ -520,16 +512,11 @@ export function useStore() {
   return s
 }
 
-/** Blocks to render for a day: its snapshot if one exists, else the ceiling preview. */
+/** Blocks to render for a day: its snapshot if one exists, else your usual routine. */
 export function useDayView(date: string) {
   const { data, previewBlocks } = useStore()
   const day = data.days[date]
   const snapshot = !!day && (day.blocks.length > 0 || !!day.custom)
-  const plannedTk = !snapshot && day?.light ? templateFor(date, true) : undefined
-  const { blocks, template } = snapshot
-    ? { blocks: day.blocks, template: day.template }
-    : plannedTk
-      ? { blocks: data.templates[plannedTk], template: plannedTk }
-      : previewBlocks(date)
+  const { blocks, template } = snapshot ? { blocks: day.blocks, template: day.template } : previewBlocks(date)
   return { day, blocks, template, isPreview: !snapshot }
 }

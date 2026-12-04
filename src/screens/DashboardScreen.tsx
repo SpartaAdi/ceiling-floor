@@ -204,7 +204,7 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
                 deltaFmt={(d) => `${d > 0 ? '+' : ''}${d} pts`}
               />
               <Kpi icon={<Flame size={16} className="text-floor-ink" />} label="Productive streak" value={`${progress.streak}`} unit=" days" sub={`Best ${progress.best} • ${gw.green} green week${gw.green === 1 ? '' : 's'}`} />
-              <Kpi icon={<Trophy size={16} className="text-xp-ink" />} label="Level" value={`${progress.level}`} sub={`${progress.rank} • ${progress.xp} XP`} />
+              <Kpi icon={<Trophy size={16} className="text-xp-ink" />} label="Level" value={`${progress.level}`} sub={`${progress.xp} XP • ${progress.levelTo - progress.xp} to level ${progress.level + 1}`} />
             </div>
           </Panel>
         )
@@ -773,7 +773,8 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
           const out = !future ? dayOutcome(data, k, today) : undefined
           const r = out && out !== 'neutral' && (k < today || isLogged(day)) ? out : undefined
           const off = out === 'neutral'
-          const label = r ? RESULT_META[r].label : off ? (day?.off ? `${day.off === 'travel' ? 'Travel' : 'Sick'} day` : 'Pass day') : future ? (day?.light ? 'Light day planned' : 'Plan this day') : k === today ? 'Today' : 'Not tracked'
+          const planned = future && !!(day?.pass || day?.off)
+          const label = r ? RESULT_META[r].label : off ? (day?.off ? "Doesn't count" : 'Pass day') : future ? (planned ? (day?.off ? "Doesn't count • planned" : 'Pass planned') : 'Plan this day') : k === today ? 'Today' : 'Not tracked'
           return (
             <button
               key={k}
@@ -786,10 +787,10 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
                   ? cx(RESULT_META[r].solid, 'text-white')
                   : off
                     ? 'bg-slate-200 text-slate-700 dark:bg-night-line dark:text-slate-200'
-                    : future && day?.light
+                    : planned
                       ? 'border border-dashed border-slate-400 text-slate-600 dark:text-slate-300'
                       : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-400',
-                future && !day?.light && 'opacity-50',
+                future && !planned && 'opacity-50',
                 k === today && 'ring-2 ring-brand ring-offset-2 ring-offset-white dark:ring-accent dark:ring-offset-night-card',
               )}
             >
@@ -805,7 +806,7 @@ function Heatmap({ today, onPick }: { today: string; onPick: (d: string) => void
           </span>
         ))}
         <span className="inline-flex items-center gap-1">
-          <span className="size-2.5 rounded-sm border border-dashed border-slate-400" /> Light day
+          <span className="size-2.5 rounded-sm border border-dashed border-slate-400" /> Planned
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="size-2.5 rounded-sm bg-slate-200 dark:bg-night-line" /> Doesn't count

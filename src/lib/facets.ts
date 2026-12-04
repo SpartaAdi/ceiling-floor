@@ -125,7 +125,7 @@ const r15 = (m: number) => Math.round(m / 15) * 15
 
 /** What your usual (non-light) routine plans for an area on a weekday / weekend, in minutes. */
 export function plannedMinutes(data: AppData, id: FacetId, type: 'weekday' | 'weekend') {
-  const tk: TemplateKey = type === 'weekend' ? 'weekend-ceiling' : 'weekday-ceiling'
+  const tk: TemplateKey = type
   return minutesByFacet(data.templates[tk])[id] ?? 0
 }
 

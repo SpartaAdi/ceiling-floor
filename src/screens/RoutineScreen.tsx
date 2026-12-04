@@ -14,10 +14,8 @@ import { ROUTINE_TAB_KEY } from '../nav'
 
 type RTab = TemplateKey | 'habits' | 'meals' | 'areas'
 const TABS: { id: RTab; label: string }[] = [
-  { id: 'weekday-ceiling', label: 'Weekday Ceiling' },
-  { id: 'weekday-floor', label: 'Weekday Floor' },
-  { id: 'weekend-ceiling', label: 'Weekend Ceiling' },
-  { id: 'weekend-floor', label: 'Weekend Floor' },
+  { id: 'weekday', label: 'Weekday' },
+  { id: 'weekend', label: 'Weekend' },
   { id: 'meals', label: 'Meals' },
   { id: 'habits', label: 'Habits' },
   { id: 'areas', label: 'Life areas' },
@@ -27,9 +25,9 @@ const initialTab = (): RTab => {
   try {
     const t = sessionStorage.getItem(ROUTINE_TAB_KEY) as RTab | null
     sessionStorage.removeItem(ROUTINE_TAB_KEY)
-    return t && TABS.some((x) => x.id === t) ? t : 'weekday-ceiling'
+    return t && TABS.some((x) => x.id === t) ? t : 'weekday'
   } catch {
-    return 'weekday-ceiling'
+    return 'weekday'
   }
 }
 
@@ -53,7 +51,7 @@ export function RoutineScreen() {
   const [tab, setTab] = useState<RTab>(initialTab)
   return (
     <>
-      <PageHeader title="Routine" sub="Edit templates & habits • Past days keep their snapshots" />
+      <PageHeader title="Routine" sub="Your weekday and weekend • Past days keep what they had" />
       <div className="mx-auto max-w-4xl">
         <div className="mb-4 flex flex-wrap gap-1.5" role="tablist">
           {TABS.map((t) => (

@@ -6,27 +6,22 @@ import { addDays, dowIndex, toKey } from './time'
  * Light-touch progression, worked out from your days (nothing stored, so
  * fixing a past day fixes your XP too, on every device).
  *
- *  Productive      +10 XP, +1 for every 6 points above the bar (max +5)
- *  Comeback        +5 on the first Productive day after a Missed one
- *  Not productive  +2 (logging an honest day beats not logging)
- *  Missed          −10, unless a grace miss covers it
- *  Travel / sick / pass days: 0, streak kept
+ *  Productive      grows with your streak: 10, 12, 15, 18, then 20 XP a day
+ *  Not productive  +2 (logging an honest day beats not logging); streak resets
+ *  Missed          −10 and streak resets, unless your grace miss covers it
+ *  Doesn't count / pass days: 0, streak kept
  *
  * Rewards (each announced the morning after you earn it):
- *  Light day pass  every 5 Productive days in a row (hold up to 2)
- *  Break           3 weeks in a row with 5+ Productive days → 2 days off, use within 30 days
+ *  Light day pass  every 4 Productive days in a row (hold up to 2)
+ *  Break           3 green weeks in a row → 2 days off, use within 30 days
  *  Cheat meal      Eat Right on 6 of the last 7 days → one cheat day within 3 days (once a week at most)
- *  Grace misses    by rank, per month: Steady 1, Consistent 2, Disciplined and up 3
+ *  Grace miss      1 a month
  */
 
-export const RANKS = [
-  { from: 1, name: 'Starter', grace: 0 },
-  { from: 5, name: 'Steady', grace: 1 },
-  { from: 10, name: 'Consistent', grace: 2 },
-  { from: 15, name: 'Disciplined', grace: 3 },
-  { from: 20, name: 'Relentless', grace: 3 },
-  { from: 30, name: 'Elite', grace: 3 },
-] as const
+/** XP for the nth Productive day of a streak (1-based). */
+export const STREAK_XP = [10, 12, 15, 18, 20] as const
+export const streakXp = (n: number) => STREAK_XP[Math.min(Math.max(n, 1), STREAK_XP.length) - 1]
+export const GRACE_PER_MONTH = 1
 
 /** Total XP needed to reach a level: 0, 40, 120, 240, 400… */
 export const xpFor = (level: number) => 20 * level * (level - 1)
@@ -35,16 +30,15 @@ export const levelOf = (xp: number) => {
   while (xpFor(l + 1) <= xp) l++
   return l
 }
-export const rankOf = (level: number) => [...RANKS].reverse().find((r) => level >= r.from)!
 
 export const MAX_LIGHT = 2
-const STREAK_FOR_PASS = 5
+export const STREAK_FOR_PASS = 4
 const BREAK_WEEKS = 3
 const BREAK_DAYS = 2
 const BREAK_VALID = 30
 const CHEAT_VALID = 3
 
-export type ProgressKind = 'level-up' | 'level-down' | 'rank' | 'light' | 'break' | 'cheat' | 'grace' | 'comeback' | 'xp'
+export type ProgressKind = 'level-up' | 'level-down' | 'light' | 'break' | 'cheat' | 'grace' | 'xp'
 
 export interface ProgressEvent {
   date: string
@@ -56,7 +50,6 @@ export interface ProgressEvent {
 export interface Progress {
   xp: number
   level: number
-  rank: string
   /** XP at the start of this level and at the next */
   levelFrom: number
   levelTo: number
@@ -92,7 +85,7 @@ export function computeProgress(data: AppData, today = toKey(new Date())): Progr
   let cheatCooldown = ''
   let weekRun = 0
   let weekProductive = 0
-  let afterMiss = false
+  let weekMissed = 0
   const graceUsed: Record<string, number> = {}
   const events: ProgressEvent[] = []
   const daily: Progress['daily'] = []
@@ -113,33 +106,25 @@ export function computeProgress(data: AppData, today = toKey(new Date())): Progr
       if (day?.pass === 'light') light = Math.max(0, light - 1)
       if (day?.pass === 'break') breakDays = Math.max(0, breakDays - 1)
     } else if (out === 'productive') {
-      const s = scoreDay(data, d, today).score
-      gain = 10 + Math.max(0, Math.min(5, Math.floor((s - 70) / 6)))
-      if (afterMiss) {
-        gain += 5
-        events.push({ date: d, kind: 'comeback', text: 'Comeback bonus • +5 XP', xp: 5 })
-      }
-      afterMiss = false
       streak++
+      gain = streakXp(streak)
       weekProductive++
       if (streak % STREAK_FOR_PASS === 0 && light < MAX_LIGHT) {
         light++
-        events.push({ date: d, kind: 'light', text: `${streak} productive days in a row • You earned a light day` })
+        events.push({ date: d, kind: 'light', text: `${streak} productive days in a row • You earned a light day pass` })
       }
     } else if (out === 'unproductive') {
       gain = 2
       streak = 0
-      afterMiss = false
     } else {
-      const rank = rankOf(levelOf(xp))
       const m = monthOf(d)
-      if ((graceUsed[m] ?? 0) < rank.grace) {
+      if ((graceUsed[m] ?? 0) < GRACE_PER_MONTH) {
         graceUsed[m] = (graceUsed[m] ?? 0) + 1
-        events.push({ date: d, kind: 'grace', text: `Grace miss used • ${rank.name} rank covers ${rank.grace} a month` })
+        events.push({ date: d, kind: 'grace', text: 'Grace miss used • Your streak is safe • 1 a month' })
       } else {
         gain = -Math.min(10, xp)
         streak = 0
-        afterMiss = true
+        weekMissed++
       }
     }
 
@@ -150,20 +135,21 @@ export function computeProgress(data: AppData, today = toKey(new Date())): Progr
     daily.push({ date: d, xp: gain, result: out })
 
     const after = levelOf(xp)
-    if (after > before) {
-      events.push({ date: d, kind: 'level-up', text: `Level ${after}` })
-      if (rankOf(after).name !== rankOf(before).name) events.push({ date: d, kind: 'rank', text: `New rank • ${rankOf(after).name}` })
-    } else if (after < before) events.push({ date: d, kind: 'level-down', text: `Back to level ${after}` })
+    if (after > before) events.push({ date: d, kind: 'level-up', text: `Level ${after}` })
+    else if (after < before) events.push({ date: d, kind: 'level-down', text: `Back to level ${after}` })
 
     // Week closes on Sunday
     if (dowIndex(d) === 6) {
-      weekRun = weekProductive >= 5 ? weekRun + 1 : 0
+      // A green week: enough Productive days and no more misses than allowed
+      const t = data.settings.targets
+      weekRun = weekProductive >= t.ceiling && weekMissed <= t.miss ? weekRun + 1 : 0
       weekProductive = 0
+      weekMissed = 0
       if (weekRun === BREAK_WEEKS) {
         weekRun = 0
         breakDays = BREAK_DAYS
         breakUntil = addDays(d, BREAK_VALID)
-        events.push({ date: d, kind: 'break', text: `${BREAK_WEEKS} strong weeks in a row • Take ${BREAK_DAYS} days off, you deserve it` })
+        events.push({ date: d, kind: 'break', text: `${BREAK_WEEKS} green weeks in a row • Take ${BREAK_DAYS} days off, you deserve it` })
       }
     }
 
@@ -196,11 +182,9 @@ export function computeProgress(data: AppData, today = toKey(new Date())): Progr
   }
 
   const level = levelOf(xp)
-  const rank = rankOf(level)
   return {
     xp,
     level,
-    rank: rank.name,
     levelFrom: xpFor(level),
     levelTo: xpFor(level + 1),
     streak,
@@ -209,17 +193,17 @@ export function computeProgress(data: AppData, today = toKey(new Date())): Progr
     breakDays,
     breakUntil,
     cheatUntil,
-    graceLeft: Math.max(0, rank.grace - (graceUsed[monthOf(today)] ?? 0)),
+    graceLeft: Math.max(0, GRACE_PER_MONTH - (graceUsed[monthOf(today)] ?? 0)),
     events: events.reverse(),
     daily: daily.reverse(),
   }
 }
 
 /** XP today would add if it ends the way it's going. */
-export function todayXp(data: AppData, today: string) {
+export function todayXp(data: AppData, today: string, streak = computeProgress(data, today).streak) {
   const s = scoreDay(data, today, today)
   if (s.neutral) return 0
-  return s.result === 'productive' ? 10 + Math.max(0, Math.min(5, Math.floor((s.score - 70) / 6))) : s.result === 'unproductive' ? 2 : 0
+  return s.result === 'productive' ? streakXp(streak + 1) : s.result === 'unproductive' ? 2 : 0
 }
 
 /** Can you spend this pass on this day right now? */

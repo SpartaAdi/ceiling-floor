@@ -63,6 +63,11 @@ for (const [dev, scheme] of runs) {
     await p.getByRole('region', { name: 'Diet' }).scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await shot('diet-open')
   }
   for (const s of ['Dashboard', 'Review', 'Settings']) { await nav(s); await shot(s.toLowerCase(), dev === 'desktop') }
+  await nav('Routine')
+  for (const t of ['Weekday', 'Weekend']) {
+    await p.getByRole('tab', { name: t, exact: true }).click(); await p.waitForTimeout(250)
+    await shot(`routine-${t.toLowerCase().replace(' ', '-')}`, dev === 'desktop')
+  }
   await ctx.close()
 }
 await b.close()

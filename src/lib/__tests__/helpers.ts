@@ -1,10 +1,10 @@
 import type { AppData, BlockStatus } from '../../types'
 import { createDefaultData } from '../../data/defaults'
-import { ensureDay, ensureSnapshot, setDayLight, setDayResult } from '../dayLogic'
+import { ensureDay, ensureSnapshot, setDayResult } from '../dayLogic'
 
 export const fresh = (): AppData => createDefaultData()
 
-/** How a test day goes: your usual routine, a Light day, or a day you mark as missed. */
+/** How a test day goes: your usual routine ('light' is a legacy alias), or a day you mark as missed. */
 export type Kind = 'usual' | 'light' | 'miss'
 
 /**
@@ -18,7 +18,6 @@ export function logDay(
   opts: { set?: Record<string, BlockStatus>; habits?: string[]; energy?: number; win?: string; reason?: string; untick?: boolean } = {},
 ) {
   ensureSnapshot(d, date)
-  if (kind === 'light') setDayLight(d, date, true)
   if (kind === 'miss') setDayResult(d, date, 'missed')
   const day = d.days[date]
   if (kind !== 'miss' && !opts.untick) for (const b of day.blocks) day.statuses[b.id] = 'completed'

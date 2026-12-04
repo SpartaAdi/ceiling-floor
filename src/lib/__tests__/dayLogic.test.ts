@@ -1,50 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import { ensureSnapshot, setBlockDone, setDayLight, setDayOff, setDayPass, setDayResult } from '../dayLogic'
+import { ensureSnapshot, setBlockDone, setDayOff, setDayPass, setDayResult } from '../dayLogic'
 import { MON, SAT, fresh } from './helpers'
 
 describe('routine snapshot', () => {
   it('snapshots the usual template; blocks start unticked (nothing assumed done)', () => {
     const d = fresh()
     const day = ensureSnapshot(d, MON)
-    expect(day.template).toBe('weekday-ceiling')
+    expect(day.template).toBe('weekday')
     expect(day.blocks).toHaveLength(13)
     expect(day.statuses).toEqual({})
   })
   it('protects history: editing a template later does not change logged days', () => {
     const d = fresh()
     ensureSnapshot(d, MON)
-    d.templates['weekday-ceiling'][0].title = 'Changed'
-    d.templates['weekday-ceiling'].pop()
+    d.templates.weekday[0].title = 'Changed'
+    d.templates.weekday.pop()
     expect(d.days[MON].blocks[0].title).toBe('Morning Reset')
     expect(d.days[MON].blocks).toHaveLength(13)
   })
 })
 
-describe('light day', () => {
-  it('switches to the Light routine and back', () => {
+describe('one routine per day type', () => {
+  it('weekdays use Weekday, weekends use Weekend', () => {
+    const d = fresh()
+    expect(ensureSnapshot(d, MON).template).toBe('weekday')
+    expect(ensureSnapshot(d, SAT).template).toBe('weekend')
+    expect(d.days[SAT].blocks).toHaveLength(d.templates.weekend.length)
+  })
+  it('a light pass keeps the usual routine', () => {
     const d = fresh()
     ensureSnapshot(d, SAT)
-    setDayLight(d, SAT, true)
-    expect(d.days[SAT]).toMatchObject({ light: true, template: 'weekend-floor' })
-    expect(d.days[SAT].blocks).toHaveLength(9)
-    setDayLight(d, SAT, false)
+    setDayPass(d, SAT, 'light')
+    expect(d.days[SAT]).toMatchObject({ pass: 'light', template: 'weekend' })
     expect(d.days[SAT].light).toBeUndefined()
-    expect(d.days[SAT].template).toBe('weekend-ceiling')
-  })
-  it('only marks a day you have not opened yet (no snapshot)', () => {
-    const d = fresh()
-    setDayLight(d, SAT, true)
-    expect(d.days[SAT]).toMatchObject({ light: true, blocks: [] })
-  })
-  it('keeps blocks you added yourself and their ticks; drops template ticks', () => {
-    const d = fresh()
-    const day = ensureSnapshot(d, MON)
-    setBlockDone(d, MON, day.blocks[0].id, 'completed')
-    day.blocks.push({ id: 'adhoc-1', start: '18:00', end: '18:30', title: 'Walk', details: '', category: 'fitness', adhoc: true })
-    setBlockDone(d, MON, 'adhoc-1', 'completed', 20)
-    setDayLight(d, MON, true)
-    expect(d.days[MON].statuses).toEqual({ 'adhoc-1': 'completed' })
-    expect(d.days[MON].minutes).toEqual({ 'adhoc-1': 20 })
   })
 })
 
@@ -70,25 +58,19 @@ describe('verdicts and passes', () => {
     expect(d.days[MON].result).toBeUndefined()
     expect(d.days[MON].confirmed).toBe(true)
   })
-  it('a light pass turns on the Light routine; giving it back turns it off', () => {
+  it('a light pass can be spent and given back', () => {
     const d = fresh()
     setDayPass(d, SAT, 'light')
-    expect(d.days[SAT]).toMatchObject({ pass: 'light', light: true })
+    expect(d.days[SAT]).toMatchObject({ pass: 'light' })
     setDayPass(d, SAT, undefined)
     expect(d.days[SAT].pass).toBeUndefined()
     expect(d.days[SAT].light).toBeUndefined()
   })
-  it('turning off the Light routine also gives back a light pass', () => {
-    const d = fresh()
-    setDayPass(d, SAT, 'light')
-    setDayLight(d, SAT, false)
-    expect(d.days[SAT].pass).toBeUndefined()
-  })
-  it('a travel or sick day replaces a pass', () => {
+  it("a day that doesn't count replaces a pass", () => {
     const d = fresh()
     setDayPass(d, SAT, 'break')
-    setDayOff(d, SAT, 'travel')
-    expect(d.days[SAT]).toMatchObject({ off: 'travel' })
+    setDayOff(d, SAT, 'off')
+    expect(d.days[SAT]).toMatchObject({ off: 'off' })
     expect(d.days[SAT].pass).toBeUndefined()
   })
 })

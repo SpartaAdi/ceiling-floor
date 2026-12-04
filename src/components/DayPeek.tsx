@@ -18,7 +18,7 @@ export function DayPeek({ date, today, onOpen, onClose }: { date: string; today:
   const n = dayN(data, date)
   const sc = scoreDay(data, date, today)
   const result = date > today || sc.neutral || (date === today && !isLogged(day)) ? undefined : sc.result
-  const status = sc.neutral ? (day?.off ? `${day.off === 'travel' ? 'Travel' : 'Sick'} day • Doesn't count` : 'Pass day • Doesn\u2019t count') : result ? `${RESULT_META[result].label}${date === today ? ' so far' : ''}` : date > today ? 'Upcoming' : 'Not started'
+  const status = sc.neutral ? (day?.off ? "Doesn't count" : 'Pass day • Doesn\u2019t count') : result ? `${RESULT_META[result].label}${date === today ? ' so far' : ''}` : date > today ? 'Upcoming' : 'Not started'
   return (
     <BottomSheet open onClose={onClose} title={fmtLong(date)} sub={`${date === today ? 'Today • ' : ''}${status}`}>
       <div className="flex flex-col gap-4">

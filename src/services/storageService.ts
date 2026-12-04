@@ -1,4 +1,4 @@
-import { toMin } from '../lib/time'
+import { dayTypeOf, toMin } from '../lib/time'
 import type { AppData, Block, TemplateKey } from '../types'
 import { createDefaultData, upgradeMealPlan } from '../data/defaults'
 import { LEGACY_AREA_MAP, defaultLifeAreas } from '../lib/facets'
@@ -47,7 +47,7 @@ export class LocalStorageAdapter implements StorageAdapter {
 // Swap this single line to plug in another backend later.
 export const storage: StorageAdapter = new LocalStorageAdapter()
 
-const TEMPLATE_KEYS: TemplateKey[] = ['weekday-ceiling', 'weekday-floor', 'weekend-ceiling', 'weekend-floor']
+const TEMPLATE_KEYS: TemplateKey[] = ['weekday', 'weekend']
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -61,6 +61,10 @@ export function normalize(input: unknown): AppData {
       const t = input.templates[k]
       if (Array.isArray(t)) templates[k] = t as AppData['templates'][TemplateKey]
     }
+    // Four Ceiling / Floor routines → Weekday and Weekend. Your weekday ceiling
+    // becomes Weekday; Weekend starts from the new balanced default.
+    const oldWeekday = input.templates['weekday-ceiling']
+    if (!('weekday' in input.templates) && Array.isArray(oldWeekday)) templates.weekday = oldWeekday as Block[]
   }
   const settingsIn = isObj(input.settings) ? input.settings : {}
   const targetsIn = isObj(settingsIn.targets) ? settingsIn.targets : {}
@@ -88,6 +92,7 @@ export function normalize(input: unknown): AppData {
   if (input.version !== 2) migrateToV2(out)
   fixOvernightSleep(out)
   migrateDayModes(out)
+  migrateTemplateRefs(out)
   if (((settingsIn.areasVersion as number | undefined) ?? 1) < 2) migrateToScoredAreas(out)
   // Newer default habits appear once for existing users (deleting them afterwards sticks)
   for (const id of ['exercise', 'sleep']) {
@@ -102,6 +107,21 @@ export function normalize(input: unknown): AppData {
     out.settings.addedHabits = [...added, id]
   }
   return out
+}
+
+/**
+ * One usual routine per day type now: no Light routine, and travel / sick are
+ * one "doesn't count" day. Past days keep their blocks, so their scores stay.
+ * Idempotent.
+ */
+function migrateTemplateRefs(d: AppData) {
+  for (const day of Object.values(d.days)) {
+    if (!day) continue
+    const t = day.template as string | undefined
+    if (t && !TEMPLATE_KEYS.includes(t as TemplateKey)) day.template = dayTypeOf(day.date || '')
+    if (day.light) delete day.light
+    if (day.off) day.off = 'off'
+  }
 }
 
 /**

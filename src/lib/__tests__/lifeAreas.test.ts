@@ -27,7 +27,7 @@ describe('editable life areas', () => {
   })
   it('time in a custom area is counted like any other', () => {
     const d = fresh()
-    d.templates['weekday-floor'].push({ id: 'x1', start: '22:00', end: '22:30', title: 'Build', details: '', category: 'relax' })
+    d.templates.weekday.push({ id: 'x1', start: '22:00', end: '22:30', title: 'Build', details: '', category: 'relax' })
     logDay(d, '2026-11-18', 'light')
     const base = defaultLifeAreas().map((a) => ({ ...a, categories: a.categories.filter((c) => c !== 'relax') }))
     setLifeAreas([...base, { id: 'area-x', label: 'Side project', metric: 'hours', categories: ['relax'], color: '#22C55E', growth: true, icon: 'code' }])

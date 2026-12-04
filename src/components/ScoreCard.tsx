@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Coffee, MoreHorizontal, Palmtree, Plane, Sparkles, Thermometer, Undo2 } from 'lucide-react'
+import { CalendarOff, ChevronRight, Coffee, Palmtree, Sparkles, Undo2 } from 'lucide-react'
 import type { DayResult, OffDay, PassKind } from '../types'
 import { RESULT_LABEL, fmtMin, rulesOf, scoreDay, type DayScore } from '../lib/score'
-import { canUsePass, computeProgress } from '../lib/progress'
-import { addDays, dayTypeOf, fmtLong } from '../lib/time'
+import { STREAK_FOR_PASS, canUsePass, computeProgress } from '../lib/progress'
+import { addDays, fmtLong } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { useNav } from '../nav'
-import { BottomSheet, RESULT_META, Segmented, cx } from './ui'
+import { BottomSheet, RESULT_META, cx } from './ui'
 
 /** Circular score, 0–100. */
 export function ScoreRing({ value, tone, size = 76, label }: { value: number; tone: string; size?: number; label: string }) {
@@ -34,12 +34,11 @@ export function ScoreRing({ value, tone, size = 76, label }: { value: number; to
 
 const RING_TONE: Record<DayResult, string> = { productive: 'stroke-ceiling', unproductive: 'stroke-floor', missed: 'stroke-miss' }
 
-const OFF_META: Record<OffDay, { label: string; Icon: typeof Plane }> = {
-  travel: { label: 'Travel day', Icon: Plane },
-  sick: { label: 'Sick day', Icon: Thermometer },
+const OFF_META: Record<OffDay, { label: string; Icon: typeof Coffee }> = {
+  off: { label: "Doesn't count", Icon: CalendarOff },
 }
-const PASS_META: Record<PassKind, { label: string; sub: string; Icon: typeof Plane }> = {
-  light: { label: 'Light day pass', sub: 'Light routine • Doesn’t count against score or streak', Icon: Coffee },
+const PASS_META: Record<PassKind, { label: string; sub: string; Icon: typeof Coffee }> = {
+  light: { label: 'Light day pass', sub: 'A tired day • Doesn’t count • Streak kept', Icon: Coffee },
   break: { label: 'Break day', sub: 'Fully off • Streak frozen', Icon: Palmtree },
   cheat: { label: 'Cheat meal', sub: 'Going over your calories doesn’t count today', Icon: Sparkles },
 }
@@ -61,42 +60,32 @@ function headline(s: DayScore, isToday: boolean, threshold: number) {
 
 /**
  * The day at a glance: score ring, the three scored areas against today's
- * goals, and the day's routine (usual or light). Tap for the full breakdown.
+ * goals, and Day options. Tap for the full breakdown.
  */
 export function ScoreCard({ date, today }: { date: string; today: string }) {
-  const { data, setDayLight } = useStore()
+  const { data } = useStore()
   const [sheet, setSheet] = useState<'score' | 'options' | null>(null)
   const s = useMemo(() => scoreDay(data, date, today), [data, date, today])
-  const day = data.days[date]
   const future = date > today
   const isToday = date === today
   const rules = rulesOf(data)
   const neutral = s.neutral
   const h = headline(s, isToday, rules.threshold)
-  const type = dayTypeOf(date) === 'weekend' ? 'Weekend' : 'Weekday'
+  const p = useMemo(() => computeProgress(data, today), [data, today])
+  const earned = [p.light && `${p.light} light pass${p.light > 1 ? 'es' : ''}`, p.breakDays && `${p.breakDays} break day${p.breakDays > 1 ? 's' : ''}`, p.cheatUntil && 'a cheat meal'].filter(Boolean)
 
-  const routine = (
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <Segmented
-          size="sm"
-          value={day?.light ? 'light' : 'usual'}
-          onChange={(v) => setDayLight(date, v === 'light')}
-          options={[
-            { value: 'usual', label: `${type} routine` },
-            { value: 'light', label: 'Light day' },
-          ]}
-        />
-      </div>
-      <button
-        onClick={() => setSheet('options')}
-        aria-label="Day options"
-        title="Passes • Travel • Sick"
-        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-ink dark:border-night-line dark:bg-night-card dark:text-slate-300"
-      >
-        <MoreHorizontal size={18} />
-      </button>
-    </div>
+  const options = (
+    <button
+      onClick={() => setSheet('options')}
+      aria-label="Day options"
+      className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left hover:border-slate-400 dark:border-night-line dark:bg-night-card"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-ink dark:text-white">Day options</span>
+        <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{earned.length ? `You have ${earned.join(', ')}` : 'Passes you earn • Days that don’t count'}</span>
+      </span>
+      <ChevronRight size={16} className="shrink-0 text-slate-500" aria-hidden />
+    </button>
   )
 
   return (
@@ -104,7 +93,7 @@ export function ScoreCard({ date, today }: { date: string; today: string }) {
       {future ? (
         <div className="mb-3">
           <h2 className="text-base font-semibold text-ink dark:text-white">Plan this day</h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400">Pick the routine • Spend a pass if you've earned one</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">Your usual routine • Spend a pass if you've earned one</p>
         </div>
       ) : neutral ? (
         <NeutralHead date={date} onUndo={() => setSheet('options')} />
@@ -130,7 +119,7 @@ export function ScoreCard({ date, today }: { date: string; today: string }) {
           </div>
         </button>
       )}
-      {!neutral && routine}
+      {!neutral && options}
       {sheet === 'score' && <ScoreSheet date={date} today={today} onClose={() => setSheet(null)} />}
       {sheet === 'options' && <DayOptionsSheet date={date} today={today} onClose={() => setSheet(null)} />}
     </section>
@@ -231,7 +220,7 @@ export function ScoreSheet({ date, today, onClose }: { date: string; today: stri
   )
 }
 
-/** Passes, travel and sick for a day. */
+/** Passes, and marking a day that doesn't count (travel, sick, a planned day out). */
 export function DayOptionsSheet({ date, today, onClose }: { date: string; today: string; onClose: () => void }) {
   const { data, setDayPass, setDayOff, notify } = useStore()
   const p = useMemo(() => computeProgress(data, today), [data, today])
@@ -241,7 +230,7 @@ export function DayOptionsSheet({ date, today, onClose }: { date: string; today:
     notify(msg)
     onClose()
   }
-  const rows: { key: string; label: string; sub: string; Icon: typeof Plane; on: boolean; disabled?: boolean; onClick: () => void }[] = [
+  const rows: { key: string; label: string; sub: string; Icon: typeof Coffee; on: boolean; disabled?: boolean; onClick: () => void }[] = [
     ...(['light', 'break', 'cheat'] as PassKind[]).map((k) => {
       const on = day?.pass === k
       const ok = on || canUsePass(p, k, date, today)
@@ -249,27 +238,27 @@ export function DayOptionsSheet({ date, today, onClose }: { date: string; today:
       return {
         key: k,
         label: PASS_META[k].label,
-        sub: on ? `${PASS_META[k].sub} • Tap to give it back` : ok ? `${PASS_META[k].sub} • ${left}` : k === 'cheat' ? left : k === 'light' ? 'Earn one with 5 productive days in a row' : 'Earn it: 3 weeks in a row with 5+ productive days',
+        sub: on ? `${PASS_META[k].sub} • Tap to give it back` : ok ? `${PASS_META[k].sub} • ${left}` : k === 'cheat' ? left : k === 'light' ? `Earn one with ${STREAK_FOR_PASS} productive days in a row` : 'Earn it: 3 green weeks in a row',
         Icon: PASS_META[k].Icon,
         on,
         disabled: !ok || !!day?.off,
         onClick: () => choose(() => setDayPass(date, on ? undefined : k), on ? `${PASS_META[k].label} given back` : `${PASS_META[k].label} used`),
       }
     }),
-    ...(['travel', 'sick'] as OffDay[]).map((k) => {
-      const on = day?.off === k
+    (() => {
+      const on = !!day?.off
       return {
-        key: k,
-        label: OFF_META[k].label,
-        sub: on ? 'Tap to undo' : "Doesn't count for or against you",
-        Icon: OFF_META[k].Icon,
+        key: 'off',
+        label: "Doesn't count",
+        sub: on ? 'Tap to undo' : 'Travel, sick or a day out • Not for or against you',
+        Icon: CalendarOff,
         on,
-        onClick: () => choose(() => setDayOff(date, on ? undefined : k), on ? `${OFF_META[k].label} cleared` : `${OFF_META[k].label} • Week target adjusted`),
+        onClick: () => choose(() => setDayOff(date, on ? undefined : 'off'), on ? 'Day counts again' : "Day doesn't count • Week target adjusted"),
       }
-    }),
+    })(),
   ]
   return (
-    <BottomSheet open onClose={onClose} title="Day options" sub={`${fmtLong(date)} • Passes you've earned • Days that don't count`}>
+    <BottomSheet open onClose={onClose} title="Day options" sub={`${fmtLong(date)} • Passes • Days that don't count`}>
       <ul className="flex flex-col gap-2">
         {rows.map((r) => (
           <li key={r.key}>

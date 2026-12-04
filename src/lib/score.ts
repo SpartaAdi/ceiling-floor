@@ -10,7 +10,7 @@ import { dayTypeOf, templateFor, toKey } from './time'
  *  day   = weighted average of the areas (default 40 / 35 / 25).
  *  Productive = day ≥ 70% AND every scored area reaches a third of its goal.
  *  Missed     = a past day with nothing ticked.
- *  Travel / sick days and days you spend a Light or Break pass on are neutral.
+ *  Days that don't count and days you spend a Light or Break pass on are neutral.
  */
 
 export const DEFAULT_RULES: ScoringRules = { threshold: 70, minShare: 1 / 3 }
@@ -48,7 +48,7 @@ export interface DayScore {
   logged: boolean
   /** Today, not over yet */
   provisional: boolean
-  /** Travel / sick day, or a Light / Break pass: doesn't count either way */
+  /** A day that doesn't count, or a Light / Break pass: doesn't count either way */
   neutral?: Neutral
   /** Areas below the minimum that keep a good score from being Productive */
   short: AreaScore[]
@@ -78,7 +78,7 @@ export function scoreDay(data: AppData, date: string, today = toKey(new Date()))
   const day = data.days[date]
   const rules = rulesOf(data)
   const type = dayTypeOf(date)
-  const blocks = day?.blocks.length || day?.custom ? day.blocks : data.templates[templateFor(date, !!day?.light)]
+  const blocks = day?.blocks.length || day?.custom ? day.blocks : data.templates[templateFor(date)]
   const essentials = data.habits.filter((h) => h.kind === 'daily' && h.facet)
   const cheat = day?.pass === 'cheat'
 

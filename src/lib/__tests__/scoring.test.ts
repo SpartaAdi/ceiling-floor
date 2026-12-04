@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ensureSnapshot, setBlockDone, setDayOff, setDayPass, setDayResult } from '../dayLogic'
-import { computeProgress, canUsePass, levelOf, rankOf, todayXp, xpFor } from '../progress'
+import { computeProgress, canUsePass, levelOf, streakXp, todayXp, xpFor } from '../progress'
 import { dayOutcome, scoreDay } from '../score'
 import { normalize } from '../../services/storageService'
 import { amountChoices } from '../../components/DoneSheet'
@@ -62,7 +62,7 @@ describe('day score', () => {
   })
   it('travel, sick, light-pass and break days are neutral; a cheat day keeps Eat right', () => {
     const d = fresh()
-    setDayOff(d, MON, 'travel')
+    setDayOff(d, MON, 'off')
     setDayPass(d, TUE, 'light')
     setDayPass(d, WED, 'break')
     for (const k of [MON, TUE, WED]) expect(dayOutcome(d, k, LATER)).toBe('neutral')
@@ -82,60 +82,66 @@ describe('levels and ranks', () => {
     expect(levelOf(40)).toBe(2)
     expect(levelOf(240)).toBe(4)
   })
-  it('ranks unlock grace misses', () => {
-    expect(rankOf(1)).toMatchObject({ name: 'Starter', grace: 0 })
-    expect(rankOf(5)).toMatchObject({ name: 'Steady', grace: 1 })
-    expect(rankOf(12)).toMatchObject({ name: 'Consistent', grace: 2 })
-    expect(rankOf(40)).toMatchObject({ name: 'Elite', grace: 3 })
+  it('a streak multiplies XP: 10, 12, 15, 18, then 20 a day', () => {
+    expect([1, 2, 3, 4, 5, 6, 30].map(streakXp)).toEqual([10, 12, 15, 18, 20, 20, 20])
   })
 })
 
 describe('progress', () => {
-  it('Productive days earn XP (with a bonus for a high score) and build a streak', () => {
+  it('each Productive day in a streak is worth more', () => {
     const d = fresh()
-    logDay(d, MON, 'usual') // 91 → 10 + 3
-    logDay(d, TUE, 'usual', { habits: essentials(d) }) // 100 → 10 + 5
-    const p = computeProgress(d, WED)
-    expect(p.xp).toBe(28)
-    expect(p.streak).toBe(2)
-    expect(p.daily.map((x) => x.xp)).toEqual([15, 13])
+    for (let i = 0; i < 6; i++) logDay(d, addDays(MON, i), 'usual')
+    const p = computeProgress(d, addDays(MON, 6))
+    expect(p.streak).toBe(6)
+    expect(p.daily.map((x) => x.xp).reverse()).toEqual([10, 12, 15, 18, 20, 20])
+    expect(p.xp).toBe(95)
+    expect(todayXp(d, addDays(MON, 6), p.streak)).toBe(0) // nothing ticked today yet
   })
   it('today is never counted yet; todayXp shows what it would add', () => {
     const d = fresh()
     logDay(d, MON, 'usual')
     expect(computeProgress(d, MON).xp).toBe(0)
-    expect(todayXp(d, MON)).toBe(13)
+    expect(todayXp(d, MON)).toBe(10)
   })
-  it('Not productive gives +2 and resets the streak; Missed costs 10; the comeback earns +5', () => {
+  it('Not productive gives +2 and resets the streak; the month\'s first miss is graced, the next costs 10', () => {
     const d = fresh()
     for (const k of [MON, TUE, WED]) logDay(d, k, 'usual')
     logDay(d, THU, 'usual', { untick: true, habits: ['meds'] })
-    expect(computeProgress(d, FRI)).toMatchObject({ xp: 41, streak: 0, best: 3, level: 2 })
-    // Fri left empty → Missed, then Sat is a comeback
-    logDay(d, SAT, 'usual')
-    const p = computeProgress(d, SUN)
-    expect(p.daily.map((x) => x.xp)).toEqual([18, -10, 2, 13, 13, 13])
-    expect(p.xp).toBe(49)
-    expect(p.events.some((e) => e.kind === 'comeback')).toBe(true)
-    expect(p.events.some((e) => e.kind === 'level-down')).toBe(true) // 41 → 31 dropped back to level 1
+    expect(computeProgress(d, FRI)).toMatchObject({ xp: 39, streak: 0, best: 3, level: 1 })
+    // Fri and Sat left empty: Fri is covered by the grace miss, Sat costs 10
+    logDay(d, SUN, 'usual')
+    const p = computeProgress(d, addDays(SUN, 1))
+    expect(p.daily.map((x) => x.xp)).toEqual([10, -10, 0, 2, 15, 12, 10])
+    expect(p.xp).toBe(39)
+    expect(p.events.some((e) => e.kind === 'grace')).toBe(true)
+    expect(p.graceLeft).toBe(0)
   })
   it('neutral days keep the streak and cost nothing', () => {
     const d = fresh()
     logDay(d, MON, 'usual')
-    setDayOff(d, TUE, 'sick')
+    setDayOff(d, TUE, 'off')
     logDay(d, WED, 'usual')
-    expect(computeProgress(d, THU)).toMatchObject({ xp: 26, streak: 2 })
+    expect(computeProgress(d, THU)).toMatchObject({ xp: 22, streak: 2 })
   })
-  it('5 Productive days in a row earn a light pass; spending it ahead reserves it', () => {
+  it('4 Productive days in a row earn a light pass; spending it ahead reserves it', () => {
     const d = fresh()
-    for (const k of [MON, TUE, WED, THU, FRI]) logDay(d, k, 'usual')
-    const p = computeProgress(d, SAT)
+    for (const k of [MON, TUE, WED]) logDay(d, k, 'usual')
+    expect(computeProgress(d, THU).light).toBe(0)
+    logDay(d, THU, 'usual')
+    const p = computeProgress(d, FRI)
     expect(p.light).toBe(1)
-    expect(p.events[0]).toMatchObject({ kind: 'light', date: FRI })
-    expect(canUsePass(p, 'light', SUN, SAT)).toBe(true)
-    expect(canUsePass(p, 'light', addDays(MON, -7), SAT)).toBe(false) // too far back
+    expect(p.events.find((e) => e.kind === 'light')).toMatchObject({ date: THU })
+    expect(canUsePass(p, 'light', SUN, FRI)).toBe(true)
+    expect(canUsePass(p, 'light', addDays(MON, -7), FRI)).toBe(false) // too far back
     setDayPass(d, SUN, 'light')
-    expect(computeProgress(d, SAT).light).toBe(0)
+    expect(computeProgress(d, FRI).light).toBe(0)
+  })
+  it('a light pass day keeps the streak going', () => {
+    const d = fresh()
+    for (const k of [MON, TUE, WED, THU]) logDay(d, k, 'usual')
+    setDayPass(d, FRI, 'light')
+    logDay(d, SAT, 'usual')
+    expect(computeProgress(d, SUN)).toMatchObject({ streak: 5, light: 0 })
   })
   it('Eat right on 6 of 7 days unlocks a cheat day for the next 3 days', () => {
     const d = fresh()
@@ -146,19 +152,21 @@ describe('progress', () => {
     // Expired after 3 days
     expect(computeProgress(d, addDays(MON, 9)).cheatUntil).toBeUndefined()
   })
-  it('3 weeks in a row with 5+ Productive days earn a 2-day break', () => {
+  it('3 green weeks in a row earn a 2-day break', () => {
     const d = fresh()
-    for (let w = 0; w < 3; w++) for (let i = 0; i < 5; i++) logDay(d, addDays(MON, w * 7 + i), 'usual')
+    for (let w = 0; w < 3; w++) for (let i = 0; i < 7; i++) logDay(d, addDays(MON, w * 7 + i), 'usual')
     const p = computeProgress(d, addDays(SUN, 15))
     expect(p.breakDays).toBe(2)
     expect(p.breakUntil).toBe(addDays(SUN, 14 + 30))
   })
-  it('a grace miss at Steady rank covers one Missed day a month', () => {
+  it('a week with an uncovered miss is not green, so it breaks the run', () => {
     const d = fresh()
-    // Reach level 5 (800 XP): plenty of productive days through October and November
-    for (let i = 0; i < 70; i++) logDay(d, addDays('2026-09-01', i), 'usual')
-    const before = computeProgress(d, '2026-11-10')
-    expect(before.rank).toBe('Steady')
+    for (let w = 0; w < 3; w++) for (let i = 0; i < 7; i++) if (!(w === 1 && i >= 5)) logDay(d, addDays(MON, w * 7 + i), 'usual')
+    expect(computeProgress(d, addDays(SUN, 15)).breakDays).toBe(0) // week 2: Sat graced, Sun missed
+  })
+  it('one grace miss a month keeps your streak', () => {
+    const d = fresh()
+    for (let i = 0; i < 9; i++) logDay(d, addDays('2026-11-01', i), 'usual')
     // 2026-11-10 left empty → covered by grace
     logDay(d, '2026-11-11', 'usual')
     const p = computeProgress(d, '2026-11-12')
@@ -196,9 +204,10 @@ describe('upgrading saved data', () => {
     const d = normalize(old())
     expect(d.days[MON]).toMatchObject({ confirmed: true })
     expect(d.days[MON].mode).toBeUndefined()
-    expect(d.days[TUE]).toMatchObject({ light: true, confirmed: true })
+    expect(d.days[TUE]).toMatchObject({ confirmed: true })
+    expect(d.days[TUE].light).toBeUndefined() // the Light routine is gone
     expect(d.days[WED]).toMatchObject({ result: 'missed', confirmed: true })
-    expect(d.days[SAT]).toMatchObject({ light: true })
+    expect(d.days[SAT].light).toBeUndefined()
     expect(d.days[SAT].plan).toBeUndefined()
   })
   it('folds the old eight areas into the scored three; your own areas stay, unscored', () => {
@@ -225,7 +234,7 @@ describe('agreeing with a day', () => {
     setDayResult(d, TUE, 'productive')
     setDayResult(d, TUE, undefined)
     expect(scoreDay(d, TUE, WED).result).toBe('missed')
-    expect(computeProgress(d, WED).daily[0]).toMatchObject({ date: TUE, xp: -10 })
+    expect(computeProgress(d, WED).daily[0]).toMatchObject({ date: TUE, xp: 0, result: 'missed' }) // the month's grace miss
   })
 })
 

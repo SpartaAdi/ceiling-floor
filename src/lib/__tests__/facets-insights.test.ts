@@ -16,7 +16,7 @@ describe('facet mapping + targets', () => {
   })
   it('derives weekly targets from the daily goals (5 weekdays + 2 weekend days)', () => {
     const d = fresh()
-    expect(autoFacetTargets(d).deep).toBe(18.5) // 5 × 2h + 2 × 4.25h
+    expect(autoFacetTargets(d).deep).toBe(17.5) // 5 × 2h + 2 × 3.75h
     d.settings.facetTargets.deep = 15
     expect(facetTargets(d).deep).toBe(15)
   })

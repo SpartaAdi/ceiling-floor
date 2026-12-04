@@ -3,10 +3,11 @@ import type { Food } from './data/foods'
 export type DayMode = 'ceiling' | 'floor' | 'miss'
 /** How a day went, scored automatically from what you did (you can change it). */
 export type DayResult = 'productive' | 'unproductive' | 'missed'
-/** Rewards you spend on a day: light = Light routine that doesn't count, break = day fully off, cheat = diet slack */
+/** Rewards you spend on a day: light = a tired day that doesn't count, break = day fully off, cheat = diet slack */
 export type PassKind = 'light' | 'break' | 'cheat'
 export type DayType = 'weekday' | 'weekend'
-export type TemplateKey = 'weekday-ceiling' | 'weekday-floor' | 'weekend-ceiling' | 'weekend-floor'
+/** Your usual weekday and weekend routines */
+export type TemplateKey = 'weekday' | 'weekend'
 export type BlockStatus = 'completed' | 'missed'
 
 /** Built-in block categories; your own categories use ids like "cat-…". */
@@ -95,7 +96,8 @@ export interface Reflection {
   focus?: string // tomorrow's one focus
 }
 
-export type OffDay = 'travel' | 'sick'
+/** A day that doesn't count: travel, sick, a planned day out */
+export type OffDay = 'off'
 
 export interface DayLog {
   date: string // YYYY-MM-DD
@@ -103,7 +105,7 @@ export interface DayLog {
   mode?: DayMode
   /** Legacy planned mode for a future day (migrated to `light`) */
   plan?: DayMode
-  /** This day follows the Light routine (the old Floor routine) */
+  /** Legacy: the old Light routine (removed on load) */
   light?: boolean
   /** Your own verdict when you changed the automatic one */
   result?: DayResult

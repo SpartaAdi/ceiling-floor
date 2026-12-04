@@ -9,7 +9,7 @@ const setup = () => {
   // A week of full days: Family & Chill clearly ahead of a tiny target, Work & Growth behind a huge one
   for (let i = 1; i <= 7; i++) logDay(d, addDays(TODAY, -i), 'usual')
   d.settings.facetTargets = { family: 0.5, deep: 100, fitness: 0 }
-  const blocks = structuredClone(d.templates['weekday-ceiling'])
+  const blocks = structuredClone(d.templates.weekday)
   return { d, blocks }
 }
 

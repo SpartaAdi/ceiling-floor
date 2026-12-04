@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fresh, logDay, MON, TUE, WED } from './helpers'
-import { addDayBlock, copyMeals, ensureSnapshot, removeDayBlock, setDayLight, setDayOff, setDayResult } from '../dayLogic'
+import { addDayBlock, copyMeals, ensureSnapshot, removeDayBlock, setDayOff, setDayResult } from '../dayLogic'
 import { effectiveStatus, habitStreak, summarizeWeek } from '../stats'
 import { computeProgress } from '../progress'
 import { computeFacets } from '../insights'
@@ -10,18 +10,18 @@ import { addDays } from '../time'
 describe('travel and sick days', () => {
   it("don't count against the week: target scales, they aren't open days", () => {
     const d = fresh()
-    setDayOff(d, MON, 'travel')
-    setDayOff(d, TUE, 'sick')
+    setDayOff(d, MON, 'off')
+    setDayOff(d, TUE, 'off')
     const s = summarizeWeek(d, MON, WED)
     expect(s.offDays).toBe(2)
     expect(s.target).toBe(Math.round((d.settings.targets.ceiling * 5) / 7))
     expect(s.remaining).toBe(5) // Wed–Sun
-    expect(s.days[0].off).toBe('travel')
+    expect(s.days[0].off).toBe('off')
   })
   it('unticked blocks are not misses, and areas skip the day', () => {
     const d = fresh()
     logDay(d, MON, 'usual', { untick: true })
-    setDayOff(d, MON, 'sick')
+    setDayOff(d, MON, 'off')
     const day = d.days[MON]
     expect(effectiveStatus(day, day.blocks[0].id)).toBeUndefined()
     expect(computeFacets(d, [day]).deep.plannedMin).toBe(0)
@@ -30,7 +30,7 @@ describe('travel and sick days', () => {
   it('pause streaks instead of breaking them', () => {
     const d = fresh()
     logDay(d, MON, 'usual', { habits: ['meds'] })
-    setDayOff(d, TUE, 'travel')
+    setDayOff(d, TUE, 'off')
     logDay(d, WED, 'light', { habits: ['meds'] })
     expect(computeProgress(d, addDays(WED, 1)).streak).toBe(2)
     expect(habitStreak(d, 'meds', WED)).toBe(2)
@@ -38,7 +38,7 @@ describe('travel and sick days', () => {
   it("a missing meal log isn't 'skipped' on an off day", () => {
     const d = fresh()
     d.days[addDays(MON, -1)] = { date: addDays(MON, -1), blocks: [], statuses: {}, habits: {}, meals: { [d.mealPlan.slots[0].id]: { status: 'done' } }, updatedAt: 1 }
-    setDayOff(d, MON, 'sick')
+    setDayOff(d, MON, 'off')
     expect(mealState(d, MON, d.mealPlan.slots[0])).toBe('open')
   })
 })
@@ -61,7 +61,7 @@ describe('quick-add blocks', () => {
     addDayBlock(d, MON, walk, 'completed')
     const day = d.days[MON]
     expect(day.blocks.find((b) => b.id === 'adhoc-1')?.adhoc).toBe(true)
-    expect(d.templates['weekday-ceiling'].some((b) => b.id === 'adhoc-1')).toBe(false)
+    expect(d.templates.weekday.some((b) => b.id === 'adhoc-1')).toBe(false)
     const starts = day.blocks.map((b) => b.start)
     expect([...starts].sort()).toEqual(starts)
     setDayResult(d, MON, 'missed')
@@ -93,10 +93,9 @@ describe('your own plan for a day', () => {
     const office = d.days[MON].blocks.find((b) => b.title === 'Office')!
     editDayBlock(d, MON, { ...office, end: '18:00' })
     expect(d.days[MON].custom).toBe(true)
-    expect(d.templates['weekday-ceiling'].find((b) => b.title === 'Office')!.end).toBe('17:00')
-    setDayLight(d, MON, true) // your plan for the day stays
+    expect(d.templates.weekday.find((b) => b.title === 'Office')!.end).toBe('17:00')
+    ensureSnapshot(d, MON) // your plan for the day stays
     expect(d.days[MON].blocks.find((b) => b.title === 'Office')!.end).toBe('18:00')
-    expect(d.days[MON].light).toBe(true)
 
     clearDayBlocks(d, MON)
     expect(d.days[MON].blocks).toEqual([])
@@ -106,6 +105,6 @@ describe('your own plan for a day', () => {
     setDayBlocks(d, MON, [])
     resetDayToRoutine(d, MON)
     expect(d.days[MON].custom).toBeUndefined()
-    expect(d.days[MON].blocks.length).toBe(d.templates['weekday-floor'].length)
+    expect(d.days[MON].blocks.length).toBe(d.templates.weekday.length)
   })
 })

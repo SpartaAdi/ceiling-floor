@@ -13,7 +13,7 @@ describe('dashboard layout', () => {
   it('a layout saved before the minimal dashboard keeps its pins and tucks the rest away once', () => {
     const old = resolveLayout({ order: [], pinned: ['kpis', 'wins'], hidden: [], smart: true })
     expect(ids(old)).toEqual(['kpis', 'wins', 'facets', 'calendar', 'insights'])
-    expect(old.v).toBe(2)
+    expect(old.v).toBe(3)
     // After that, what you show stays shown
     const again = resolveLayout(toggleHidden(old, 'trend'))
     expect(ids(again)).toContain('trend')

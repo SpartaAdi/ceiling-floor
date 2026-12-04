@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blockReport, blockScore, breakdown, classifyWeek, effectiveStatus, monthGrid, rangeFor, strongest, summarizeWeek, weakest } from '../stats'
 import { FRI, MON, SAT, SUN, THU, TUE, WED, fresh, logDay } from './helpers'
-import { setDayLight, setDayPass, setDayResult } from '../dayLogic'
+import { setDayPass, setDayResult } from '../dayLogic'
 import { addDays, toKey } from '../time'
 
 const T = { ceiling: 5, floor: 2, miss: 0 }
@@ -134,8 +134,8 @@ describe('block report', () => {
     logDay(d, MON, 'usual')
     logDay(d, TUE, 'usual')
     logDay(d, WED, 'usual')
-    logDay(d, SAT, 'light', { set: { 'Outing / Rest': 'missed' } }) // seen once
-    expect(weakest(blockReport(Object.values(d.days))).map((r) => r.title)).not.toContain('Outing / Rest')
+    logDay(d, SAT, 'usual', { set: { 'Learning Block': 'missed' } }) // seen once
+    expect(weakest(blockReport(Object.values(d.days))).map((r) => r.title)).not.toContain('Learning Block')
   })
 })
 
@@ -154,13 +154,13 @@ describe('streaks and ranges', () => {
   })
 })
 
-describe('light days planned ahead', () => {
-  it('show on the week bar without counting as logged', () => {
+describe('passes planned ahead', () => {
+  it('a future pass does not count as logged', () => {
     const d = fresh()
     for (const k of [MON, TUE, WED]) logDay(d, k, 'usual')
-    setDayLight(d, SAT, true)
+    setDayPass(d, SAT, 'light')
     const s = summarizeWeek(d, MON, THU)
     expect(s.productive).toBe(3)
-    expect(s.days.find((x) => x.key === SAT)).toMatchObject({ light: true, future: true, result: undefined })
+    expect(s.days.find((x) => x.key === SAT)).toMatchObject({ pass: 'light', future: true, result: undefined })
   })
 })

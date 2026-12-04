@@ -30,11 +30,11 @@ describe('overnight blocks (sleep ends next morning)', () => {
     const raw = JSON.parse(JSON.stringify(base))
     raw.settings.addedHabits = ['exercise']
     raw.habits = raw.habits.filter((h: { id: string }) => h.id !== 'sleep')
-    raw.templates['weekday-floor'].push(sleep('06:00'))
+    raw.templates.weekday.push(sleep('06:00'))
     raw.goals = [{ id: 'g', facet: 'sleep', title: 'Lights out 5x', kind: 'sessions', target: 5, period: 'week', createdAt: 1 }]
     raw.days['2026-11-24'] = { date: '2026-11-24', mode: 'floor', statuses: {}, habits: {}, blocks: [sleep('06:00')], updatedAt: 1 }
     const out = normalize(raw)
-    expect(out.templates['weekday-floor'].some((b) => b.category === 'rest')).toBe(false)
+    expect(out.templates.weekday.some((b) => b.category === 'rest')).toBe(false)
     expect(out.habits.some((h) => h.id === 'sleep')).toBe(true)
     expect(out.goals[0]).toMatchObject({ kind: 'habit', habitId: 'sleep' })
     expect(out.days['2026-11-24'].blocks).toHaveLength(1)
@@ -43,12 +43,12 @@ describe('overnight blocks (sleep ends next morning)', () => {
     const base = createDefaultData()
     const raw = JSON.parse(JSON.stringify(base))
     raw.days['2026-11-24'] = {
-      date: '2026-11-24', mode: 'floor', template: 'weekday-floor', statuses: {}, habits: {},
-      blocks: [{ ...base.templates['weekday-floor'][0] }, sleep('23:59')],
+      date: '2026-11-24', mode: 'floor', template: 'light', statuses: {}, habits: {},
+      blocks: [{ ...base.templates.weekday[0] }, sleep('23:59')],
     }
     const out = normalize(raw)
-    expect(out.days['2026-11-24'].blocks[1].end).toBe('06:00')
-    expect(normalize(out).days['2026-11-24'].blocks[1].end).toBe('06:00')
+    expect(out.days['2026-11-24'].blocks[1].end).toBe('05:00') // your weekday starts at 5
+    expect(normalize(out).days['2026-11-24'].blocks[1].end).toBe('05:00')
   })
 
 })

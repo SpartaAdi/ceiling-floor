@@ -6,40 +6,17 @@ import { templateFor, toMin } from './time'
 export const ensureDay = (d: AppData, date: string): DayLog =>
   (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: Date.now() })
 
-/** Snapshot the day's routine (usual or light) so ticks and day edits have blocks to attach to. */
+/** Snapshot the day's routine so ticks and day edits have blocks to attach to. */
 export function ensureSnapshot(d: AppData, date: string): DayLog {
   const day = ensureDay(d, date)
   if (!day.blocks.length && !day.custom) {
-    const tk = templateFor(date, !!day.light)
+    const tk = templateFor(date)
     day.blocks = structuredClone(d.templates[tk])
     day.template = tk
   }
   return day
 }
 
-/**
- * Switch a day between your usual and your Light routine. Blocks you added
- * yourself (and their ticks) stay; a day you planned yourself keeps its blocks.
- */
-export function setDayLight(d: AppData, date: string, light: boolean) {
-  const day = ensureDay(d, date)
-  if (light) day.light = true
-  else delete day.light
-  if (day.pass === 'light' && !light) delete day.pass
-  if (!day.custom && (day.blocks.length || day.template)) {
-    const tk = templateFor(date, light)
-    const adhoc = day.blocks.filter((b) => b.adhoc)
-    const keep = Object.fromEntries(adhoc.filter((b) => day.statuses[b.id]).map((b) => [b.id, day.statuses[b.id]]))
-    day.blocks = sortByStart([...structuredClone(d.templates[tk]), ...adhoc])
-    day.template = tk
-    day.statuses = keep
-    if (day.minutes) {
-      for (const id of Object.keys(day.minutes)) if (!keep[id]) delete day.minutes[id]
-      if (!Object.keys(day.minutes).length) delete day.minutes
-    }
-  }
-  day.updatedAt = Date.now()
-}
 
 /** Mark a block done (optionally only part of it) or missed. */
 export function setBlockDone(d: AppData, date: string, blockId: string, status: BlockStatus, minutes?: number) {
@@ -62,20 +39,17 @@ export function setDayResult(d: AppData, date: string, result: DayResult | undef
   day.updatedAt = Date.now()
 }
 
-/** Spend (or give back) a reward on a day. A light pass also switches the day to the Light routine. */
+/** Spend (or give back) a reward on a day. The routine stays as it is. */
 export function setDayPass(d: AppData, date: string, pass: PassKind | undefined) {
   const day = ensureDay(d, date)
-  const was = day.pass
   if (pass) day.pass = pass
   else delete day.pass
-  if (pass === 'light' && !day.light) setDayLight(d, date, true)
-  if (!pass && was === 'light' && day.light) setDayLight(d, date, false)
   day.updatedAt = Date.now()
 }
 
 const sortByStart = (blocks: Block[]) => [...blocks].sort((a, b) => toMin(a.start) - toMin(b.start))
 
-/** Mark (or clear) a travel / sick day: clears the mode so it doesn't count either way. */
+/** Mark (or clear) a day that doesn't count (travel, sick, a day out). */
 export function setDayOff(d: AppData, date: string, off: OffDay | undefined) {
   const day = ensureDay(d, date)
   if (off) {

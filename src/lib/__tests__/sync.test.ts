@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { AppData, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
-import { setDayLight, setDayResult } from '../dayLogic'
+import { setDayPass, setDayResult } from '../dayLogic'
 
-/** A day edit each device can make: usual routine, Light day, or marked missed. */
+/** A day edit each device can make: usual routine, a light pass, or marked missed. */
 const applyDayMode = (d: AppData, date: string, m: 'ceiling' | 'floor' | 'miss') =>
-  m === 'miss' ? setDayResult(d, date, 'missed') : setDayLight(d, date, m === 'floor')
-const modeOf = (day: DayLog) => (day.result === 'missed' ? 'miss' : day.light ? 'floor' : 'ceiling')
+  m === 'miss' ? setDayResult(d, date, 'missed') : setDayPass(d, date, m === 'floor' ? 'light' : undefined)
+const modeOf = (day: DayLog) => (day.result === 'missed' ? 'miss' : day.pass === 'light' ? 'floor' : 'ceiling')
 import { withDemoData, withoutDemoData } from '../demo'
 import { MON, TUE, WED, fresh } from './helpers'
 
@@ -109,18 +109,18 @@ describe('mergeData', () => {
     const phone = device()
     mac.edit((d) => (d.settings.theme = 'dark'), 50)
     phone.edit((d) => (d.settings.targets.floor = 3), 100)
-    mac.edit((d) => (d.templates['weekday-ceiling'][0].title = 'Wake & Water'), 150)
+    mac.edit((d) => (d.templates.weekday[0].title = 'Wake & Water'), 150)
     const onMac = mergeData(mac.data, phone.data)
     expect(onMac.settings.targets.floor).toBe(3)
     expect(onMac.settings.theme).toBe('dark')
-    expect(onMac.templates['weekday-ceiling'][0].title).toBe('Wake & Water')
+    expect(onMac.templates.weekday[0].title).toBe('Wake & Water')
     expect(mergeData(phone.data, mac.data).settings.theme).toBe('system')
   })
   it('is idempotent and order-independent for synced content', () => {
     const mac = device()
     const phone = device()
     mac.edit((d) => applyDayMode(d, MON, 'ceiling'), 100)
-    phone.edit((d) => setDayLight(d, WED, true), 110)
+    phone.edit((d) => setDayPass(d, WED, 'light'), 110)
     const ab = mergeData(mac.data, phone.data)
     expect(sameSynced(mergeData(ab, phone.data), ab)).toBe(true)
     expect(sameSynced(ab, mergeData(phone.data, mac.data))).toBe(true)

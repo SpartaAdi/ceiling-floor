@@ -29,11 +29,9 @@ describe('day type and templates', () => {
     expect(isWeekend(WED)).toBe(false)
     expect(dayTypeOf(SAT)).toBe('weekend')
   })
-  it('maps mode to template (Miss uses the Ceiling plan)', () => {
-    expect(templateFor(WED, 'ceiling')).toBe('weekday-ceiling')
-    expect(templateFor(WED, 'floor')).toBe('weekday-floor')
-    expect(templateFor(WED, 'miss')).toBe('weekday-ceiling')
-    expect(templateFor(SAT, 'floor')).toBe('weekend-floor')
+  it('picks the routine by day type', () => {
+    expect(templateFor(WED)).toBe('weekday')
+    expect(templateFor(SAT)).toBe('weekend')
   })
 })
 

@@ -1,4 +1,4 @@
-import { Check, Coffee, Minus, Palmtree, Plane, Thermometer, X } from 'lucide-react'
+import { CalendarOff, Check, Coffee, Minus, Palmtree, X } from 'lucide-react'
 import { HEALTH_META, type WeekSummary } from '../lib/stats'
 import { DOW_SHORT, fromKey } from '../lib/time'
 import { RESULT_META, cx } from './ui'
@@ -25,9 +25,9 @@ export function WeekBar({ week, selected, onSelect }: { week: WeekSummary; selec
         {week.days.map((d, i) => {
           const r = d.result && d.result !== 'neutral' ? RESULT_META[d.result] : null
           const isSel = d.key === selected
-          const neutralIcon = d.off === 'travel' ? Plane : d.off === 'sick' ? Thermometer : d.pass === 'break' ? Palmtree : d.pass === 'light' ? Coffee : null
+          const neutralIcon = d.off ? CalendarOff : d.pass === 'break' ? Palmtree : d.pass === 'light' ? Coffee : null
           const Icon = r ? (d.result === 'productive' ? Check : d.result === 'missed' ? X : Minus) : neutralIcon
-          const label = r ? r.label : neutralIcon ? (d.off ? `${d.off === 'travel' ? 'Travel' : 'Sick'} day` : d.pass === 'break' ? 'Break day' : 'Light pass') : d.isToday ? 'Today' : d.future ? (d.light ? 'Light day planned' : 'Upcoming') : 'Not tracked'
+          const label = r ? r.label : neutralIcon ? (d.off ? "Doesn't count" : d.pass === 'break' ? 'Break day' : 'Light pass') : d.isToday ? 'Today' : d.future ? 'Upcoming' : 'Not tracked'
           return (
             <button
               key={d.key}
@@ -41,7 +41,7 @@ export function WeekBar({ week, selected, onSelect }: { week: WeekSummary; selec
               <span
                 className={cx(
                   'flex size-7 items-center justify-center rounded-full text-xs font-medium tabular-nums',
-                  r ? cx(r.solid, 'text-white') : neutralIcon ? 'bg-slate-200 text-slate-700 dark:bg-night-line dark:text-slate-200' : d.light && d.future ? 'border border-dashed border-slate-400 text-slate-600 dark:text-slate-300' : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-300',
+                  r ? cx(r.solid, 'text-white') : neutralIcon ? 'bg-slate-200 text-slate-700 dark:bg-night-line dark:text-slate-200' : 'bg-slate-100 text-slate-600 dark:bg-night dark:text-slate-300',
                 )}
               >
                 {Icon ? <Icon size={14} strokeWidth={2.5} aria-hidden /> : fromKey(d.key).getDate()}

@@ -12,7 +12,8 @@ const build = (prefix: string, rows: Row[]): Block[] =>
     category,
   }))
 
-const WEEKDAY_CEILING: Row[] = [
+/** Your usual weekday. Productive / not productive is judged against this. */
+const WEEKDAY: Row[] = [
   ['05:00', '05:15', 'Morning Reset', 'Jal neti • Warm water', 'health'],
   ['05:15', '06:15', 'Yoga & Mind', 'Stretch • Yoga • Meditate', 'mind'],
   ['06:15', '06:30', 'Gym Prep', 'Prep • Leave for gym', 'fitness'],
@@ -28,49 +29,26 @@ const WEEKDAY_CEILING: Row[] = [
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
 ]
 
-const WEEKDAY_FLOOR: Row[] = [
-  ['06:00', '08:00', 'Home Morning', 'Wake • Stretch • Meditate • Light workout', 'fitness'],
-  ['08:00', '09:30', 'Free & Ready', 'Bunny time • Protein shake • Bath', 'family'],
-  ['09:30', '10:30', 'Morning Sitting', '1 hr focused work', 'deep'],
-  ['10:30', '17:00', 'Breakfast & Office', 'Quick meal • Office • Back at 5:00', 'work'],
-  ['17:00', '20:00', 'Dinner & Chill', 'Early dinner • Family • Bunny time', 'family'],
-  ['20:00', '21:00', 'Evening Sitting', '1 hr: Journal • Speech • GoML', 'deep'],
-  ['21:00', '21:30', 'Night Care', 'Meds • Triphala • 5m steam • Brush', 'care'],
-  ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-]
-
-const WEEKEND_CEILING: Row[] = [
+/** Your usual weekend: same 5 AM start and gym, more growth and family time. */
+const WEEKEND: Row[] = [
   ['05:00', '05:15', 'Morning Reset', 'Jal neti • Warm water', 'health'],
   ['05:15', '06:15', 'Yoga & Mind', 'Stretch • Yoga • Meditate', 'mind'],
   ['06:15', '08:30', 'Gym', 'Leave ~6:30 • Back by 8:30', 'fitness'],
-  ['08:30', '10:30', 'Slow Morning', 'Shake • Bunny • Scrub/Oil • Bath • Breakfast', 'health'],
-  ['10:30', '13:30', 'Deep Block #1', '3 hrs • 45m Pomodoros', 'deep'],
-  ['13:30', '15:30', 'Lunch & Nap', 'Lunch • Rest', 'meal'],
-  ['15:30', '17:00', 'Deep Block #2', '1.5 hrs focused sitting', 'deep'],
+  ['08:30', '10:00', 'Slow Morning', 'Shake • Scrub/Oil • Bath • Breakfast', 'health'],
+  ['10:00', '12:30', 'Deep Block', '2.5 hrs • 45m Pomodoros', 'deep'],
+  ['12:30', '13:30', 'Bunny Time', 'Play • Park', 'family'],
+  ['13:30', '15:30', 'Lunch & Rest', 'Lunch • Nap', 'meal'],
+  ['15:30', '17:00', 'Learning Block', 'Course • Reading • GoML', 'learning'],
   ['17:00', '18:00', 'Cardio & Dinner', '15–20m cardio • Early dinner', 'fitness'],
-  ['18:00', '20:00', 'Play & Brain', 'Bunny • Chess • Math • Triphala 7:30', 'family'],
-  ['20:00', '21:00', 'Evening Sitting', '1 hr: Journal • Speech • GoML', 'deep'],
-  ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
-  ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
-]
-
-const WEEKEND_FLOOR: Row[] = [
-  ['06:00', '08:00', 'Home Morning', 'Wake • Stretch • Meditate • Light workout', 'fitness'],
-  ['08:00', '11:00', 'Free Morning', 'Bunny • Shake • Scrub/Oil • Bath • Breakfast', 'family'],
-  ['11:00', '13:00', 'Light Sitting', '2 hrs study or build', 'deep'],
-  ['13:00', '15:30', 'Lunch & Nap', 'Lunch • Rest', 'meal'],
-  ['15:30', '17:00', 'Outing / Rest', 'Family outing or pure break', 'family'],
-  ['17:00', '18:00', 'Early Dinner', 'Dinner • Optional walk', 'meal'],
-  ['18:00', '21:00', 'Family & Fun', 'Bunny • Chess • Movie • Triphala 7:30', 'family'],
+  ['18:00', '20:00', 'Family & Fun', 'Outing • Chess • Math • Triphala 7:30', 'family'],
+  ['20:00', '21:00', 'Evening Sitting', 'Journal • Speech • Plan the week', 'deep'],
   ['21:00', '21:30', 'Night Care', 'Meds • 5m steam • Brush', 'care'],
   ['21:30', '22:00', 'Reading', 'Kindle or physical book', 'learning'],
 ]
 
 export const defaultTemplates = (): Record<TemplateKey, Block[]> => ({
-  'weekday-ceiling': build('wdc', WEEKDAY_CEILING),
-  'weekday-floor': build('wdf', WEEKDAY_FLOOR),
-  'weekend-ceiling': build('wec', WEEKEND_CEILING),
-  'weekend-floor': build('wef', WEEKEND_FLOOR),
+  weekday: build('wdc', WEEKDAY),
+  weekend: build('wkn', WEEKEND),
 })
 
 export const defaultHabits = (): Habit[] => [
@@ -222,10 +200,8 @@ export const createDefaultData = (): AppData => ({
 })
 
 export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
-  'weekday-ceiling': 'Weekday',
-  'weekday-floor': 'Light weekday',
-  'weekend-ceiling': 'Weekend',
-  'weekend-floor': 'Light weekend',
+  weekday: 'Weekday',
+  weekend: 'Weekend',
 }
 
 /** Built-in categories. Colours are hex so your own categories render the same way. */

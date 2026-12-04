@@ -30,7 +30,7 @@ export function withDemoData(data: AppData, todayKey: string): AppData {
     const r = rand()
     const ceilP = 0.45 + progress * 0.25 - (weekend ? 0.15 : 0)
     const mode: DayMode = r < ceilP ? 'ceiling' : r < 0.88 ? 'floor' : 'miss'
-    const tk = templateFor(key, mode)
+    const tk = templateFor(key)
     const blocks = structuredClone(next.templates[tk])
     // Per-category slip chance: deep work improves, reading slips over time
     const slip = (cat: string, title: string) => {
@@ -44,7 +44,7 @@ export function withDemoData(data: AppData, todayKey: string): AppData {
     const statuses: Record<string, BlockStatus> = {}
     for (const b of blocks) {
       if (mode === 'miss') statuses[b.id] = rand() < 0.25 ? 'completed' : 'missed'
-      else statuses[b.id] = rand() < slip(b.category, b.title) ? 'missed' : 'completed'
+      else statuses[b.id] = rand() < slip(b.category, b.title) + (mode === 'floor' ? 0.35 : 0) ? 'missed' : 'completed'
     }
     const habits: Record<string, boolean> = {
       meds: rand() < 0.92,

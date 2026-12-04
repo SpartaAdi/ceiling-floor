@@ -22,7 +22,7 @@ const IDS = WIDGETS.map((w) => w.id)
 
 /** Four reports by default; everything else sits under "More reports". */
 export const DEFAULT_SHOWN: WidgetId[] = ['kpis', 'facets', 'calendar', 'insights']
-const LAYOUT_V = 2
+const LAYOUT_V = 3
 
 export const defaultLayout = (): DashboardLayout => ({ order: [...IDS], pinned: ['kpis'], hidden: IDS.filter((id) => !DEFAULT_SHOWN.includes(id)), smart: true, v: LAYOUT_V })
 
@@ -33,7 +33,7 @@ export function resolveLayout(saved?: DashboardLayout): DashboardLayout {
   const order = known(saved.order)
   for (const id of IDS) if (!order.includes(id)) order.push(id)
   const pinned = known(saved.pinned)
-  // Layouts saved before the minimal dashboard: keep your pins, tuck the rest away once
+  // Older layouts (before the minimal dashboard, and before the Dec 2026 tidy-up): keep your pins, tuck the rest away once
   const hidden = (saved.v ?? 1) < LAYOUT_V ? IDS.filter((id) => !DEFAULT_SHOWN.includes(id) && !pinned.includes(id)) : known(saved.hidden)
   return { order, pinned, hidden, smart: saved.smart !== false, v: LAYOUT_V }
 }

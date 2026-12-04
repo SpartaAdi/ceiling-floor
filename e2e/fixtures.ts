@@ -30,10 +30,10 @@ export const timeline = (page: Page) => page.getByRole('list', { name: 'Timeline
 /** This week: productive days vs target, one button per day */
 export const weekBar = (page: Page) => page.getByRole('region', { name: 'This week' })
 export const scoreCard = (page: Page) => page.getByRole('region', { name: 'Day score' })
-export const lightDay = (page: Page) => scoreCard(page).getByRole('radio', { name: 'Light day' })
-export const usualDay = (page: Page) => scoreCard(page).getByRole('radio', { name: /routine$/ })
+/** The Day options choice for a day that doesn't count (travel, sick, a day out). */
+export const NOT_COUNTED = /^Doesn't count/
 
-/** Day options sheet: passes, travel, sick. */
+/** Day options sheet: passes, and a day that doesn't count. */
 export async function dayOption(page: Page, name: RegExp | string) {
   await scoreCard(page).getByRole('button', { name: 'Day options' }).click()
   const sheet = page.getByRole('dialog', { name: 'Day options' })
