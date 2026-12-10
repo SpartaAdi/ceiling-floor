@@ -85,7 +85,7 @@ export function scoreDay(data: AppData, date: string, today = toKey(new Date()))
   const areas: AreaScore[] = []
   for (const def of scoredAreas()) {
     const done = day ? blocks.filter((b) => facetOfCategory(b.category) === def.id).reduce((a, b) => a + doneMinutes(day, b), 0) : 0
-    const goal = areaGoal(data, def.id, type)
+    const goal = areaGoal(data, def.id, type, blocks)
     const ess = essentials.filter((h) => h.facet === def.id)
     const essDone = ess.filter((h) => day?.habits[h.id] || (cheat && h.id === 'eatright')).length
     if (!goal && !ess.length) continue

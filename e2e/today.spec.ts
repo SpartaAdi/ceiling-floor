@@ -700,3 +700,23 @@ test('plan a future day your way: edit details of a routine block for that day o
   await page.getByRole('button', { name: 'Previous day' }).click()
   await expect(timeline(page).getByRole('heading', { name: 'Morning Sitting' })).toBeVisible()
 })
+
+test('adding blocks one after another: the next starts where the last ended; the end follows the start', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T20:00:00')
+  const add = page.getByRole('dialog', { name: 'Add a block' })
+  await page.getByRole('button', { name: 'Add something you did' }).click()
+  await add.getByLabel('Block title').fill('Aangan build')
+  await add.getByLabel('Start').fill('11:30')
+  await expect(add.getByLabel('End')).toHaveValue('12:00') // moved with the start, same length
+  await add.getByLabel('End').fill('13:00')
+  await add.getByRole('button', { name: 'Add block' }).click()
+  await expect(add).toBeHidden()
+  // Score picks up the ticked time right away
+  await expect(scoreCard(page).getByRole('img', { name: /Day score [1-9]/ })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add something you did' }).click()
+  await expect(add.getByLabel('Start')).toHaveValue('13:00')
+  await expect(add.getByLabel('End')).toHaveValue('14:00')
+  await add.getByLabel('Start').fill('12:30')
+  await expect(add.getByText(/Overlaps Aangan build/)).toBeVisible()
+})

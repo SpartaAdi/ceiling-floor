@@ -314,7 +314,7 @@ function DayScoreCard() {
                   key={type}
                   label={type === 'weekday' ? 'Weekday goal' : 'Weekend goal'}
                   name={`${f.label} ${type} goal`}
-                  sub={def.goal?.[type] === undefined ? `Auto • 70% of the ${fmtMin(plannedMinutes(data, f.id, type))} planned` : (
+                  sub={def.goal?.[type] === undefined ? (plannedMinutes(data, f.id, type) ? `Auto • 70% of the ${fmtMin(plannedMinutes(data, f.id, type))} planned` : `Auto • 70% of each day's plan`) : (
                     <button onClick={() => patch(f.id, { goal: { ...def.goal, [type]: undefined } })} className="font-medium text-brand underline underline-offset-2 dark:text-accent">
                       Reset to auto
                     </button>

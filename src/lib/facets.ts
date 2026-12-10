@@ -129,17 +129,37 @@ export function plannedMinutes(data: AppData, id: FacetId, type: 'weekday' | 'we
   return minutesByFacet(data.templates[tk])[id] ?? 0
 }
 
-/** Daily goal (minutes) for an area: yours if set, else 70% of what the routine plans. */
-export function areaGoal(data: AppData, id: FacetId, type: 'weekday' | 'weekend') {
+/**
+ * Daily goal (minutes) for an area: yours if set, else 70% of what the
+ * routine plans. If your routine plans nothing for the area (an empty
+ * routine, or you plan each day yourself), it's 70% of what that day's own
+ * plan has, so time you tick always counts.
+ */
+export function areaGoal(data: AppData, id: FacetId, type: 'weekday' | 'weekend', dayBlocks?: Block[]) {
   const own = FACET_BY_ID[id]?.goal?.[type]
-  return own ?? r15(plannedMinutes(data, id, type) * 0.7)
+  if (own !== undefined) return own
+  const fromRoutine = r15(plannedMinutes(data, id, type) * 0.7)
+  if (fromRoutine || !dayBlocks) return fromRoutine
+  return r15((minutesByFacet(dayBlocks)[id] ?? 0) * 0.7)
 }
 
-/** Weekly hours each area aims for: five weekday goals plus two weekend goals. */
+/**
+ * Weekly hours each area aims for: five weekday goals plus two weekend goals.
+ * When your routine plans nothing for an area, it's the average daily goal of
+ * the days you planned yourself (last 4 weeks) × 7.
+ */
 export function autoFacetTargets(data: AppData): Record<FacetId, number> {
   const out = {} as Record<FacetId, number>
+  const planned = Object.values(data.days)
+    .filter((d) => d && d.blocks.length && !d.off && d.pass !== 'light' && d.pass !== 'break')
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .slice(0, 28)
   for (const f of FACETS) {
-    const mins = 5 * areaGoal(data, f.id, 'weekday') + 2 * areaGoal(data, f.id, 'weekend')
+    let mins = 5 * areaGoal(data, f.id, 'weekday') + 2 * areaGoal(data, f.id, 'weekend')
+    if (!mins && planned.length) {
+      const typeOf = (k: string) => ([0, 6].includes(new Date(`${k}T12:00:00`).getDay()) ? 'weekend' : 'weekday')
+      mins = (planned.reduce((a, d) => a + areaGoal(data, f.id, typeOf(d.date), d.blocks), 0) / planned.length) * 7
+    }
     out[f.id] = Math.round((mins / 60) * 2) / 2
   }
   return out

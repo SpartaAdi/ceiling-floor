@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Check, Trash2 } from 'lucide-react'
 import type { Block } from '../types'
 import { useStore } from '../store/AppStore'
-import { durationLabel, overnight, toMin } from '../lib/time'
+import { durationLabel, endMin, overnight, toMin } from '../lib/time'
+import { pickerCategories } from '../lib/categories'
 import { CategoryPicker } from './CategoryPicker'
 import { BottomSheet, cx } from './ui'
 
@@ -12,10 +13,22 @@ const inputCls =
   'min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-brand outline-none placeholder:text-slate-500 focus:border-brand dark:border-night-line dark:bg-night-card dark:text-white dark:placeholder:text-slate-400 dark:focus:border-accent'
 const label = 'mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400'
 
-/** A fresh one-off block: the half hour that just ended (today), or 9–10 AM on other days. */
-export function newAdhocBlock(nowMinutes: number | null): Block {
+/**
+ * A fresh one-off block. After blocks you've added (or on a day you planned
+ * yourself) it starts where the last one ends and runs an hour, so 11:30 AM–
+ * 1:00 PM is followed by 1:00–2:00 PM. Otherwise: the half hour that just
+ * ended (today), or 9–10 AM on other days.
+ */
+export function newAdhocBlock(nowMinutes: number | null, blocks: Block[] = [], custom = false): Block {
+  const mine = custom ? blocks : blocks.filter((b) => b.adhoc)
+  const lastEnd = mine.length ? Math.max(...mine.map((b) => endMin(b.start, b.end))) : null
+  const shown = pickerCategories()
+  const category = shown.some((c) => c.id === 'relax') ? 'relax' : (shown[0]?.id ?? 'relax')
+  if (lastEnd !== null && lastEnd < 23 * 60) {
+    return { id: uid(), start: hhmm(lastEnd), end: hhmm(Math.min(lastEnd + 60, 23 * 60 + 59)), title: '', details: '', category, adhoc: true }
+  }
   const end = nowMinutes === null ? 10 * 60 : Math.max(30, Math.floor(nowMinutes / 15) * 15)
-  return { id: uid(), start: hhmm(end - 30), end: hhmm(end), title: '', details: '', category: 'relax', adhoc: true }
+  return { id: uid(), start: hhmm(end - 30), end: hhmm(end), title: '', details: '', category, adhoc: true }
 }
 
 /**
@@ -35,6 +48,17 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
   const nextMorning = overnight(b.start, b.end) && b.end !== b.start && toMin(b.end) <= 12 * 60
   const timeOk = toMin(b.end, true) > toMin(b.start) || nextMorning
   const ok = b.title.trim().length > 0 && timeOk
+  // Moving the start keeps the length, so the end follows (AM → PM included)
+  const moveStart = (start: string) =>
+    setB((p) => {
+      if (!start) return { ...p, start }
+      const len = Math.max(15, endMin(p.start, p.end) - toMin(p.start))
+      return { ...p, start, end: hhmm(Math.min(toMin(start) + len, 23 * 60 + 59)) }
+    })
+  // Only your own blocks: routine blocks like a long Office stretch would flag everything
+  const dayLog = data.days[date]
+  const others = (dayLog?.blocks ?? []).filter((x) => x.id !== b.id && (dayLog?.custom || x.adhoc))
+  const overlap = timeOk ? others.find((x) => toMin(x.start) < endMin(b.start, b.end) && toMin(b.start) < endMin(x.start, x.end)) : undefined
 
   return (
     <BottomSheet open onClose={onClose} title={isNew ? 'Add a block' : 'Edit added block'} sub={future ? 'Planned for this day only • Your routine stays as it is' : 'This day only • Your routine stays as it is'}>
@@ -55,7 +79,7 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className={label}>Start</span>
-            <input type="time" required value={b.start} onChange={(e) => set('start', e.target.value)} aria-label="Start" className={inputCls} />
+            <input type="time" required value={b.start} onChange={(e) => moveStart(e.target.value)} aria-label="Start" className={inputCls} />
           </label>
           <label className="block">
             <span className={label}>End</span>
@@ -65,7 +89,11 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
         {!timeOk ? (
           <p className="-mt-1 text-xs text-miss-ink">End must be after start • or the next morning, by noon</p>
         ) : (
-          <p className="-mt-1 text-xs text-slate-600 dark:text-slate-400">{nextMorning ? 'Ends next morning • ' : ''}{durationLabel(b.start, b.end)}</p>
+          <p className="-mt-1 text-xs text-slate-600 dark:text-slate-400">
+            {nextMorning ? 'Ends next morning • ' : ''}
+            {durationLabel(b.start, b.end)}
+            {overlap && <span className="text-floor-ink"> • Overlaps {overlap.title}</span>}
+          </p>
         )}
         <label className="block">
           <span className={label}>Note • optional</span>
