@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, DayResult, LifeArea, OffDay, PassKind, FacetId, ScoringRules, FoodEntry, Goal, Habit, MealLog, MealPlan, Reflection, Reminders, Targets, TemplateKey, Theme, WeekPriority, WeekReview } from '../types'
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
-import { templateFor, toKey, toMin, weekStartOf } from '../lib/time'
+import { templateFor, toKey, toMin } from '../lib/time'
 import { addDayBlock, clearDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayToRoutine, setBlockDone, setDayBlocks, setDayOff, setDayPass, setDayResult } from '../lib/dayLogic'
 import { periodFor } from '../lib/goals'
 import { syncEatRight, syncExercise } from '../lib/diet'
@@ -43,7 +43,6 @@ interface Store {
   toggleHabit: (date: string, habitId: string) => void
   /** Answer a yes/no habit (e.g. Slept on time) */
   setHabit: (date: string, habitId: string, done: boolean) => void
-  toggleCare: (date: string, habitId: string) => void
   upsertBlock: (tk: TemplateKey, block: Block) => void
   deleteBlock: (tk: TemplateKey, id: string) => void
   resetTemplate: (tk: TemplateKey) => void
@@ -272,14 +271,6 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           const day = ensureDay(d, date)
           day.habits[habitId] = !day.habits[habitId]
           day.updatedAt = Date.now()
-        }),
-
-      toggleCare: (date, habitId) =>
-        mutate((d) => {
-          const ws = weekStartOf(date)
-          const week = (d.weeks[ws] ??= { weekStart: ws, care: {} })
-          if (week.care[habitId]) delete week.care[habitId]
-          else week.care[habitId] = date
         }),
 
       upsertBlock: (tk, block) =>

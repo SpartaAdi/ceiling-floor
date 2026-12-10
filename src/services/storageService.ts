@@ -93,6 +93,7 @@ export function normalize(input: unknown): AppData {
   fixOvernightSleep(out)
   migrateDayModes(out)
   migrateTemplateRefs(out)
+  migrateWeeklyCare(out)
   if (((settingsIn.areasVersion as number | undefined) ?? 1) < 2) migrateToScoredAreas(out)
   // Newer default habits appear once for existing users (deleting them afterwards sticks)
   for (const id of ['exercise', 'sleep']) {
@@ -107,6 +108,28 @@ export function normalize(input: unknown): AppData {
     out.settings.addedHabits = [...added, id]
   }
   return out
+}
+
+/**
+ * Old "1x a week" care habits become essentials done once a week, and the
+ * day each was done moves onto that day like any other habit tick. Idempotent.
+ */
+export function migrateWeeklyCare(d: AppData) {
+  const weekly = new Set(d.habits.filter((h) => h.kind === 'weekly').map((h) => h.id))
+  for (const h of d.habits) {
+    if (h.kind !== 'weekly') continue
+    h.kind = 'daily'
+    if (!h.perWeek && !h.days) h.perWeek = 1
+  }
+  for (const w of Object.values(d.weeks)) {
+    if (!w?.care) continue
+    for (const [id, date] of Object.entries(w.care)) {
+      if (!date || !(weekly.has(id) || d.habits.some((h) => h.id === id))) continue
+      const day = (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: Date.now() })
+      day.habits[id] = true
+      delete w.care[id]
+    }
+  }
 }
 
 /**

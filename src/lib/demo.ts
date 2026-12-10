@@ -91,9 +91,9 @@ export function withDemoData(data: AppData, todayKey: string): AppData {
 
     const dow = fromKey(key).getDay()
     const ws = weekStartOf(key)
-    const week = (next.weeks[ws] ??= { weekStart: ws, care: {} })
-    if (dow === 6 && rand() < 0.8) week.care.besan = key
-    if (dow === 0 && rand() < 0.7) week.care.oiling = key
+    next.weeks[ws] ??= { weekStart: ws, care: {} }
+    if (dow === 6 && rand() < 0.8) day.habits.besan = true
+    if (dow === 0 && rand() < 0.7) day.habits.oiling = true
   }
   // Sample goals across areas
   const start = addDays(todayKey, -DEMO_DAYS)

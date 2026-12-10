@@ -2,6 +2,7 @@ import type { AppData, DayLog, DayResult, OffDay, Targets, WeekHealth } from '..
 import { dayOutcome, isLogged, neutralOf, scoreDay } from './score'
 import { trackingStart } from './progress'
 import { addDays, fromKey, toKey, weekDays, weekStartOf } from './time'
+import { essentialsOf, habitState, habitWeekTally } from './habits'
 
 /* ---------- Day helpers ---------- */
 
@@ -236,36 +237,16 @@ export const weakest = (stats: BlockStat[]) =>
 
 /* ---------- Habits ---------- */
 
-/**
- * Days in a row a daily habit was done, up to today (today counts once ticked;
- * not yet ticked today doesn't break it). Travel / sick days pause, not break.
- */
-export function habitStreak(data: AppData, habitId: string, todayKey: string) {
-  let key = data.days[todayKey]?.habits[habitId] ? todayKey : addDays(todayKey, -1)
-  let n = 0
-  for (let guard = 0; guard < 3660; guard++) {
-    const day = data.days[key]
-    if (day?.habits[habitId]) n++
-    else if (!day?.off) break
-    key = addDays(key, -1)
-  }
-  return n
-}
-
 export function habitWeek(data: AppData, weekStart: string, todayKey: string) {
   const keys = weekDays(weekStart)
   const elapsed = keys.filter((k) => k <= todayKey)
-  const daily = data.habits
-    .filter((h) => h.kind === 'daily')
-    .map((h) => {
-      const cells = keys.map((k) => ({ key: k, future: k > todayKey, done: !!data.days[k]?.habits[h.id] }))
-      const done = cells.filter((c) => !c.future && c.done).length
-      return { habit: h, cells, done, pct: elapsed.length ? Math.round((done / elapsed.length) * 100) : 0 }
-    })
-  const weekly = data.habits
-    .filter((h) => h.kind === 'weekly')
-    .map((h) => ({ habit: h, doneOn: data.weeks[weekStart]?.care[h.id] }))
-  return { keys, daily, weekly }
+  // Each habit against its own schedule; days that don't count are left out
+  const daily = essentialsOf(data).map((h) => {
+    const cells = keys.map((k) => ({ key: k, future: k > todayKey, done: !!data.days[k]?.habits[h.id], rest: habitState(data, h, k) === 'rest' || !!data.days[k]?.off }))
+    const { done, of } = habitWeekTally(data, h, weekStart, todayKey)
+    return { habit: h, cells, done, of, pct: of ? Math.min(100, Math.round((done / of) * 100)) : 0 }
+  })
+  return { keys, daily, elapsed: elapsed.length }
 }
 
 /* ---------- Calendar ---------- */

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { fresh, logDay, MON, TUE, WED } from './helpers'
 import { addDayBlock, copyMeals, ensureSnapshot, removeDayBlock, setDayOff, setDayResult } from '../dayLogic'
-import { effectiveStatus, habitStreak, summarizeWeek } from '../stats'
+import { effectiveStatus, summarizeWeek } from '../stats'
+import { habitStreak as streakOf } from '../habits'
+import type { AppData } from '../../types'
+
+const habitStreak = (d: AppData, id: string, date: string) => streakOf(d, d.habits.find((h) => h.id === id)!, date).n
 import { computeProgress } from '../progress'
 import { computeFacets } from '../insights'
 import { mealState } from '../diet'

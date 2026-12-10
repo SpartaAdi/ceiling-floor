@@ -2,6 +2,7 @@ import type { AppData, Block, DayLog, DayResult, FacetId, ScoringRules } from '.
 import { FACETS, areaGoal, blockMinutes, facetOfCategory, type FacetDef } from './facets'
 import { dayTypeOf, templateFor, toKey } from './time'
 import { daySummary } from './diet'
+import { dueHabits } from './habits'
 
 /**
  * The day score: how much of each scored life area's daily goal you did.
@@ -75,12 +76,15 @@ export const doneMinutes = (day: DayLog, b: Block) => {
   return m === undefined ? full : Math.max(0, Math.min(full, m))
 }
 
-/** Something was recorded for this day (ticks, essentials, a verdict, or an old mode). */
-export const isLogged = (day?: DayLog) =>
-  !!day && (Object.keys(day.statuses).length > 0 || Object.values(day.habits).some(Boolean) || !!day.result || !!day.confirmed || !!day.mode)
+/** Meals, food or water logged that day. */
+const hasDiet = (day: DayLog) => (!!day.meals && Object.keys(day.meals).length > 0) || !!day.foodLog?.length || !!day.water
 
-/** Anything actually done or ticked (blocks or essentials). Agreeing with or changing the result doesn't count. */
-export const hasActivity = (day?: DayLog) => !!day && (Object.keys(day.statuses).length > 0 || Object.values(day.habits).some(Boolean))
+/** Something was recorded for this day (ticks, essentials, diet or water, a verdict, or an old mode). */
+export const isLogged = (day?: DayLog) =>
+  !!day && (Object.keys(day.statuses).length > 0 || Object.values(day.habits).some(Boolean) || hasDiet(day) || !!day.result || !!day.confirmed || !!day.mode)
+
+/** Anything actually done or logged (blocks, essentials, diet or water). Agreeing with or changing the result doesn't count. */
+export const hasActivity = (day?: DayLog) => !!day && (Object.keys(day.statuses).length > 0 || Object.values(day.habits).some(Boolean) || hasDiet(day))
 
 export const neutralOf = (day?: DayLog): Neutral | undefined => (day?.off ? 'off' : day?.pass === 'light' || day?.pass === 'break' ? 'pass' : undefined)
 
@@ -92,7 +96,8 @@ export function scoreDay(data: AppData, date: string, today = toKey(new Date()))
   const rules = rulesOf(data)
   const type = dayTypeOf(date)
   const blocks = day?.blocks.length || day?.custom ? day.blocks : data.templates[templateFor(date)]
-  const essentials = data.habits.filter((h) => h.kind === 'daily' && h.facet)
+  // Only habits meant for this day (their schedule, or a weekly one that's due)
+  const essentials = dueHabits(data, date).filter((h) => h.facet)
   const cheat = day?.pass === 'cheat'
   // Diet and water: part credit as you go (a meal on plan, a glass of water)
   const diet = day && (day.meals || day.foodLog?.length || day.water) ? daySummary(data, date) : null

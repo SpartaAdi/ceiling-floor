@@ -73,6 +73,7 @@ export interface Block {
   adhoc?: boolean
 }
 
+/** 'weekly' is legacy (old 1x-a-week care): moved to 'daily' with perWeek 1 on load */
 export type HabitKind = 'daily' | 'weekly'
 
 export interface Habit {
@@ -85,6 +86,10 @@ export interface Habit {
   nudgeAfter?: string
   /** Life facet this habit feeds into */
   facet?: FacetId
+  /** Only on these weekdays (0 = Mon … 6 = Sun); unset = every day */
+  days?: number[]
+  /** A number of times a week, any days (instead of `days`) */
+  perWeek?: number
 }
 
 export interface Reflection {

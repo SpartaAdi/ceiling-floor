@@ -2,6 +2,7 @@ import type { AppData, DayResult, PassKind } from '../types'
 import { dayOutcome, scoreDay, trackingStart } from './score'
 import { addDays, dowIndex, toKey } from './time'
 import { daySummary } from './diet'
+import { dueHabits } from './habits'
 
 /**
  * Light-touch progression, worked out from your days (nothing stored, so
@@ -34,7 +35,7 @@ export function dayBonus(data: AppData, date: string): { xp: number; parts: { la
   const day = data.days[date]
   const parts: { label: string; xp: number }[] = []
   if (!day || day.off) return { xp: 0, parts }
-  const ess = data.habits.filter((h) => h.kind === 'daily')
+  const ess = dueHabits(data, date)
   if (ess.length && ess.every((h) => day.habits[h.id] || (h.id === 'eatright' && day.pass === 'cheat'))) parts.push({ label: 'Every essential', xp: BONUS_XP.essentials })
   if (day.meals || day.foodLog?.length || day.water) {
     const d = daySummary(data, date)

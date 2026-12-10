@@ -6,7 +6,7 @@ import { addDays, dayTypeOf, fromKey, toKey, weekStartOf } from '../lib/time'
 import { summarizeWeek } from '../lib/stats'
 import { TEMPLATE_LABELS } from '../data/defaults'
 import { WeekBar } from '../components/WeekBar'
-import { CareStrip, EssentialsStrip } from '../components/HabitStrips'
+import { EssentialsStrip } from '../components/HabitStrips'
 import { CatchUpCard } from '../components/CatchUpCard'
 import { Timeline } from '../components/Timeline'
 import { DayFacets, NowNext, PROMPTS, ReflectionCard } from '../components/DayPanels'
@@ -152,7 +152,6 @@ export function DayScreen({
             <div id="habits-card" className="order-5 scroll-mt-6 lg:order-none">
               <Card className="flex flex-col gap-4">
                 <EssentialsStrip date={date} now={now} live={isToday} />
-                <CareStrip date={date} />
               </Card>
             </div>
           )}

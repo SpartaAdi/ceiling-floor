@@ -5,6 +5,7 @@ import { computeFacets, growthHours, lifeScore, logsIn } from './insights'
 import { HOUR_FACETS } from './facets'
 import { blockReport, blockScore, summarizeWeek, weakest } from './stats'
 import { addDays, dowIndex, weekDays, weekStartOf } from './time'
+import { essentialsOf, habitWeekTally } from './habits'
 import { dietAdherence, eatOutsInWeek } from './diet'
 
 /** Sunday reviews the current week; any other day reviews the previous week. */
@@ -36,12 +37,7 @@ export function weekReview(data: AppData, ws: string, today: string) {
   const avgScore = avgOf(weekDays(ws))
   const prevAvgScore = avgOf(weekDays(addDays(ws, -7)))
 
-  const elapsed = weekDays(ws).filter((k) => k <= today).length
-  const habits = data.habits.map((h) =>
-    h.kind === 'daily'
-      ? { habit: h, done: days.filter((d) => d.habits[h.id]).length, of: elapsed }
-      : { habit: h, done: data.weeks[ws]?.care[h.id] ? 1 : 0, of: 1 },
-  )
+  const habits = essentialsOf(data).map((h) => ({ habit: h, ...habitWeekTally(data, h, ws, today) }))
 
   const goals = activeGoals(data)
     .filter((g) => g.period === 'week')

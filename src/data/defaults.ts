@@ -59,8 +59,8 @@ export const defaultHabits = (): Habit[] => [
   { id: 'eatright', label: 'Eat right', kind: 'daily', facet: 'fitness' },
   { id: 'sleep', label: 'Slept on time', kind: 'daily', facet: 'fitness' },
   { id: 'exercise', label: 'Exercise', kind: 'daily', facet: 'fitness' },
-  { id: 'besan', label: 'Besan Scrub', kind: 'weekly' },
-  { id: 'oiling', label: 'Oiling', kind: 'weekly' },
+  { id: 'besan', label: 'Besan Scrub', kind: 'daily', perWeek: 1 },
+  { id: 'oiling', label: 'Oiling', kind: 'daily', perWeek: 1 },
 ]
 
 export const defaultSettings = (): Settings => ({

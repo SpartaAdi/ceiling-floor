@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Moon, Pencil, Plus, RotateCcw, Trash2, Clock } from 'lucide-react'
-import type { Block, FacetId, Habit, HabitKind, TemplateKey } from '../types'
+import type { Block, FacetId, Habit, TemplateKey } from '../types'
+import { DOW_SHORT, essentialsOf, freqLabel } from '../lib/habits'
 import { FACETS, FACET_BY_ID } from '../lib/facets'
 import { useStore } from '../store/AppStore'
 import { TEMPLATE_LABELS } from '../data/defaults'
@@ -246,21 +247,18 @@ function HabitsEditor() {
   const { data, deleteHabit, resetHabits, notify } = useStore()
   const [editing, setEditing] = useState<Habit | null>(null)
   const { armed, arm } = useConfirm()
-  const groups: { kind: HabitKind; title: string; sub: string }[] = [
-    { kind: 'daily', title: 'Daily Essentials', sub: 'Every day • Today strip' },
-    { kind: 'weekly', title: 'Weekend Care', sub: '1x per week • Sat & Sun' },
-  ]
+  const groups = [{ title: 'Daily Essentials', sub: 'Today strip • Each counts on the days it’s meant for' }]
   return (
     <div className="flex flex-col gap-3">
       {groups.map((g) => (
-        <Card key={g.kind} className="p-3">
+        <Card key={g.title} className="p-3">
           <div className="mb-2 flex items-start justify-between">
             <div>
               <h2 className="text-[15px] font-semibold text-brand dark:text-white">{g.title}</h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">{g.sub}</p>
             </div>
             <button
-              onClick={() => setEditing({ id: uid('hab'), label: '', kind: g.kind })}
+              onClick={() => setEditing({ id: uid('hab'), label: '', kind: 'daily' })}
               aria-label={`Add ${g.title} habit`}
               className="-mr-1 -mt-1 flex size-11 items-center justify-center rounded-full text-brand hover:bg-slate-100 dark:text-accent dark:hover:bg-night"
             >
@@ -268,12 +266,13 @@ function HabitsEditor() {
             </button>
           </div>
           <ul className="flex flex-col">
-            {data.habits
-              .filter((h) => h.kind === g.kind)
-              .map((h) => (
+            {essentialsOf(data).map((h) => (
                 <li key={h.id} className="flex min-h-12 items-center gap-2 border-t border-slate-100 first:border-t-0 dark:border-night-line">
                   <button onClick={() => setEditing(h)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <span className="truncate text-sm font-semibold text-brand dark:text-white">{h.label}</span>
+                    {freqLabel(h) !== 'Every day' && (
+                      <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-night dark:text-slate-400">{freqLabel(h)}</span>
+                    )}
                     {h.evening && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-night dark:text-slate-400">
                         <Moon size={10} /> Night
@@ -326,6 +325,83 @@ function HabitsEditor() {
   )
 }
 
+type Mode = 'every' | 'days' | 'week'
+const modeOf = (h: Habit): Mode => (h.perWeek ? 'week' : h.days?.length && h.days.length < 7 ? 'days' : 'every')
+
+/** How often: every day, chosen weekdays, or a number of times a week. */
+function FrequencyPicker({ h, onChange }: { h: Habit; onChange: (h: Habit) => void }) {
+  const mode = modeOf(h)
+  const chip = (on: boolean) =>
+    cx(
+      'min-h-11 rounded-xl border text-sm font-semibold',
+      on ? 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand' : 'border-slate-200 text-slate-600 dark:border-night-line dark:text-slate-300',
+    )
+  const set = (m: Mode) =>
+    onChange({ ...h, days: m === 'days' ? (h.days?.length ? h.days : [0, 2, 4]) : undefined, perWeek: m === 'week' ? h.perWeek || 3 : undefined })
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">How often</span>
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="How often">
+        {([['every', 'Every day'], ['days', 'Chosen days'], ['week', 'Times a week']] as const).map(([m, l]) => (
+          <button type="button" key={m} role="radio" aria-checked={mode === m} onClick={() => set(m)} className={chip(mode === m)}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {mode === 'days' && (
+        <div className="grid grid-cols-7 gap-1" role="group" aria-label="Days">
+          {DOW_SHORT.map((d, i) => {
+            const on = !!h.days?.includes(i)
+            return (
+              <button
+                type="button"
+                key={d}
+                aria-pressed={on}
+                aria-label={d}
+                onClick={() => {
+                  const days = on ? h.days!.filter((x) => x !== i) : [...(h.days ?? []), i].sort()
+                  if (days.length) onChange({ ...h, days })
+                }}
+                className={cx(chip(on), 'px-0 text-xs')}
+              >
+                {d.slice(0, 2)}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {mode === 'week' && (
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 dark:border-night-line">
+          <span className="text-sm text-brand dark:text-white">
+            {h.perWeek}× a week • <span className="text-slate-600 dark:text-slate-400">any days</span>
+          </span>
+          <div className="flex">
+            {[-1, 1].map((step) => (
+              <button
+                type="button"
+                key={step}
+                aria-label={step < 0 ? 'Fewer times' : 'More times'}
+                disabled={step < 0 ? (h.perWeek ?? 1) <= 1 : (h.perWeek ?? 1) >= 6}
+                onClick={() => onChange({ ...h, perWeek: Math.min(6, Math.max(1, (h.perWeek ?? 3) + step)) })}
+                className="flex size-11 items-center justify-center text-lg font-semibold text-brand disabled:opacity-30 dark:text-accent"
+              >
+                {step < 0 ? '−' : '+'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-slate-600 dark:text-slate-400">
+        {mode === 'every'
+          ? 'Counts every day.'
+          : mode === 'days'
+            ? 'Counts only on these days. Other days it rests.'
+            : 'Counts on a day you do it. Becomes due once the days left are just enough. Never held against you while there’s time.'}
+      </p>
+    </div>
+  )
+}
+
 function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) {
   const { upsertHabit, notify } = useStore()
   const [h, setH] = useState<Habit>(initial)
@@ -336,13 +412,10 @@ function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) 
       onSubmit={(e) => {
         e.preventDefault()
         if (!valid) return
-        const out: Habit = { ...h, label: h.label.trim() }
-        if (out.kind === 'weekly') {
-          delete out.evening
-          delete out.nudgeAfter
-          delete out.facet
-        }
+        const out: Habit = { ...h, label: h.label.trim(), kind: 'daily' }
         if (!out.facet) delete out.facet
+        if (!out.perWeek) delete out.perWeek
+        if (!out.days?.length || out.days.length === 7 || out.perWeek) delete out.days
         if (!out.nudgeAfter) delete out.nudgeAfter
         upsertHabit(out)
         notify('Habit saved')
@@ -352,68 +425,44 @@ function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) 
       <Field label="Label • 1–2 words">
         <input value={h.label} maxLength={16} onChange={(e) => setH({ ...h, label: e.target.value })} placeholder="Water" className={inputCls} />
       </Field>
+      <FrequencyPicker h={h} onChange={setH} />
+      <label className="flex min-h-11 items-center justify-between rounded-xl border border-slate-200 bg-white px-3 dark:border-night-line dark:bg-night-card">
+        <span className="text-sm font-medium text-brand dark:text-white">Night Care pill • after 9 PM</span>
+        <input
+          type="checkbox"
+          checked={!!h.evening}
+          onChange={(e) => setH({ ...h, evening: e.target.checked })}
+          className="size-5 accent-[#0A2540] dark:accent-[#F9C642]"
+        />
+      </label>
+      <Field label="Nudge after • optional">
+        <input type="time" value={h.nudgeAfter ?? ''} onChange={(e) => setH({ ...h, nudgeAfter: e.target.value || undefined })} className={inputCls} />
+      </Field>
       <div>
-        <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Frequency</span>
-        <div className="flex gap-2">
-          {(['daily', 'weekly'] as HabitKind[]).map((k) => (
-            <button
-              type="button"
-              key={k}
-              onClick={() => setH({ ...h, kind: k })}
-              aria-pressed={h.kind === k}
-              className={cx(
-                'min-h-11 flex-1 rounded-xl border text-sm font-semibold',
-                h.kind === k
-                  ? 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand'
-                  : 'border-slate-200 text-slate-600 dark:border-night-line dark:text-slate-300',
-              )}
-            >
-              {k === 'daily' ? 'Daily' : '1x / Week'}
-            </button>
-          ))}
+        <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Counts toward • Dashboard area</span>
+        <div role="radiogroup" aria-label="Counts toward" className="flex flex-wrap gap-1.5">
+          {[{ id: undefined, label: 'None', color: undefined as string | undefined }, ...FACETS].map((f) => {
+            const on = h.facet === f.id
+            return (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={on}
+                key={f.label}
+                onClick={() => setH({ ...h, facet: f.id as FacetId | undefined })}
+                className={cx(
+                  'inline-flex h-11 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-semibold transition-colors',
+                  on ? 'text-brand dark:text-white' : 'border-slate-200 text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-300',
+                  on && !f.color && 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand',
+                )}
+                style={on && f.color ? { background: `${f.color}1F`, borderColor: f.color } : undefined}
+              >
+                {f.label}
+              </button>
+            )
+          })}
         </div>
       </div>
-      {h.kind === 'daily' && (
-        <>
-          <label className="flex min-h-11 items-center justify-between rounded-xl border border-slate-200 bg-white px-3 dark:border-night-line dark:bg-night-card">
-            <span className="text-sm font-medium text-brand dark:text-white">Night Care pill • after 9 PM</span>
-            <input
-              type="checkbox"
-              checked={!!h.evening}
-              onChange={(e) => setH({ ...h, evening: e.target.checked })}
-              className="size-5 accent-[#0A2540] dark:accent-[#F9C642]"
-            />
-          </label>
-          <Field label="Nudge after • optional">
-            <input type="time" value={h.nudgeAfter ?? ''} onChange={(e) => setH({ ...h, nudgeAfter: e.target.value || undefined })} className={inputCls} />
-          </Field>
-          <div>
-            <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Counts toward • Dashboard area</span>
-            <div role="radiogroup" aria-label="Counts toward" className="flex flex-wrap gap-1.5">
-              {[{ id: undefined, label: 'None', color: undefined as string | undefined }, ...FACETS].map((f) => {
-                const on = h.facet === f.id
-                return (
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    key={f.label}
-                    onClick={() => setH({ ...h, facet: f.id as FacetId | undefined })}
-                    className={cx(
-                      'inline-flex h-11 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-semibold transition-colors',
-                      on ? 'text-brand dark:text-white' : 'border-slate-200 text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-300',
-                      on && !f.color && 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand',
-                    )}
-                    style={on && f.color ? { background: `${f.color}1F`, borderColor: f.color } : undefined}
-                  >
-                    {f.label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        </>
-      )}
       <button
         disabled={!valid}
         className="mt-2 min-h-12 rounded-2xl bg-brand text-sm font-bold text-white disabled:opacity-40 dark:bg-accent dark:text-brand"

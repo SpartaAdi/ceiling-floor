@@ -23,7 +23,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { AppData, Block, Category, FacetId, LifeArea, TemplateKey } from '../types'
-import { endMin, toMin } from './time'
+import { endMin, toKey, toMin } from './time'
 import { customFacet } from './categories'
 
 export interface FacetDef {
@@ -148,10 +148,11 @@ export function areaGoal(data: AppData, id: FacetId, type: 'weekday' | 'weekend'
  * When your routine plans nothing for an area, it's the average daily goal of
  * the days you planned yourself (last 4 weeks) × 7.
  */
-export function autoFacetTargets(data: AppData): Record<FacetId, number> {
+export function autoFacetTargets(data: AppData, today = toKey(new Date())): Record<FacetId, number> {
   const out = {} as Record<FacetId, number>
+  // Days you've lived, not ones planned ahead
   const planned = Object.values(data.days)
-    .filter((d) => d && d.blocks.length && !d.off && d.pass !== 'light' && d.pass !== 'break')
+    .filter((d) => d && d.date <= today && d.blocks.length && !d.off && d.pass !== 'light' && d.pass !== 'break')
     .sort((a, b) => (a.date < b.date ? 1 : -1))
     .slice(0, 28)
   for (const f of FACETS) {

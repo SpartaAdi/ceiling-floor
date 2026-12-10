@@ -1,8 +1,8 @@
-import { Check, Flame, ListTodo, Sparkles } from 'lucide-react'
-import { habitStreak } from '../lib/stats'
+import { Check, Flame, ListTodo } from 'lucide-react'
+import { essentialsOf, habitState, habitStreak, weekTicks } from '../lib/habits'
 import type { Habit } from '../types'
 import { useStore } from '../store/AppStore'
-import { fmtLong, isWeekend, nowMin, toMin, weekStartOf } from '../lib/time'
+import { nowMin, toMin } from '../lib/time'
 import { SectionHead, cx } from './ui'
 
 export function HabitPill({
@@ -12,6 +12,7 @@ export function HabitPill({
   onToggle,
   sub,
   streak,
+  streakUnit = 'day',
 }: {
   label: string
   done: boolean
@@ -19,8 +20,9 @@ export function HabitPill({
   onToggle: () => void
   sub?: string
   compact?: boolean
-  /** Days in a row (shown from 2) */
+  /** Days (or weeks) in a row (shown from 2) */
   streak?: number
+  streakUnit?: 'day' | 'week'
 }) {
   return (
     <button
@@ -43,10 +45,10 @@ export function HabitPill({
       <span className="min-w-0 text-center leading-tight [overflow-wrap:break-word] hyphens-auto">{label}</span>
       {sub && !done && <span className="text-[11px] font-medium opacity-70">{sub}</span>}
       {!!streak && streak >= 2 && (
-        <span className={cx('inline-flex shrink-0 items-center gap-0.5 text-xs font-bold tabular-nums', done ? 'text-white/90' : 'text-floor-ink')} title={`${streak} days in a row`}>
+        <span className={cx('inline-flex shrink-0 items-center gap-0.5 text-xs font-bold tabular-nums', done ? 'text-white/90' : 'text-floor-ink')} title={`${streak} ${streakUnit}s in a row`}>
           <Flame size={11} aria-hidden />
           {streak}
-          <span className="sr-only"> day streak</span>
+          <span className="sr-only"> {streakUnit} streak</span>
         </span>
       )}
       {nudge && !done && <span className="absolute -right-1 -top-1 size-2.5 animate-pulse rounded-full bg-floor" aria-hidden />}
@@ -54,57 +56,46 @@ export function HabitPill({
   )
 }
 
-/** Daily essentials grid. `live` enables time-aware nudges (today only). */
+/**
+ * Essentials for this day: every habit meant for today (its schedule), plus
+ * weekly ones with their count. Habits resting today stay out of the way.
+ * `live` enables time-aware nudges (today only).
+ */
 export function EssentialsStrip({ date, now, live }: { date: string; now: Date; live: boolean }) {
   const { data, toggleHabit } = useStore()
   const day = data.days[date]
-  const habits = data.habits.filter((h) => h.kind === 'daily')
+  const all = essentialsOf(data)
+  const habits = all.filter((h) => habitState(data, h, date) !== 'rest' || day?.habits[h.id])
   if (!habits.length) return null
   const m = nowMin(now)
   const nudged = (h: Habit) => live && !!h.nudgeAfter && m >= toMin(h.nudgeAfter)
-  const done = habits.filter((h) => day?.habits[h.id]).length
+  // The count is what's meant for today: scheduled, or a weekly one that's due / done
+  const due = habits.filter((h) => habitState(data, h, date) === 'due')
+  const done = due.filter((h) => day?.habits[h.id]).length
+  const resting = all.length - habits.length
+  const sub = (h: Habit) => {
+    if (h.perWeek && !day?.habits[h.id]) return `${weekTicks(data, h.id, date)}/${h.perWeek} wk`
+    if ((h.id === 'eatright' && day?.meals && Object.keys(day.meals).length) || (h.id === 'exercise' && day?.blocks.length)) return 'auto'
+    return undefined
+  }
   return (
     <div className="@container">
       <SectionHead
         icon={<ListTodo size={17} />}
         title="Daily essentials"
-        sub="Tap when done • 🔥 days in a row"
+        sub={`Tap when done • 🔥 in a row${resting ? ` • ${resting} resting today` : ''}`}
         right={
-          <span className={cx('text-sm font-bold tabular-nums', done === habits.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
-            {done}/{habits.length}
+          <span className={cx('text-sm font-bold tabular-nums', done === due.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
+            {done}/{due.length}
           </span>
         }
       />
       <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
-        {habits.map((h) => (
-          <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} nudge={nudged(h)} streak={habitStreak(data, h.id, date)} sub={(h.id === 'eatright' && day?.meals && Object.keys(day.meals).length) || (h.id === 'exercise' && day?.blocks.length) ? 'auto' : undefined} onToggle={() => toggleHabit(date, h.id)} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** Weekly care quota (1x/week). Auto-shows on weekends unless `always`. */
-export function CareStrip({ date, always = false }: { date: string; always?: boolean }) {
-  const { data, toggleCare } = useStore()
-  const habits = data.habits.filter((h) => h.kind === 'weekly')
-  if (!habits.length || (!always && !isWeekend(date))) return null
-  const week = data.weeks[weekStartOf(date)]
-  const elsewhere = habits.filter((h) => week?.care[h.id] && week.care[h.id] !== date)
-  return (
-    <div>
-      <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
-        <Sparkles size={12} /> Weekend Care • 1x/week
-      </p>
-      <div role="group" aria-label="Weekend care" className="grid grid-cols-2 gap-2">
         {habits.map((h) => {
-          const doneOn = week?.care[h.id]
-          return <HabitPill key={h.id} label={h.label} done={!!doneOn} sub={doneOn ? undefined : '0/1'} onToggle={() => toggleCare(doneOn ?? date, h.id)} />
+          const st = habitStreak(data, h, date)
+          return <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} nudge={nudged(h)} streak={st.n} streakUnit={st.unit} sub={sub(h)} onToggle={() => toggleHabit(date, h.id)} />
         })}
       </div>
-      {elsewhere.length > 0 && (
-        <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{elsewhere.map((h) => `${h.label} done ${fmtLong(week!.care[h.id]!)}`).join(' • ')}</p>
-      )}
     </div>
   )
 }

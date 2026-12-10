@@ -10,6 +10,7 @@ import { useStore } from '../store/AppStore'
 import { HabitPill } from './HabitStrips'
 import { Time12, cx } from './ui'
 import { QuickAddSheet, newAdhocBlock } from './QuickAddBlock'
+import { essentialsOf, habitState } from '../lib/habits'
 import { BlockSheet } from './BlockSheet'
 import { DayTools } from './DayTools'
 
@@ -255,7 +256,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
   const custom = !!day?.custom
   const nowMinutes = live && now ? nowMin(now) : null
 
-  const eveningOpen = data.habits.filter((h) => h.kind === 'daily' && h.evening && !day?.habits[h.id])
+  const eveningOpen = essentialsOf(data).filter((h) => h.evening && !day?.habits[h.id] && habitState(data, h, date) === 'due')
 
   return (
     <>

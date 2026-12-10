@@ -1,4 +1,4 @@
-import { NOT_COUNTED, dayOption, essentials, expect, markDone, moveClock, openAt, openMeals, scoreCard, test, timeline, weekBar } from './fixtures'
+import { NOT_COUNTED, dayOption, essentials, expect, markDone, moveClock, nav, openAt, openMeals, scoreCard, test, timeline, weekBar } from './fixtures'
 
 // Wed 18 Nov 2026 is a weekday
 test('real-time focus, catch-up and night-care nudges', async ({ page, errors: _ }) => {
@@ -236,19 +236,35 @@ test('calendar lets you plan future days', async ({ page, errors: _ }) => {
   await expect(page.getByRole('button', { name: 'Next month' })).toBeDisabled()
 })
 
-test('weekend care is tracked once per week', async ({ page, errors: _ }) => {
+test('once-a-week care sits with the essentials and counts the week', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-21T10:00:00') // Saturday
-  const care = page.getByRole('group', { name: 'Weekend care' })
-  await care.getByRole('button', { name: /Besan Scrub/ }).click()
-  await expect(care.getByRole('button', { name: /Besan Scrub/ })).toHaveAttribute('aria-pressed', 'true')
+  const besan = essentials(page).getByRole('button', { name: /Besan Scrub/ })
+  await expect(besan).toContainText('0/1 wk')
+  await besan.click()
+  await expect(besan).toHaveAttribute('aria-pressed', 'true')
 
-  await moveClock(page, '2026-11-22T10:00:00') // Sunday
-  await expect(care.getByRole('button', { name: /Besan Scrub/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText(/Besan Scrub done Sat/)).toBeVisible()
-  await expect(care.getByRole('button', { name: /Oiling/ })).toHaveAttribute('aria-pressed', 'false')
+  await moveClock(page, '2026-11-22T10:00:00') // Sunday: the week is already met
+  await expect(besan).toHaveAttribute('aria-pressed', 'false')
+  await expect(besan).toContainText('1/1 wk')
+  await expect(essentials(page).getByRole('button', { name: /Oiling/ })).toContainText('0/1 wk')
+})
 
-  await moveClock(page, '2026-11-23T10:00:00') // Monday — hidden
-  await expect(page.getByRole('group', { name: 'Weekend care' })).toBeHidden()
+test('a habit on chosen days rests on the others', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T12:00:00') // Wednesday
+  await nav(page, 'Routine').click()
+  await page.getByRole('tab', { name: 'Habits' }).click()
+  await page.getByRole('button', { name: 'Add Daily Essentials habit' }).click()
+  const dlg = page.getByRole('dialog', { name: 'New habit' })
+  await dlg.getByLabel(/^Label/).fill('Gym')
+  await dlg.getByRole('radiogroup', { name: 'How often' }).getByRole('radio', { name: 'Chosen days' }).click()
+  for (const d of ['Mon', 'Wed', 'Fri']) await expect(dlg.getByRole('button', { name: d })).toHaveAttribute('aria-pressed', 'true')
+  await dlg.getByRole('button', { name: 'Save habit' }).click()
+  await expect(page.getByText('Mon, Wed, Fri')).toBeVisible()
+  await nav(page, 'Today').click()
+  await expect(essentials(page).getByRole('button', { name: /^Gym/ })).toBeVisible()
+  await moveClock(page, '2026-11-19T12:00:00') // Thursday: resting
+  await expect(essentials(page).getByRole('button', { name: /^Gym/ })).toBeHidden()
+  await expect(essentials(page).locator('..')).toContainText('resting today')
 })
 
 test('clock refreshes every minute and moves NOW', async ({ page, errors: _ }) => {

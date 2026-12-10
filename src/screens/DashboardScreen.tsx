@@ -844,7 +844,7 @@ function HabitDot({
   isToday,
   onToggle,
 }: {
-  cell: { key: string; future: boolean; done: boolean }
+  cell: { key: string; future: boolean; done: boolean; rest?: boolean }
   label: string
   letter?: string
   isToday?: boolean
@@ -854,7 +854,7 @@ function HabitDot({
     <button
       disabled={cell.future}
       onClick={onToggle}
-      aria-label={`${label} ${cell.key} ${cell.done ? 'done' : 'not done'}`}
+      aria-label={`${label} ${cell.key} ${cell.done ? 'done' : cell.rest ? 'not scheduled' : 'not done'}`}
       aria-pressed={cell.done}
       className="group flex flex-col items-center justify-center gap-0.5 disabled:opacity-30"
     >
@@ -862,19 +862,21 @@ function HabitDot({
       <span
         className={cx(
           'size-5 rounded-full transition-all group-hover:scale-110',
-          cell.done ? 'bg-ceiling' : 'border-2 border-slate-300 group-hover:border-slate-500 dark:border-night-line',
+          cell.done ? 'bg-ceiling' : cell.rest ? 'scale-50 bg-slate-200 dark:bg-night-line' : 'border-2 border-slate-300 group-hover:border-slate-500 dark:border-night-line',
         )}
       />
     </button>
   )
 }
 
+/** "80%" for scheduled habits, "2/3" for ones done a number of times a week. */
+const tally = (row: { habit: { perWeek?: number }; done: number; of: number; pct: number }) => (row.habit.perWeek ? `${row.done}/${row.of}` : `${row.pct}%`)
+
 function HabitMatrix({ today }: { today: string }) {
-  const { data, toggleHabit, toggleCare } = useStore()
+  const { data, toggleHabit } = useStore()
   const [ws, setWs] = useState(weekStartOf(today))
   const hw = useMemo(() => habitWeek(data, ws, today), [data, ws, today])
   const isCurrent = ws === weekStartOf(today)
-  const careDate = isCurrent ? today : addDays(ws, 5)
   return (
     <Card className="max-sm:p-3">
       <CardTitle
@@ -897,7 +899,7 @@ function HabitMatrix({ today }: { today: string }) {
           <li key={row.habit.id}>
             <div className="mb-1 flex items-baseline justify-between">
               <span className="text-sm font-semibold text-brand dark:text-white">{row.habit.label}</span>
-              <span className={cx('text-xs font-bold tabular-nums', pctTone(row.pct))}>{row.pct}%</span>
+              <span className={cx('text-xs font-bold tabular-nums', pctTone(row.pct))}>{tally(row)}</span>
             </div>
             <div className="grid grid-cols-7 gap-1">
               {row.cells.map((c, i) => (
@@ -922,28 +924,10 @@ function HabitMatrix({ today }: { today: string }) {
             {row.cells.map((c) => (
               <HabitDot key={c.key} cell={c} label={row.habit.label} onToggle={() => toggleHabit(c.key, row.habit.id)} />
             ))}
-            <span className={cx('text-right text-xs font-bold tabular-nums', pctTone(row.pct))}>{row.pct}%</span>
+            <span className={cx('text-right text-xs font-bold tabular-nums', pctTone(row.pct))}>{tally(row)}</span>
           </div>
         ))}
       </div>
-      {hw.weekly.length > 0 && (
-        <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3 dark:border-night-line">
-          {hw.weekly.map((w) => (
-            <button
-              key={w.habit.id}
-              onClick={() => toggleCare(w.doneOn ?? careDate, w.habit.id)}
-              aria-pressed={!!w.doneOn}
-              className={cx(
-                'flex min-h-11 flex-1 items-center justify-between gap-2 rounded-xl border-2 px-3 text-[13px] font-semibold',
-                w.doneOn ? 'border-ceiling bg-ceiling/10 text-ceiling-ink' : 'border-slate-200 text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-300',
-              )}
-            >
-              <span className="truncate">{w.habit.label}</span>
-              <span className="tabular-nums">{w.doneOn ? '1/1' : '0/1'}</span>
-            </button>
-          ))}
-        </div>
-      )}
     </Card>
   )
 }

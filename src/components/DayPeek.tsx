@@ -1,4 +1,5 @@
 import { ArrowRight, Check, Minus, Sun, X, Zap } from 'lucide-react'
+import { essentialsOf, habitState } from '../lib/habits'
 import { useStore } from '../store/AppStore'
 import { effectiveStatus } from '../lib/stats'
 import { dayN } from '../lib/nutrition'
@@ -14,7 +15,7 @@ export function DayPeek({ date, today, onOpen, onClose }: { date: string; today:
   const statuses = blocks.map((b) => ({ b, s: day ? effectiveStatus(day, b.id) : undefined }))
   const done = statuses.filter((x) => x.s === 'completed').length
   const missed = statuses.filter((x) => x.s === 'missed').length
-  const habits = data.habits.filter((h) => h.kind === 'daily')
+  const habits = essentialsOf(data).filter((h) => habitState(data, h, date) !== 'rest' || data.days[date]?.habits[h.id])
   const n = dayN(data, date)
   const sc = scoreDay(data, date, today)
   const result = date > today || sc.neutral || (date === today && !isLogged(day)) ? undefined : sc.result
