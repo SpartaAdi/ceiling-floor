@@ -206,7 +206,7 @@ test('changing days never leaves extra copies of the page behind', async ({ page
 
 test("phone: quick add, a day that doesn't count and backup reminder work by touch", async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T19:10:00')
-  await page.getByRole('button', { name: 'Add something you did' }).tap()
+  await page.getByRole('button', { name: 'Add a block', exact: true }).tap()
   const sheet = page.getByRole('dialog', { name: 'Add a block' })
   await sheet.getByLabel('Block title').fill('Nap')
   await sheet.getByRole('radio', { name: 'Relax' }).tap()

@@ -5,6 +5,7 @@ import { addDayBlock } from '../dayLogic'
 import { scoreDay } from '../score'
 import { autoFacetTargets } from '../facets'
 import { newAdhocBlock } from '../../components/QuickAddBlock'
+import { countedDays } from '../insights'
 
 const THU = '2026-12-10'
 const blk = (id: string, start: string, end: string, category: string): Block => ({ id, start, end, title: id, details: '', category, adhoc: true })
@@ -45,5 +46,21 @@ describe('adding blocks one after another', () => {
   it('on a day you planned yourself, every block counts as yours', () => {
     const plan = [{ ...blk('p', '15:00', '16:30', 'deep'), adhoc: undefined }]
     expect(newAdhocBlock(null, plan, true)).toMatchObject({ start: '16:30', end: '17:30' })
+  })
+  it('with nothing added, today it follows the routine block that ended last', () => {
+    const routine = [
+      { ...blk('r1', '09:00', '11:00', 'deep'), adhoc: undefined },
+      { ...blk('r2', '11:00', '13:00', 'deep'), adhoc: undefined },
+      { ...blk('r3', '14:00', '15:00', 'deep'), adhoc: undefined },
+    ]
+    expect(newAdhocBlock(13 * 60 + 40, routine)).toMatchObject({ start: '13:00', end: '14:00' })
+  })
+})
+
+describe('dashboard pace', () => {
+  it('leaves out days that don’t count and pass days', () => {
+    const d = (date: string, x: object = {}) => ({ date, blocks: [], statuses: {}, habits: {}, ...x }) as never
+    expect(countedDays([d('2026-12-07', { off: 'off' }), d('2026-12-08', { off: 'off' }), d('2026-12-09', { pass: 'light' }), d('2026-12-10')], 4)).toBe(1)
+    expect(countedDays([], 7)).toBe(7)
   })
 })

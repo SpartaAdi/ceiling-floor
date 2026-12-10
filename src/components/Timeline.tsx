@@ -372,7 +372,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
         onClick={() => setAdding(newAdhocBlock(nowMinutes, blocks, !!day?.custom))}
         className="mt-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-300 text-sm font-medium text-ink hover:border-slate-500 dark:border-night-line dark:text-white"
       >
-        <Plus size={16} /> {readOnly ? 'Add a block' : 'Add something you did'}
+        <Plus size={16} /> Add a block
       </button>
     )}
     {adding && <QuickAddSheet key={adding.id} date={date} initial={adding} isNew nowMinutes={nowMinutes} future={!!readOnly} onClose={() => setAdding(null)} />}

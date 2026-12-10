@@ -92,6 +92,10 @@ export const logsIn = (data: AppData, [from, to]: [string, string]) =>
 
 export type FacetStatus = 'on-track' | 'behind' | 'off-track' | 'no-data'
 
+/** Days in a range that count toward targets: days that don't count and pass days are left out. */
+export const countedDays = (days: DayLog[], rangeDays: number) =>
+  Math.max(0, rangeDays - days.filter((d) => d.off || d.pass === 'light' || d.pass === 'break').length)
+
 export function facetStatus(id: FacetId, s: FacetStat, rangeDays: number, data: AppData): { status: FacetStatus; expected?: number } {
   const def = FACET_BY_ID[id]
   if (def.metric === 'hours') {

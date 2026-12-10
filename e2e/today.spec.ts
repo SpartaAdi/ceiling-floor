@@ -563,10 +563,10 @@ test('quick-add a block, repeat yesterday, habit streaks', async ({ page, errors
   await expect(essentials(page).getByRole('button', { name: /^Meds/ })).toContainText('2')
   await expect(essentials(page).getByRole('button', { name: /^Meds/ })).toHaveAccessibleName(/2 day streak/)
 
-  // Quick add: a 30-minute walk that just ended, counted under Fitness
-  await page.getByRole('button', { name: 'Add something you did' }).click()
+  // Add a block: starts where the routine block that ended last ends, an hour long
+  await page.getByRole('button', { name: 'Add a block', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Add a block' })
-  await expect(sheet.getByLabel('Start')).toHaveValue('18:30')
+  await expect(sheet.getByLabel('Start')).toHaveValue('18:00')
   await expect(sheet.getByLabel('End')).toHaveValue('19:00')
   // Moving it later than now makes it "not done yet" until you say otherwise
   await sheet.getByLabel('End').fill('20:00')
@@ -662,7 +662,7 @@ test('edit day: clear all blocks, add your own, back to routine', async ({ page,
   await tools.getByRole('button', { name: 'Confirm clear all blocks' }).click()
   await expect(page.getByText('No blocks for this day')).toBeVisible()
   // A sick day: your own calendar
-  await page.getByRole('button', { name: 'Add something you did' }).click()
+  await page.getByRole('button', { name: 'Add a block', exact: true }).click()
   const add = page.getByRole('dialog', { name: 'Add a block' })
   await add.getByLabel('Block title').fill('Doctor visit')
   await add.getByLabel('Start').fill('10:00')
@@ -704,19 +704,24 @@ test('plan a future day your way: edit details of a routine block for that day o
 test('adding blocks one after another: the next starts where the last ended; the end follows the start', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T20:00:00')
   const add = page.getByRole('dialog', { name: 'Add a block' })
-  await page.getByRole('button', { name: 'Add something you did' }).click()
+  await page.getByRole('button', { name: 'Add a block', exact: true }).click()
   await add.getByLabel('Block title').fill('Aangan build')
   await add.getByLabel('Start').fill('11:30')
-  await expect(add.getByLabel('End')).toHaveValue('12:00') // moved with the start, same length
+  await expect(add.getByLabel('End')).toHaveValue('12:30') // moved with the start, same length (1h)
   await add.getByLabel('End').fill('13:00')
   await add.getByRole('button', { name: 'Add block' }).click()
   await expect(add).toBeHidden()
   // Score picks up the ticked time right away
   await expect(scoreCard(page).getByRole('img', { name: /Day score [1-9]/ })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Add something you did' }).click()
+  await page.getByRole('button', { name: 'Add a block', exact: true }).click()
   await expect(add.getByLabel('Start')).toHaveValue('13:00')
   await expect(add.getByLabel('End')).toHaveValue('14:00')
   await add.getByLabel('Start').fill('12:30')
   await expect(add.getByText(/Overlaps Aangan build/)).toBeVisible()
+  // Something still to do tonight: asked as a plan, not ticked
+  await add.getByLabel('Start').fill('21:30')
+  await expect(add.getByText('What will you do?')).toBeVisible()
+  await expect(add.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+  await expect(add.getByRole('switch')).toContainText('Planned')
 })

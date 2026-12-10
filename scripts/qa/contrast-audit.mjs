@@ -65,7 +65,7 @@ for (const [dev, vp] of [['phone', { width: 393, height: 852 }], ['desktop', { w
     await sheet('HowMuch', () => click(p.getByRole('button', { name: 'Evening Sitting done' })))
     await click(p.getByRole('region', { name: 'Diet' }).getByRole('button', { name: /^Meals/ })); await p.waitForTimeout(300)
     await click(p.getByRole('button', { name: /^Check-in and time invested/ })); await p.waitForTimeout(300); await scan('TodayExpanded')
-    await sheet('QuickAdd', () => click(p.getByRole('button', { name: 'Add something you did' })))
+    await sheet('QuickAdd', () => click(p.getByRole('button', { name: 'Add a block', exact: true })))
     await sheet('LogFood', () => click(p.getByRole('button', { name: 'Log food', exact: true })))
     await click(p.getByRole('button', { name: 'Day options' })); await p.waitForTimeout(300); await click(p.getByRole('dialog').getByRole('button', { name: /^Doesn't count/ })); await p.waitForTimeout(400); await scan('TodayTravel')
     await click(p.getByRole('region', { name: 'Day score' }).getByRole('button', { name: 'Change' })); await p.waitForTimeout(300); await click(p.getByRole('dialog').getByRole('button', { name: /^Doesn't count/ })); await p.waitForTimeout(400)

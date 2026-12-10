@@ -44,6 +44,7 @@ import {
 import {
   buildInsights,
   computeFacets,
+  countedDays,
   daysBetween,
   facetStatus,
   growthHours,
@@ -112,7 +113,8 @@ export function DashboardScreen({ now, onOpenDay }: { now: Date; onOpenDay: (d: 
   const m = useMemo(() => {
     const range = rangeFor(tf, data, today)
     const days = daysInRange(data, range)
-    const rangeDays = daysBetween(range[0], range[1]) + 1
+    // Pace leaves out days that don't count (and pass days)
+    const rangeDays = countedDays(days, daysBetween(range[0], range[1]) + 1)
     const prevR = previousRange(tf, range)
     const prevDays = prevR ? logsIn(data, prevR) : null
     // Compare only once this period has a logged day — an unlogged Monday isn't a −100 pt drop

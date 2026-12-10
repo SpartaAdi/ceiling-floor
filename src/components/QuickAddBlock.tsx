@@ -14,14 +14,17 @@ const inputCls =
 const label = 'mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400'
 
 /**
- * A fresh one-off block. After blocks you've added (or on a day you planned
- * yourself) it starts where the last one ends and runs an hour, so 11:30 AM–
- * 1:00 PM is followed by 1:00–2:00 PM. Otherwise: the half hour that just
- * ended (today), or 9–10 AM on other days.
+ * A fresh block (done or still to do), an hour long, starting where the
+ * previous block ends: 11:30 AM–1:00 PM is followed by 1:00–2:00 PM.
+ * The previous block is the last one you added (any block on a day you
+ * planned yourself); with none, today it's the routine block that ended last.
+ * Otherwise: the half hour that just ended (today), or 9–10 AM on other days.
  */
 export function newAdhocBlock(nowMinutes: number | null, blocks: Block[] = [], custom = false): Block {
   const mine = custom ? blocks : blocks.filter((b) => b.adhoc)
-  const lastEnd = mine.length ? Math.max(...mine.map((b) => endMin(b.start, b.end))) : null
+  const ends = (list: Block[]) => list.map((b) => endMin(b.start, b.end))
+  const endedByNow = nowMinutes === null ? [] : ends(blocks).filter((e) => e <= nowMinutes)
+  const lastEnd = mine.length ? Math.max(...ends(mine)) : endedByNow.length ? Math.max(...endedByNow) : null
   const shown = pickerCategories()
   const category = shown.some((c) => c.id === 'relax') ? 'relax' : (shown[0]?.id ?? 'relax')
   if (lastEnd !== null && lastEnd < 23 * 60) {
@@ -40,6 +43,8 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
   const [b, setB] = useState<Block>(initial)
   const prev = data.days[date]?.statuses[initial.id]
   const ended = !future && (nowMinutes === null || toMin(b.end, true) <= nowMinutes || overnight(b.start, b.end))
+  const ahead = future || (nowMinutes !== null && toMin(b.start) >= nowMinutes)
+  const ask = ended ? 'What did you do?' : ahead ? 'What will you do?' : 'What are you doing?'
   // New blocks follow the times (ended → done) until you flip the switch yourself
   const [manual, setManual] = useState<boolean | null>(isNew ? null : prev === 'completed')
   const done = manual ?? ended
@@ -61,7 +66,7 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
   const overlap = timeOk ? others.find((x) => toMin(x.start) < endMin(b.start, b.end) && toMin(b.start) < endMin(x.start, x.end)) : undefined
 
   return (
-    <BottomSheet open onClose={onClose} title={isNew ? 'Add a block' : 'Edit added block'} sub={future ? 'Planned for this day only • Your routine stays as it is' : 'This day only • Your routine stays as it is'}>
+    <BottomSheet open onClose={onClose} title={isNew ? 'Add a block' : 'Edit added block'} sub={ahead ? 'Planned for this day only • Your routine stays as it is' : 'This day only • Your routine stays as it is'}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -73,8 +78,8 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
         }}
       >
         <label className="block">
-          <span className={label}>{future ? 'What will you do?' : 'What did you do?'}</span>
-          <input autoFocus={isNew} value={b.title} maxLength={24} onChange={(e) => set('title', e.target.value)} placeholder="Evening walk, Call with Mom…" aria-label="Block title" className={inputCls} />
+          <span className={label}>{ask}</span>
+          <input autoFocus={isNew} value={b.title} maxLength={24} onChange={(e) => set('title', e.target.value)} placeholder="Deep work, Evening walk…" aria-label="Block title" className={inputCls} />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
@@ -110,7 +115,7 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
           <span className={cx('flex size-7 items-center justify-center rounded-lg', done ? 'bg-ceiling-solid text-white' : 'bg-slate-100 text-slate-500 dark:bg-night')}>
             <Check size={15} strokeWidth={3} />
           </span>
-          <span className="min-w-0 flex-1 text-sm font-semibold text-brand dark:text-white">{done ? 'Done • counts toward its life area' : 'Not done yet • tick it later'}</span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-brand dark:text-white">{done ? 'Done • counts toward its life area' : ahead ? 'Planned • tick it when done' : 'Not done yet • tick it later'}</span>
         </button>}
         <div className="mt-1 flex gap-2">
           {!isNew && (
