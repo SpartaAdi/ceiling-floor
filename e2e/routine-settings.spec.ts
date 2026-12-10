@@ -82,7 +82,7 @@ test('settings: weekly target, day score rules, theme', async ({ page, errors: _
   await expect(weekBar(page)).toContainText('0/4 productive')
   await expect(scoreCard(page).getByRole('list', { name: 'Scored areas' }).getByRole('listitem')).toHaveCount(4)
   await scoreCard(page).getByRole('button', { name: /Open breakdown/ }).click()
-  await expect(page.getByRole('dialog', { name: /^Day score/ })).toContainText('Productive when the weighted score reaches 65')
+  await expect(page.getByRole('dialog', { name: /^Day score/ })).toContainText('Productive at 65 points')
 })
 
 test('backup: export, clear, import, invalid file', async ({ page, errors: _ }, testInfo) => {

@@ -1,12 +1,16 @@
 import type { AppData, Block, DayLog, DayResult, FacetId, ScoringRules } from '../types'
 import { FACETS, areaGoal, blockMinutes, facetOfCategory, type FacetDef } from './facets'
 import { dayTypeOf, templateFor, toKey } from './time'
+import { daySummary } from './diet'
 
 /**
  * The day score: how much of each scored life area's daily goal you did.
  *
- *  area  = time done ÷ daily goal (capped at 100%). When an area has daily
- *          essentials (Meds, Slept on time…), it's 75% time + 25% essentials.
+ *  area  = time done ÷ daily goal (capped at 100%, so overdoing one area
+ *          earns nothing extra). When an area has daily essentials (Meds,
+ *          Slept on time…), it's 75% time + 25% essentials. Diet and water
+ *          are essentials of Eat Right's area with part credit: each meal on
+ *          plan and each glass counts.
  *  day   = weighted average of the areas (default 40 / 35 / 25).
  *  Productive = day ≥ 70% AND every scored area reaches a third of its goal.
  *  Missed     = a past day with nothing ticked.
@@ -24,11 +28,20 @@ export interface AreaScore {
   done: number
   /** Daily goal in minutes */
   goal: number
-  /** Essentials linked to this area, ticked / total */
+  /** Essentials linked to this area, ticked / total (diet and water give part credit) */
   essDone: number
   essTotal: number
+  /** Each essential and its credit (0–1) */
+  items: { id: string; label: string; credit: number; note?: string }[]
   /** 0–1 */
   score: number
+  /** Points toward the day score (all areas add up to the score) */
+  points: number
+  /** Points this area can give */
+  max: number
+  /** Of `points`: from time, and from essentials */
+  timePoints: number
+  essPoints: number
 }
 
 export type Neutral = 'off' | 'pass'
@@ -81,22 +94,51 @@ export function scoreDay(data: AppData, date: string, today = toKey(new Date()))
   const blocks = day?.blocks.length || day?.custom ? day.blocks : data.templates[templateFor(date)]
   const essentials = data.habits.filter((h) => h.kind === 'daily' && h.facet)
   const cheat = day?.pass === 'cheat'
+  // Diet and water: part credit as you go (a meal on plan, a glass of water)
+  const diet = day && (day.meals || day.foodLog?.length || day.water) ? daySummary(data, date) : null
+  const dietArea = essentials.find((h) => h.id === 'eatright')?.facet
+  const credit = (id: string) => {
+    if (day?.habits[id] || (cheat && id === 'eatright')) return 1
+    if (id === 'eatright' && diet && diet.total) return Math.max(0, diet.onPlan - diet.extrasOff) / diet.total
+    return 0
+  }
 
   const areas: AreaScore[] = []
+  const parts: { time: number | null; ess: number | null }[] = []
   for (const def of scoredAreas()) {
     const done = day ? blocks.filter((b) => facetOfCategory(b.category) === def.id).reduce((a, b) => a + doneMinutes(day, b), 0) : 0
     const goal = areaGoal(data, def.id, type, blocks)
-    const ess = essentials.filter((h) => h.facet === def.id)
-    const essDone = ess.filter((h) => day?.habits[h.id] || (cheat && h.id === 'eatright')).length
-    if (!goal && !ess.length) continue
+    const items: AreaScore['items'] = essentials.filter((h) => h.facet === def.id).map((h) => ({ id: h.id, label: h.label, credit: credit(h.id), ...(h.id === 'eatright' && diet?.total && !day?.habits.eatright ? { note: `${diet.onPlan}/${diet.total} meals` } : {}) }))
+    const waterTarget = data.mealPlan?.waterGlasses ?? 0
+    if (def.id === dietArea && waterTarget > 0) items.push({ id: 'water', label: 'Water', credit: Math.min(1, (day?.water ?? 0) / waterTarget), note: `${day?.water ?? 0}/${waterTarget}` })
+    if (!goal && !items.length) continue
+    const essDone = items.reduce((a, x) => a + x.credit, 0)
     const time = goal ? Math.min(1, done / goal) : null
-    const essPart = ess.length ? essDone / ess.length : null
+    const essPart = items.length ? essDone / items.length : null
     const score = time === null ? essPart! : essPart === null ? time : 0.75 * time + 0.25 * essPart
-    areas.push({ id: def.id, def, weight: def.weight, done, goal, essDone, essTotal: ess.length, score })
+    areas.push({ id: def.id, def, weight: def.weight, done, goal, essDone, essTotal: items.length, items, score, points: 0, max: 0, timePoints: 0, essPoints: 0 })
+    parts.push({ time, ess: essPart })
   }
 
   const totalW = areas.reduce((a, x) => a + x.weight, 0)
-  const score = totalW ? Math.round((areas.reduce((a, x) => a + x.weight * x.score, 0) / totalW) * 100) : 0
+  const exact = totalW ? (areas.reduce((a, x) => a + x.weight * x.score, 0) / totalW) * 100 : 0
+  const score = Math.round(exact)
+  // Points per area, rounded so they add up to the score (largest remainder)
+  if (totalW) {
+    const raw = areas.map((a) => (a.weight * a.score * 100) / totalW)
+    const base = raw.map(Math.floor)
+    let left = score - base.reduce((a, b) => a + b, 0)
+    raw.map((x, i) => [x - base[i], i] as const).sort((a, b) => b[0] - a[0]).forEach(([, i]) => left-- > 0 && base[i]++)
+    areas.forEach((a, i) => {
+      const { time, ess } = parts[i]
+      a.max = Math.round((a.weight * 100) / totalW)
+      a.points = base[i]
+      // Split the area's points between time and essentials in proportion
+      const essShare = time === null ? 1 : ess === null || !a.score ? 0 : (0.25 * ess) / a.score
+      a.essPoints = Math.round(a.points * essShare)
+      a.timePoints = a.points - a.essPoints
+    })
+  }
   const short = areas.filter((a) => a.score + 1e-9 < rules.minShare)
   const logged = isLogged(day)
   const active = hasActivity(day)

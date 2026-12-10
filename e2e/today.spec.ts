@@ -101,8 +101,8 @@ test('score builds as you tick: partial time on long blocks, misses, light day',
   // Breakdown sheet
   await scoreCard(page).getByRole('button', { name: /^Score \d+ • .* • Open breakdown/ }).click()
   const sheet = page.getByRole('dialog', { name: /^Day score • \d+/ })
-  await expect(sheet).toContainText('45m of 2h goal')
-  await expect(sheet).toContainText('Productive when the weighted score reaches 70')
+  await expect(sheet).toContainText('Time • 45m of 2h+15')
+  await expect(sheet).toContainText('Productive at 70 points')
   await page.keyboard.press('Escape')
 
   // One usual routine, no light toggle

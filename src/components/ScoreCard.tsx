@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { CalendarOff, ChevronRight, Coffee, Palmtree, Sparkles, Undo2 } from 'lucide-react'
+import { CalendarOff, Check, ChevronRight, Coffee, Palmtree, Sparkles, Undo2 } from 'lucide-react'
 import type { DayResult, OffDay, PassKind } from '../types'
-import { RESULT_LABEL, fmtMin, rulesOf, scoreDay, type DayScore } from '../lib/score'
-import { STREAK_FOR_PASS, canUsePass, computeProgress } from '../lib/progress'
+import { RESULT_LABEL, fmtMin, rulesOf, scoreDay, type AreaScore, type DayScore } from '../lib/score'
+import { BONUS_XP, STREAK_FOR_PASS, canUsePass, computeProgress, dayBonus } from '../lib/progress'
 import { addDays, fmtLong } from '../lib/time'
 import { useStore } from '../store/AppStore'
 import { useNav } from '../nav'
@@ -108,7 +108,7 @@ export function ScoreCard({ date, today }: { date: string; today: string }) {
                 <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs">
                   <span className="truncate font-medium text-ink dark:text-slate-100">{a.def.label}</span>
                   <span className="whitespace-nowrap text-right tabular-nums text-slate-600 dark:text-slate-400">
-                    {a.goal ? `${fmtMin(a.done)}/${fmtMin(a.goal)}` : `${a.essDone}/${a.essTotal}`}
+                    {a.goal ? `${fmtMin(a.done)}/${fmtMin(a.goal)}` : `${a.points}/${a.max} pts`}
                   </span>
                   <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-night">
                     <span className="block h-full rounded-full" style={{ width: `${Math.round(a.score * 100)}%`, background: a.def.color }} />
@@ -146,6 +146,102 @@ function NeutralHead({ date, onUndo }: { date: string; onUndo: () => void }) {
   )
 }
 
+const pct = (x: number) => `${Math.round(x * 100)}%`
+
+/** Where the day's points came from, area by area, and what wasn't earned. */
+function PointsBreakdown({ s, minShare }: { s: DayScore; minShare: number }) {
+  const lost = s.areas.filter((a) => a.points < a.max)
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-night">
+        <span className="text-sm font-semibold text-ink dark:text-white">{s.score} of 100 points</span>
+        <span className="text-xs tabular-nums text-slate-600 dark:text-slate-400">
+          {lost.length ? `${100 - s.score} not earned` : 'Every point earned'}
+        </span>
+      </div>
+      <ul className="flex flex-col divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white dark:divide-night-line dark:border-night-line dark:bg-night-card" aria-label="Points by area">
+        {s.areas.map((a) => (
+          <AreaRow key={a.id} a={a} minShare={minShare} today={s.provisional} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function AreaRow({ a, minShare, today }: { a: AreaScore; minShare: number; today: boolean }) {
+  const short = a.score + 1e-9 < minShare
+  const missing = a.max - a.points
+  return (
+    <li className="flex flex-col gap-1.5 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <a.def.Icon size={16} style={{ color: a.def.color }} className="shrink-0" aria-hidden />
+        <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink dark:text-white">{a.def.label}</p>
+        <span className="text-sm font-semibold tabular-nums text-ink dark:text-white">
+          +{a.points}
+          <span className="font-normal text-slate-600 dark:text-slate-400"> of {a.max}</span>
+        </span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-night">
+        <span className="block h-full rounded-full" style={{ width: pct(a.score), background: a.def.color }} />
+      </div>
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
+        {a.goal > 0 && (
+          <>
+            <dt>Time • {fmtMin(a.done)} of {fmtMin(a.goal)}{a.done > a.goal ? ' • extra time adds nothing' : ''}</dt>
+            <dd className="text-right tabular-nums">+{a.timePoints}</dd>
+          </>
+        )}
+        {a.essTotal > 0 && (
+          <>
+            <dt>Essentials • {a.items.filter((x) => x.credit >= 1).length} of {a.essTotal} done</dt>
+            <dd className="text-right tabular-nums">+{a.essPoints}</dd>
+          </>
+        )}
+        {missing > 0 && (
+          <>
+            <dt className={cx(short && 'font-medium text-miss-ink')}>{short ? (a.points === 0 ? `${today ? 'Not started yet' : 'Skipped'} • holds back Productive` : `Under ${pct(minShare)} of its goal • holds back Productive`) : 'Not earned'}</dt>
+            <dd className={cx('text-right tabular-nums', short && 'font-medium text-miss-ink')}>−{missing}</dd>
+          </>
+        )}
+      </dl>
+      {a.essTotal > 0 && (
+        <ul className="flex flex-wrap gap-1" aria-label={`${a.def.label} essentials`}>
+          {a.items.map((x) => (
+            <li
+              key={x.id}
+              className={cx(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]',
+                x.credit >= 1 ? 'border-transparent bg-ceiling-solid/15 text-ceiling-ink' : 'border-slate-200 text-slate-600 dark:border-night-line dark:text-slate-400',
+              )}
+            >
+              {x.credit >= 1 && <Check size={11} strokeWidth={3} aria-hidden />}
+              {x.label}
+              {x.credit < 1 && (x.note || x.credit > 0) && <span className="tabular-nums">{x.note ?? pct(x.credit)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/** Completion bonuses (paid as XP, not day-score points). */
+function BonusLine({ date, neutral }: { date: string; neutral: boolean }) {
+  const { data } = useStore()
+  if (neutral) return null
+  const b = dayBonus(data, date)
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-600 dark:border-night-line dark:text-slate-400">
+      <p className="font-medium text-ink dark:text-white">{b.xp ? `Bonus +${b.xp} XP` : 'Bonus XP'}</p>
+      <p>
+        {b.xp
+          ? b.parts.map((x) => `${x.label} +${x.xp}`).join(' • ')
+          : `Every essential +${BONUS_XP.essentials} • Whole diet on plan +${BONUS_XP.diet} • Water target +${BONUS_XP.water}`}
+      </p>
+    </div>
+  )
+}
+
 /** Full breakdown of one day's score, the rule, and (for past days) changing the result. */
 export function ScoreSheet({ date, today, onClose }: { date: string; today: string; onClose: () => void }) {
   const { data, setDayResult, notify } = useStore()
@@ -156,23 +252,10 @@ export function ScoreSheet({ date, today, onClose }: { date: string; today: stri
   return (
     <BottomSheet open onClose={onClose} title={`Day score • ${s.score}`} sub={`${fmtLong(date)} • ${past ? RESULT_LABEL[s.result] : 'So far today'}`}>
       <div className="flex flex-col gap-4">
-        <ul className="flex flex-col divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white dark:divide-night-line dark:border-night-line dark:bg-night-card">
-          {s.areas.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 px-3 py-2.5">
-              <a.def.Icon size={16} style={{ color: a.def.color }} className="shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-ink dark:text-white">{a.def.label}</p>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {a.goal ? `${fmtMin(a.done)} of ${fmtMin(a.goal)} goal` : 'No time goal'}
-                  {a.essTotal ? ` • Essentials ${a.essDone}/${a.essTotal}` : ''} • Weight {a.weight}%
-                </p>
-              </div>
-              <span className={cx('text-sm font-semibold tabular-nums', a.score + 1e-9 < rules.minShare ? 'text-miss-ink' : 'text-ink dark:text-white')}>{Math.round(a.score * 100)}%</span>
-            </li>
-          ))}
-        </ul>
+        <PointsBreakdown s={s} minShare={rules.minShare} />
+        <BonusLine date={date} neutral={!!s.neutral} />
         <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-          Productive when the weighted score reaches {rules.threshold} and every area gets at least {Math.round(rules.minShare * 100)}% of its goal. Essentials make up a quarter of their area.
+          Productive at {rules.threshold} points, with every area at {Math.round(rules.minShare * 100)}% of its goal or more. Time counts up to the goal, so extra hours in one area can't make up for a skipped one. Essentials are a quarter of their area: meals on plan and glasses of water count bit by bit.
         </p>
         {(past || date === today) && (
           <div>

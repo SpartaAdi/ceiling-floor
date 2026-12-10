@@ -1,6 +1,7 @@
 import type { AppData, DayResult, PassKind } from '../types'
 import { dayOutcome, scoreDay, trackingStart } from './score'
 import { addDays, dowIndex, toKey } from './time'
+import { daySummary } from './diet'
 
 /**
  * Light-touch progression, worked out from your days (nothing stored, so
@@ -10,6 +11,8 @@ import { addDays, dowIndex, toKey } from './time'
  *  Not productive  +2 (logging an honest day beats not logging); streak resets
  *  Missed          −10 and streak resets, unless your grace miss covers it
  *  Doesn't count / pass days: 0, streak kept
+ *  Bonus (logged days that aren't Missed): every essential +5, the whole
+ *  diet on plan +5, the day's water target +3
  *
  * Rewards (each announced the morning after you earn it):
  *  Light day pass  every 4 Productive days in a row (hold up to 2)
@@ -22,6 +25,24 @@ import { addDays, dowIndex, toKey } from './time'
 export const STREAK_XP = [10, 12, 15, 18, 20] as const
 export const streakXp = (n: number) => STREAK_XP[Math.min(Math.max(n, 1), STREAK_XP.length) - 1]
 export const GRACE_PER_MONTH = 1
+
+/** Completion bonuses: on top of the day, paid as XP so the day score stays out of 100. */
+export const BONUS_XP = { essentials: 5, diet: 5, water: 3 } as const
+
+/** Bonus XP a day earned for finishing things completely. */
+export function dayBonus(data: AppData, date: string): { xp: number; parts: { label: string; xp: number }[] } {
+  const day = data.days[date]
+  const parts: { label: string; xp: number }[] = []
+  if (!day || day.off) return { xp: 0, parts }
+  const ess = data.habits.filter((h) => h.kind === 'daily')
+  if (ess.length && ess.every((h) => day.habits[h.id] || (h.id === 'eatright' && day.pass === 'cheat'))) parts.push({ label: 'Every essential', xp: BONUS_XP.essentials })
+  if (day.meals || day.foodLog?.length || day.water) {
+    const d = daySummary(data, date)
+    if (d.total && d.onPlan === d.total && !d.extrasOff) parts.push({ label: 'Whole diet on plan', xp: BONUS_XP.diet })
+    if (d.waterTarget && d.water >= d.waterTarget) parts.push({ label: `${d.waterTarget} glasses of water`, xp: BONUS_XP.water })
+  }
+  return { xp: parts.reduce((a, x) => a + x.xp, 0), parts }
+}
 
 /** Total XP needed to reach a level: 0, 40, 120, 240, 400… */
 export const xpFor = (level: number) => 20 * level * (level - 1)
@@ -129,6 +150,7 @@ export function computeProgress(data: AppData, today = toKey(new Date())): Progr
     }
 
     if (day?.pass === 'cheat' && cheatUntil && d <= cheatUntil) cheatUntil = undefined
+    if (out === 'productive' || out === 'unproductive') gain += dayBonus(data, d).xp
 
     xp = Math.max(0, xp + gain)
     best = Math.max(best, streak)
@@ -203,7 +225,8 @@ export function computeProgress(data: AppData, today = toKey(new Date())): Progr
 export function todayXp(data: AppData, today: string, streak = computeProgress(data, today).streak) {
   const s = scoreDay(data, today, today)
   if (s.neutral) return 0
-  return s.result === 'productive' ? streakXp(streak + 1) : s.result === 'unproductive' ? 2 : 0
+  const base = s.result === 'productive' ? streakXp(streak + 1) : s.result === 'unproductive' ? 2 : 0
+  return s.result === 'missed' ? 0 : base + dayBonus(data, today).xp
 }
 
 /** Can you spend this pass on this day right now? */

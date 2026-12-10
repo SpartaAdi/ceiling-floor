@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ensureSnapshot, setBlockDone, setDayOff, setDayPass, setDayResult } from '../dayLogic'
-import { computeProgress, canUsePass, levelOf, streakXp, todayXp, xpFor } from '../progress'
+import { BONUS_XP, computeProgress, canUsePass, dayBonus, levelOf, streakXp, todayXp, xpFor } from '../progress'
 import { dayOutcome, scoreDay } from '../score'
 import { normalize } from '../../services/storageService'
 import { amountChoices } from '../../components/DoneSheet'
@@ -14,9 +14,10 @@ const LATER = '2026-12-20'
 describe('day score', () => {
   it('a fully ticked day with every essential scores 100 and is Productive', () => {
     const d = fresh()
-    logDay(d, MON, 'usual', { habits: essentials(d) })
+    logDay(d, MON, 'usual', { habits: essentials(d) }).water = d.mealPlan.waterGlasses
     const s = scoreDay(d, MON, LATER)
     expect(s.score).toBe(100)
+    expect(s.areas.reduce((a, x) => a + x.points, 0)).toBe(100)
     expect(s.result).toBe('productive')
     expect(s.areas.map((a) => a.id)).toEqual(['deep', 'fitness', 'family']) // Office and Chores are not scored
   })
@@ -245,5 +246,45 @@ describe('before you started', () => {
     logDay(d, TUE, 'usual')
     expect(dayOutcome(d, MON, WED)).toBeUndefined()
     expect(dayOutcome(d, TUE, WED)).toBe('productive')
+  })
+})
+
+describe('diet and water in the score', () => {
+  it('each glass and each meal on plan adds a little; points add up to the score', () => {
+    const d = fresh()
+    logDay(d, MON, 'usual', { untick: true })
+    const before = scoreDay(d, MON, LATER).score
+    d.days[MON].water = 6
+    const half = scoreDay(d, MON, LATER)
+    const fit = half.areas.find((a) => a.id === 'fitness')!
+    expect(fit.items.find((x) => x.id === 'water')!.credit).toBe(0.5)
+    expect(half.score).toBeGreaterThan(before)
+    const slot = d.mealPlan.slots[0]
+    d.days[MON].meals = { [slot.id]: { status: 'done', optionIds: [slot.options[0].id] } }
+    const meal = scoreDay(d, MON, LATER)
+    expect(meal.areas.find((a) => a.id === 'fitness')!.items.find((x) => x.id === 'eatright')!.credit).toBeCloseTo(1 / d.mealPlan.slots.length)
+    expect(meal.score).toBeGreaterThanOrEqual(half.score)
+    expect(meal.areas.reduce((a, x) => a + x.points, 0)).toBe(meal.score)
+    for (const a of meal.areas) expect(a.timePoints + a.essPoints).toBe(a.points)
+  })
+})
+
+
+describe('completion bonuses (XP)', () => {
+  it('every essential, the whole diet and the water target each add bonus XP', () => {
+    const d = fresh()
+    const day = logDay(d, MON, 'usual', { habits: essentials(d) })
+    expect(dayBonus(d, MON).parts.map((x) => x.label)).toEqual(['Every essential'])
+    day.water = d.mealPlan.waterGlasses
+    day.meals = Object.fromEntries(d.mealPlan.slots.map((s) => [s.id, { status: 'done' as const, optionIds: [s.options[0].id] }]))
+    expect(dayBonus(d, MON).xp).toBe(BONUS_XP.essentials + BONUS_XP.diet + BONUS_XP.water)
+    const p = computeProgress(d, TUE)
+    expect(p.daily[0].xp).toBe(streakXp(1) + 13)
+  })
+  it('a Missed day earns no bonus', () => {
+    const d = fresh()
+    const day = logDay(d, MON, 'miss')
+    day.water = 12
+    expect(todayXp(d, MON, 0)).toBe(0)
   })
 })

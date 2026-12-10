@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Coffee, Flame, Palmtree, ShieldCheck, Sparkles, TrendingDown, Trophy } from 'lucide-react'
 import type { DayResult } from '../types'
-import { STREAK_FOR_PASS, STREAK_XP, computeProgress, streakXp, todayXp, type Progress, type ProgressEvent } from '../lib/progress'
+import { BONUS_XP, STREAK_FOR_PASS, STREAK_XP, computeProgress, streakXp, todayXp, type Progress, type ProgressEvent } from '../lib/progress'
 import { RESULT_LABEL, rulesOf, scoreDay } from '../lib/score'
 import { addDays, fmtLong } from '../lib/time'
 import { useStore } from '../store/AppStore'
@@ -131,6 +131,7 @@ function ProgressSheet({ today, p, onClose }: { today: string; p: Progress; onCl
               <li>Productive days pay more the longer your streak: {STREAK_XP.join(', ')} XP, then {STREAK_XP[STREAK_XP.length - 1]} a day.</li>
               <li>Not productive: +2 XP, because an honest log still counts. The streak starts again.</li>
               <li>Missed: −10 XP and the streak starts again. Levels can go down.</li>
+              <li>Bonus on any day that isn't Missed: every essential done +{BONUS_XP.essentials}, the whole diet on plan +{BONUS_XP.diet}, your water target +{BONUS_XP.water}.</li>
               <li>One grace miss a month covers a missed day, so your streak survives.</li>
               <li>Days that don't count and pass days: no change, streak kept.</li>
               <li>{STREAK_FOR_PASS} productive days in a row earn a light day pass (hold up to 2). Use it on a tired day: it doesn't count, and your streak is kept.</li>
