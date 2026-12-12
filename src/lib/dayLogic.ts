@@ -99,6 +99,27 @@ export function setDayBlocks(d: AppData, date: string, blocks: Block[]) {
   day.updatedAt = Date.now()
 }
 
+/** The blocks a day has: its own plan, or the routine for that day if it has none yet. */
+export function blocksOfDay(d: AppData, date: string): Block[] {
+  const day = d.days[date]
+  return day && (day.blocks.length || day.custom) ? day.blocks : d.templates[templateFor(date)]
+}
+
+/**
+ * Plan a day like another one: its blocks (times, titles, categories) become
+ * this day's plan, all still to do. Ticks already on this day go.
+ */
+export function copyDayBlocks(d: AppData, from: string, to: string) {
+  const stamp = Date.now().toString(36)
+  const blocks = blocksOfDay(d, from).map(({ adhoc: _adhoc, ...b }, i) => ({ ...b, id: `copy-${stamp}${i}` }))
+  const day = ensureDay(d, to)
+  day.blocks = sortByStart(blocks)
+  day.statuses = {}
+  delete day.minutes
+  day.custom = true
+  day.updatedAt = Date.now()
+}
+
 /** Start this day from scratch: no blocks, then add your own. */
 export function clearDayBlocks(d: AppData, date: string) {
   const day = ensureDay(d, date)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Block } from '../../types'
 import { fresh } from './helpers'
-import { addDayBlock } from '../dayLogic'
+import { addDayBlock, blocksOfDay, copyDayBlocks } from '../dayLogic'
 import { scoreDay } from '../score'
 import { autoFacetTargets } from '../facets'
 import { newAdhocBlock } from '../../components/QuickAddBlock'
@@ -62,5 +62,24 @@ describe('dashboard pace', () => {
     const d = (date: string, x: object = {}) => ({ date, blocks: [], statuses: {}, habits: {}, ...x }) as never
     expect(countedDays([d('2026-12-07', { off: 'off' }), d('2026-12-08', { off: 'off' }), d('2026-12-09', { pass: 'light' }), d('2026-12-10')], 4)).toBe(1)
     expect(countedDays([], 7)).toBe(7)
+  })
+})
+
+describe('copy another day', () => {
+  it("copies a day's blocks as this day's plan, all still to do", () => {
+    const d = ownPlanner()
+    const FRI = '2026-12-11'
+    copyDayBlocks(d, THU, FRI)
+    const fri = d.days[FRI]
+    expect(fri.custom).toBe(true)
+    expect(fri.blocks.map((b) => [b.start, b.end, b.title])).toEqual(d.days[THU].blocks.map((b) => [b.start, b.end, b.title]))
+    expect(fri.blocks.every((b) => !b.adhoc && !d.days[THU].blocks.some((t) => t.id === b.id))).toBe(true)
+    expect(fri.statuses).toEqual({})
+  })
+  it('a day without its own plan copies its routine', () => {
+    const d = fresh()
+    copyDayBlocks(d, '2026-12-09', '2026-12-10')
+    expect(d.days['2026-12-10'].blocks.length).toBe(blocksOfDay(d, '2026-12-09').length)
+    expect(d.days['2026-12-10'].blocks.length).toBeGreaterThan(0)
   })
 })

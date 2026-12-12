@@ -741,3 +741,27 @@ test('adding blocks one after another: the next starts where the last ended; the
   await expect(add.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
   await expect(add.getByRole('switch')).toContainText('Planned')
 })
+
+test('plan a day by copying another one', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T08:00:00') // Wednesday
+  // Yesterday: make it your own plan with one extra block
+  await page.keyboard.press('ArrowLeft')
+  await page.getByRole('button', { name: 'Edit day' }).click()
+  await page.getByRole('button', { name: 'Clear all blocks' }).click()
+  await page.getByRole('button', { name: 'Confirm clear all blocks' }).click()
+  await page.getByRole('button', { name: 'Add a block', exact: true }).click()
+  const add = page.getByRole('dialog', { name: 'Add a block' })
+  await add.getByLabel('Block title').fill('Aangan build')
+  await add.getByLabel('Start').fill('10:00')
+  await add.getByRole('button', { name: 'Add block' }).click()
+  // Tomorrow: copy yesterday
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await page.getByRole('button', { name: 'Edit day' }).click()
+  await page.getByRole('button', { name: /^Copy another day/ }).click()
+  await page.getByRole('list', { name: 'Copy from' }).getByRole('button', { name: /^Copy Tue/ }).click()
+  await expect(timeline(page).getByRole('heading', { name: 'Aangan build' })).toBeVisible()
+  await expect(page.getByText('Your own plan • 1 block')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(timeline(page).getByRole('heading', { name: 'Aangan build' })).toBeHidden()
+})

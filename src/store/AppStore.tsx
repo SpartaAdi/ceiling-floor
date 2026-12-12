@@ -3,7 +3,7 @@ import type { AppData, Block, BlockStatus, CustomCategory, DashboardLayout, DayR
 import { createDefaultData, defaultHabits, defaultTemplates } from '../data/defaults'
 import { storage } from '../services/storageService'
 import { templateFor, toKey, toMin } from '../lib/time'
-import { addDayBlock, clearDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayToRoutine, setBlockDone, setDayBlocks, setDayOff, setDayPass, setDayResult } from '../lib/dayLogic'
+import { addDayBlock, clearDayBlocks, copyDayBlocks, copyMeals, editDayBlock, ensureDay, ensureSnapshot, removeDayBlock, resetDayToRoutine, setBlockDone, setDayBlocks, setDayOff, setDayPass, setDayResult } from '../lib/dayLogic'
 import { periodFor } from '../lib/goals'
 import { syncEatRight, syncExercise } from '../lib/diet'
 import { defaultMealPlan } from '../data/defaults'
@@ -68,6 +68,8 @@ interface Store {
   clearDayBlocks: (date: string) => void
   resetDayToRoutine: (date: string) => void
   copyMeals: (from: string, to: string) => void
+  /** Plan `to` with the blocks of `from` */
+  copyDayBlocks: (from: string, to: string) => void
   markBackedUp: () => void
   /** Save your whole life-area list (undefined = back to defaults) */
   saveLifeAreas: (areas: LifeArea[] | undefined) => void
@@ -438,6 +440,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         mutate((d) => {
           resetDayToRoutine(d, date)
           syncExercise(d, date)
+        }),
+
+      copyDayBlocks: (from, to) =>
+        mutate((d) => {
+          copyDayBlocks(d, from, to)
+          syncExercise(d, to)
         }),
 
       copyMeals: (from, to) =>

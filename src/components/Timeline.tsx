@@ -295,7 +295,7 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
     {blocks.length === 0 && (
       <div className="mb-2 rounded-2xl border-2 border-dashed border-slate-300 px-4 py-6 text-center dark:border-night-line">
         <p className="text-sm font-semibold text-brand dark:text-white">No blocks for this day</p>
-        <p className="text-xs text-slate-600 dark:text-slate-400">Add your own below • or go back to your routine from Edit day</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400">Add your own below • or copy another day from Edit day</p>
       </div>
     )}
     <ol ref={listRef} aria-label="Timeline" className="flex flex-col gap-2">
