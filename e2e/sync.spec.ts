@@ -65,6 +65,8 @@ test('Mac and iPhone stay in sync through the cloud', async ({ browser }) => {
   await expect.poll(() => cloud.row(EMAIL)?.settings?.reminders?.blockCats?.includes('deep'), { timeout: 10_000 }).toBe(true)
   expect(cloud.row(EMAIL)?.settings?.reminders?.blockCats).not.toContain('family')
   expect(cloud.row(EMAIL)?.settings?.reminders?.labels?.deep).toBeTruthy()
+  await phone.getByRole('group', { name: 'How long before' }).getByRole('button', { name: '15 min' }).tap()
+  await expect.poll(() => cloud.row(EMAIL)?.settings?.reminders?.blockLead, { timeout: 10_000 }).toBe(15)
   await shot(phone, 'phone-signed-in')
   await phoneNav(phone, 'Today')
   await expect(scoreCard(phone)).toContainText("Doesn't count for or against you")

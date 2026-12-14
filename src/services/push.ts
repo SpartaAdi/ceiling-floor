@@ -26,6 +26,14 @@ function urlBase64ToUint8Array(base64: string) {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)))
 }
 
+/** "iPhone • Home Screen app", "Mac • Chrome" … from a saved user agent. */
+export function deviceName(ua: string | null | undefined) {
+  if (!ua) return 'Unknown device'
+  const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : 'Device'
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? (device === 'iPhone' || device === 'iPad' ? 'Home Screen app' : 'Safari') : 'Browser'
+  return `${device} • ${browser}`
+}
+
 export async function currentPushSubscription() {
   if (!pushSupported()) return null
   const reg = await navigator.serviceWorker.getRegistration()

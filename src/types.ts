@@ -270,8 +270,10 @@ export interface SyncMeta {
 export interface Reminders {
   morning: string // HH:MM
   evening: string // HH:MM
-  /** Remind at the start of blocks in these life areas */
+  /** Remind before blocks in these life areas start */
   blockAreas?: FacetId[]
+  /** How many minutes before a block starts (default 5) */
+  blockLead?: number
   /** Block categories in those areas (kept up to date by the app; the server reads this) */
   blockCats?: string[]
   /** Names for those categories and for habits' areas, so notifications can say them (kept by the app) */

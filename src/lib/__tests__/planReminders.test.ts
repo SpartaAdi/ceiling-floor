@@ -3,6 +3,7 @@ import { plannedReminders, type PlanState } from '../../../supabase/functions/_s
 import { fresh } from './helpers'
 import { categoriesForAreas, reminderLabels } from '../facets'
 import { normalize } from '../../services/storageService'
+import { deviceName } from '../../services/push'
 
 const MON = '2026-12-14'
 const block = (id: string, start: string, category: string) => ({ id, start, end: '23:00', title: id, details: '', category })
@@ -29,6 +30,14 @@ describe('block and habit reminders', () => {
     expect(plannedReminders(s, MON, at('10:00'))).toEqual([]) // sent once, already
     expect(plannedReminders(s, MON, at('05:55')).map((x) => x.title)).toEqual(['Gym']) // 6:02 start → 5:57, in the 5:55 run
     expect(plannedReminders(s, MON, at('18:55'))).toEqual([]) // Family & Chill not picked
+  })
+  it('you choose how long before: 15 minutes, or at the start', () => {
+    const s = state()
+    s.settings!.reminders!.blockLead = 15
+    expect(plannedReminders(s, MON, at('09:45')).map((x) => x.title)).toEqual(['Deep'])
+    expect(plannedReminders(s, MON, at('09:55'))).toEqual([])
+    s.settings!.reminders!.blockLead = 0
+    expect(plannedReminders(s, MON, at('10:00')).map((x) => x.title)).toEqual(['Deep'])
   })
   it('skips ticked blocks and days that don’t count', () => {
     const s = state()
@@ -66,3 +75,13 @@ describe('reminder settings in the app', () => {
     expect(h.nudgeAfter).toBeUndefined()
   })
 })
+
+describe('device names', () => {
+  it('reads the device and browser from a user agent', () => {
+    expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')).toBe('iPhone • Home Screen app')
+    expect(deviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe('Mac • Chrome')
+    expect(deviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15')).toBe('Mac • Safari')
+    expect(deviceName(null)).toBe('Unknown device')
+  })
+})
+

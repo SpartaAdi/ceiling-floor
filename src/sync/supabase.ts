@@ -70,6 +70,25 @@ export function createCloud(url: string, anonKey: string) {
         { onConflict: 'endpoint' },
       )
       if (error) throw error
+      if (sub.endpoint) await this.pruneSameDevice(user, sub.endpoint)
+    },
+    /**
+     * A browser keeps one subscription; when it gets a new one (reinstalled,
+     * re-allowed), older entries from the same browser on the same device are
+     * left behind. Drop them so each device gets each reminder once.
+     */
+    async pruneSameDevice(user: User, endpoint: string) {
+      await client.from('push_subscriptions').delete().eq('user_id', user.id).eq('user_agent', navigator.userAgent.slice(0, 200)).neq('endpoint', endpoint)
+    },
+    /** Every device getting this account's reminders. */
+    async listDevices(user: User) {
+      const { data, error } = await client.from('push_subscriptions').select('id, endpoint, user_agent, created_at').eq('user_id', user.id).order('created_at')
+      if (error) throw error
+      return (data ?? []) as { id: string; endpoint: string; user_agent: string | null; created_at: string }[]
+    },
+    async removeDevice(id: string) {
+      const { error } = await client.from('push_subscriptions').delete().eq('id', id)
+      if (error) throw error
     },
     async updateReminderTimes(user: User, reminders: Reminders) {
       const { error } = await client

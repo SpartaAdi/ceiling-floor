@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Bell, BellOff, Check, Cloud, CloudOff, LogOut, RefreshCw, Send, Smartphone } from 'lucide-react'
+import { Bell, BellOff, Check, Cloud, CloudOff, LogOut, RefreshCw, Send, Smartphone, X } from 'lucide-react'
 import { useSync, type SyncState } from '../sync/SyncProvider'
 import { pushConfigured, SYNC_CONFIG } from '../sync/config'
-import { currentPushSubscription, pushBlocker, subscribePush, unsubscribePush } from '../services/push'
+import { currentPushSubscription, deviceName, pushBlocker, subscribePush, unsubscribePush } from '../services/push'
 import { useStore } from '../store/AppStore'
 import { fmt12 } from '../lib/time'
 import { FACETS } from '../lib/facets'
@@ -180,9 +180,22 @@ function RemindersSection() {
   const [msg, setMsg] = useState<string | null>(null)
   const blocker = pushBlocker()
 
+  const [devices, setDevices] = useState<{ id: string; endpoint: string; user_agent: string | null; created_at: string }[]>([])
+  const [here, setHere] = useState<string | null>(null)
+  const [showDevices, setShowDevices] = useState(false)
+  const loadDevices = () => {
+    if (user && cloud) void cloud.listDevices(user).then(setDevices).catch(() => {})
+  }
+
   useEffect(() => {
-    void currentPushSubscription().then((s) => setOnHere(!!s))
-  }, [])
+    void currentPushSubscription().then(async (s) => {
+      setOnHere(!!s)
+      setHere(s?.endpoint ?? null)
+      // Tidy up older entries left by this same browser, then show the list
+      if (s && user && cloud) await cloud.pruneSameDevice(user, s.endpoint).catch(() => {})
+      loadDevices()
+    })
+  }, [user, cloud])
 
   if (!pushConfigured()) {
     return <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-night dark:text-slate-400">Reminders need the VAPID key step in SETUP-SYNC.md</p>
@@ -205,6 +218,8 @@ function RemindersSection() {
       const sub = await subscribePush(SYNC_CONFIG.vapidPublicKey)
       await cloud!.savePushSubscription(user!, sub, reminders)
       setOnHere(true)
+      setHere(sub.endpoint ?? null)
+      loadDevices()
       notify('Reminders on for this device')
     })
   const turnOff = () =>
@@ -212,6 +227,8 @@ function RemindersSection() {
       const endpoint = await unsubscribePush()
       if (endpoint) await cloud!.deletePushSubscription(endpoint)
       setOnHere(false)
+      setHere(null)
+      loadDevices()
       notify('Reminders off for this device')
     })
   const test = () =>
@@ -225,6 +242,8 @@ function RemindersSection() {
     setReminders({ ...reminders, blockAreas: next })
   }
   const habitTimes = essentialsOf(data).filter((h) => h.times?.length)
+  const lead = reminders.blockLead ?? 5
+  const setLead = (m: number) => setReminders({ ...reminders, blockLead: Math.max(0, Math.min(180, Math.round(m))) })
   const changeTime = (k: 'morning' | 'evening', v: string) => {
     if (!v) return
     const next = { ...reminders, [k]: v }
@@ -276,8 +295,40 @@ function RemindersSection() {
             )
           })}
         </div>
+        {areas.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="How long before">
+            <span className="mr-1 text-xs font-semibold text-slate-600 dark:text-slate-400">How long before</span>
+            {[0, 5, 10, 15, 30].map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={lead === m}
+                onClick={() => setLead(m)}
+                className={cx(
+                  'min-h-11 rounded-xl border px-3 text-sm font-medium',
+                  lead === m ? 'border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand' : 'border-slate-200 text-slate-600 dark:border-night-line dark:text-slate-300',
+                )}
+              >
+                {m ? `${m} min` : 'At start'}
+              </button>
+            ))}
+            <label className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 px-2 text-sm text-slate-600 dark:border-night-line dark:text-slate-300">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={180}
+                aria-label="Minutes before"
+                value={lead}
+                onChange={(e) => e.target.value !== '' && setLead(Number(e.target.value))}
+                className="w-12 bg-transparent text-right tabular-nums text-ink outline-none dark:text-white"
+              />
+              min
+            </label>
+          </div>
+        )}
         <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
-          {areas.length ? '5 minutes before each of these blocks starts • Not for blocks already ticked or days that don’t count' : 'No block reminders • Tick an area to get one 5 minutes before its blocks'}
+          {areas.length ? `${lead ? `${lead} minutes before` : 'As'} each of these blocks starts • Not for blocks already ticked or days that don’t count` : 'No block reminders • Tick an area to get one before its blocks start'}
         </p>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
           Habits • {habitTimes.length ? habitTimes.map((h) => `${h.label} ${h.times!.map((t) => fmt12(t)).join(', ')}`).join(' • ') : 'none yet'} • Set times in Routine → Habits
@@ -315,6 +366,53 @@ function RemindersSection() {
         </button>
       )}
       {msg && <p className="mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">{msg}</p>}
+      {devices.length > 0 && (
+        <div className="mt-3 border-t border-slate-200 pt-2 dark:border-night-line">
+          <button onClick={() => setShowDevices(!showDevices)} aria-expanded={showDevices} className="flex min-h-11 w-full items-center justify-between text-left">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              {devices.length} device{devices.length === 1 ? '' : 's'} get reminders{devices.length > 2 ? ' • Remove ones you no longer use' : ''}
+            </span>
+            <span className="text-xs font-medium text-brand dark:text-accent">{showDevices ? 'Hide' : 'Manage'}</span>
+          </button>
+          {showDevices && (
+            <ul aria-label="Reminder devices" className="flex flex-col divide-y divide-slate-200 dark:divide-night-line">
+              {devices.map((d) => {
+                const mine = d.endpoint === here
+                return (
+                  <li key={d.id} className="flex min-h-12 items-center gap-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink dark:text-white">
+                        {deviceName(d.user_agent)}
+                        {mine && <span className="ml-1.5 rounded-full bg-ceiling/10 px-1.5 py-0.5 text-[11px] font-bold text-ceiling-ink">This device</span>}
+                      </span>
+                      <span className="block text-xs text-slate-600 dark:text-slate-400">Added {new Date(d.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                    </span>
+                    <button
+                      onClick={() =>
+                        void act(async () => {
+                          if (mine) {
+                            await unsubscribePush()
+                            setOnHere(false)
+                            setHere(null)
+                          }
+                          await cloud!.removeDevice(d.id)
+                          setDevices((x) => x.filter((y) => y.id !== d.id))
+                          notify(`${deviceName(d.user_agent)} removed`)
+                        })
+                      }
+                      disabled={busy}
+                      aria-label={`Remove ${deviceName(d.user_agent)} added ${d.created_at.slice(0, 10)}`}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-slate-600 hover:text-miss-ink disabled:opacity-40 dark:text-slate-400"
+                    >
+                      <X size={16} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   )
 }

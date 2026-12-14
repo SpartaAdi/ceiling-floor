@@ -158,7 +158,7 @@ export interface PlanState extends StateLite {
   days?: Record<string, DayLite & { custom?: boolean; blocks?: BlockLite[] }>
   templates?: Record<string, BlockLite[]>
   habits?: HabitLite[]
-  settings?: { reminders?: { blockCats?: string[]; labels?: Record<string, string> } }
+  settings?: { reminders?: { blockCats?: string[]; labels?: Record<string, string>; blockLead?: number } }
 }
 export interface BlockLite {
   id: string
@@ -179,7 +179,7 @@ export interface HabitLite {
 
 /** Cron runs every 5 minutes: each run covers the 5 minutes starting at its slot, so every time is sent once (on time for times on the 5s). */
 export const SLOT_MIN = 5
-/** Block reminders come this many minutes before the block starts. */
+/** Block reminders come this many minutes before the block starts, unless you chose otherwise. */
 export const BLOCK_LEAD_MIN = 5
 
 export const fmt12 = (hhmm: string) => {
@@ -189,7 +189,7 @@ export const fmt12 = (hhmm: string) => {
 }
 /**
  * Short, glanceable reminders. A block: its title, then category and start
- * time, 5 minutes before it starts (blocks in the life areas you picked). A
+ * time, a few minutes before it starts (5 unless you chose otherwise) (blocks in the life areas you picked). A
  * habit: its name, then the area it counts toward, at the time you set.
  * Only what falls in this run's 5-minute slot. Nothing on days that don't count or pass days,
  * nothing for a block already ticked, and nothing for a habit resting today,
@@ -205,11 +205,12 @@ export function plannedReminders(state: PlanState | null, date: string, minutes:
   const label = (id?: string) => (id && state.settings?.reminders?.labels?.[id]) || ''
 
   const cats = new Set(state.settings?.reminders?.blockCats ?? [])
+  const lead = Math.max(0, Math.min(180, Math.round(state.settings?.reminders?.blockLead ?? BLOCK_LEAD_MIN)))
   if (cats.size) {
     const own = day && ((day.blocks?.length ?? 0) > 0 || day.custom)
     const blocks = (own ? day!.blocks : state.templates?.[dow(date) >= 5 ? 'weekend' : 'weekday']) ?? []
     for (const b of blocks as BlockLite[]) {
-      if (!b?.start || !cats.has(b.category) || !inSlot(toMin(b.start) - BLOCK_LEAD_MIN) || day?.statuses?.[b.id]) continue
+      if (!b?.start || !cats.has(b.category) || !inSlot(toMin(b.start) - lead) || day?.statuses?.[b.id]) continue
       out.push({ title: b.title, body: [label(b.category), fmt12(b.start)].filter(Boolean).join(' • '), tag: `block-${date}-${b.id}`, url: '/' })
     }
   }
