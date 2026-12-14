@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Bell, BellOff, Cloud, CloudOff, LogOut, RefreshCw, Send, Smartphone } from 'lucide-react'
+import { Bell, BellOff, Check, Cloud, CloudOff, LogOut, RefreshCw, Send, Smartphone } from 'lucide-react'
 import { useSync, type SyncState } from '../sync/SyncProvider'
 import { pushConfigured, SYNC_CONFIG } from '../sync/config'
 import { currentPushSubscription, pushBlocker, subscribePush, unsubscribePush } from '../services/push'
 import { useStore } from '../store/AppStore'
 import { fmt12 } from '../lib/time'
+import { FACETS } from '../lib/facets'
+import { essentialsOf } from '../lib/habits'
+import type { FacetId } from '../types'
 import type { Reminders } from '../types'
 import { Card, CardTitle, cx } from './ui'
 
@@ -216,7 +219,13 @@ function RemindersSection() {
       const r = await cloud!.sendTest()
       setMsg(r.sent ? `Test sent to ${r.sent} device${r.sent === 1 ? '' : 's'}` : 'No devices with reminders on')
     })
-  const changeTime = (k: keyof Reminders, v: string) => {
+  const areas = reminders.blockAreas ?? []
+  const toggleArea = (id: FacetId) => {
+    const next = areas.includes(id) ? areas.filter((x) => x !== id) : [...areas, id]
+    setReminders({ ...reminders, blockAreas: next })
+  }
+  const habitTimes = essentialsOf(data).filter((h) => h.times?.length)
+  const changeTime = (k: 'morning' | 'evening', v: string) => {
     if (!v) return
     const next = { ...reminders, [k]: v }
     setReminders(next)
@@ -228,7 +237,7 @@ function RemindersSection() {
       <div className="mb-2 flex items-center gap-2">
         <Bell size={15} className="text-amber-600 dark:text-accent" />
         <p className="text-sm font-semibold text-brand dark:text-white">Daily reminders</p>
-        <span className="text-xs text-slate-600 dark:text-slate-400">Twice a day • Not per task</span>
+        <span className="text-xs text-slate-600 dark:text-slate-400">Morning • Evening • Blocks • Habits</span>
       </div>
       <div className="mb-3 grid grid-cols-2 gap-2">
         <label className="block">
@@ -239,6 +248,40 @@ function RemindersSection() {
           <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Evening • {fmt12(reminders.evening)}</span>
           <input type="time" aria-label="Evening reminder" value={reminders.evening} onChange={(e) => changeTime('evening', e.target.value)} className={inputCls} />
         </label>
+      </div>
+
+      <div className="mb-3">
+        <p className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">Block starts • Pick the areas</p>
+        <div role="group" aria-label="Block reminders" className="flex flex-wrap gap-1.5">
+          {FACETS.map((f) => {
+            const on = areas.includes(f.id)
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                onClick={() => toggleArea(f.id)}
+                className={cx(
+                  'inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 px-3 text-sm font-medium',
+                  on ? 'text-brand dark:text-white' : 'border-slate-200 text-slate-600 hover:border-slate-400 dark:border-night-line dark:text-slate-300',
+                )}
+                style={on ? { background: `${f.color}1F`, borderColor: f.color } : undefined}
+              >
+                <span className={cx('flex size-4 items-center justify-center rounded border-2', on ? 'border-transparent' : 'border-current opacity-60')} style={on ? { background: f.color } : undefined} aria-hidden>
+                  {on && <Check size={11} strokeWidth={3} className="text-white" />}
+                </span>
+                {f.label}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
+          {areas.length ? '5 minutes before each of these blocks starts • Not for blocks already ticked or days that don’t count' : 'No block reminders • Tick an area to get one 5 minutes before its blocks'}
+        </p>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+          Habits • {habitTimes.length ? habitTimes.map((h) => `${h.label} ${h.times!.map((t) => fmt12(t)).join(', ')}`).join(' • ') : 'none yet'} • Set times in Routine → Habits
+        </p>
       </div>
 
       {blocker === 'needs-home-screen' ? (

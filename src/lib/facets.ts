@@ -25,6 +25,7 @@ import {
 import type { AppData, Block, Category, FacetId, LifeArea, TemplateKey } from '../types'
 import { endMin, toKey, toMin } from './time'
 import { customFacet } from './categories'
+import { CATEGORY_META } from '../data/defaults'
 
 export interface FacetDef {
   id: FacetId
@@ -109,6 +110,28 @@ export function setLifeAreas(areas: LifeArea[] | undefined) {
 export const ADHERENCE_TARGET = 80
 
 export const facetOfCategory = (c: Category): FacetId | undefined => FACETS.find((f) => f.categories.includes(c))?.id ?? customFacet(c)
+
+/** Every block category that counts toward one of these areas (built-in, your own, and any used in your plans). */
+export function categoriesForAreas(d: AppData, areas: FacetId[]): string[] {
+  const lifeAreas = d.settings.lifeAreas ?? defaultLifeAreas()
+  const custom = d.settings.categories ?? []
+  const used = [...Object.values(d.templates).flat(), ...Object.values(d.days).flatMap((x) => x?.blocks ?? [])].map((b) => b.category)
+  const all = new Set([...lifeAreas.flatMap((a) => a.categories), ...custom.map((c) => c.id), ...used])
+  const owner = (c: string) => lifeAreas.find((a) => a.categories.includes(c))?.id ?? custom.find((x) => x.id === c)?.facet
+  return [...all].filter((c) => {
+    const o = owner(c)
+    return !!o && areas.includes(o)
+  }).sort()
+}
+
+/** Names the server needs for notifications: each reminded category, and each habit's area. */
+export function reminderLabels(d: AppData, cats: string[]): Record<string, string> {
+  const lifeAreas = d.settings.lifeAreas ?? defaultLifeAreas()
+  const out: Record<string, string> = {}
+  for (const c of cats) out[c] = (CATEGORY_META as Record<string, { label: string }>)[c]?.label ?? d.settings.categories?.find((x) => x.id === c)?.label ?? 'Other'
+  for (const h of d.habits) if (h.facet && h.times?.length) out[h.facet] = lifeAreas.find((a) => a.id === h.facet)?.label ?? h.facet
+  return out
+}
 
 export const blockMinutes = (b: Block) => Math.max(0, endMin(b.start, b.end) - toMin(b.start))
 

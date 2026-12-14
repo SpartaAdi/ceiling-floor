@@ -57,6 +57,14 @@ test('Mac and iPhone stay in sync through the cloud', async ({ browser }) => {
   // On iPhone outside the Home Screen app, reminders explain the extra step
   await expect(phone.getByText(/Add to Home Screen, then open the app from your Home Screen/)).toBeVisible()
   await phone.getByText('Daily reminders').scrollIntoViewIfNeeded()
+  // Block reminders: pick areas → their categories and names reach the cloud copy the server reads
+  const picks = phone.getByRole('group', { name: 'Block reminders' })
+  await picks.getByRole('checkbox', { name: /Work & Growth/ }).tap()
+  await picks.getByRole('checkbox', { name: /Fitness & Care/ }).tap()
+  await expect(picks.getByRole('checkbox', { name: /Family & Chill/ })).toHaveAttribute('aria-checked', 'false')
+  await expect.poll(() => cloud.row(EMAIL)?.settings?.reminders?.blockCats?.includes('deep'), { timeout: 10_000 }).toBe(true)
+  expect(cloud.row(EMAIL)?.settings?.reminders?.blockCats).not.toContain('family')
+  expect(cloud.row(EMAIL)?.settings?.reminders?.labels?.deep).toBeTruthy()
   await shot(phone, 'phone-signed-in')
   await phoneNav(phone, 'Today')
   await expect(scoreCard(phone)).toContainText("Doesn't count for or against you")

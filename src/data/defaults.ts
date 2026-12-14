@@ -52,10 +52,10 @@ export const defaultTemplates = (): Record<TemplateKey, Block[]> => ({
 })
 
 export const defaultHabits = (): Habit[] => [
-  { id: 'meds', label: 'Meds', kind: 'daily', evening: true, facet: 'fitness' },
-  { id: 'triphala', label: 'Triphala', kind: 'daily', nudgeAfter: '19:30', facet: 'fitness' },
-  { id: 'steam', label: 'Steam', kind: 'daily', evening: true, facet: 'fitness' },
-  { id: 'brush', label: 'Brush', kind: 'daily', evening: true, facet: 'fitness' },
+  { id: 'meds', label: 'Meds', kind: 'daily', facet: 'fitness' },
+  { id: 'triphala', label: 'Triphala', kind: 'daily', times: ['19:30'], facet: 'fitness' },
+  { id: 'steam', label: 'Steam', kind: 'daily', facet: 'fitness' },
+  { id: 'brush', label: 'Brush', kind: 'daily', facet: 'fitness' },
   { id: 'eatright', label: 'Eat right', kind: 'daily', facet: 'fitness' },
   { id: 'sleep', label: 'Slept on time', kind: 'daily', facet: 'fitness' },
   { id: 'exercise', label: 'Exercise', kind: 'daily', facet: 'fitness' },

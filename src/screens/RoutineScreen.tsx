@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Moon, Pencil, Plus, RotateCcw, Trash2, Clock } from 'lucide-react'
+import { Bell, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { Block, FacetId, Habit, TemplateKey } from '../types'
 import { DOW_SHORT, essentialsOf, freqLabel } from '../lib/habits'
 import { FACETS, FACET_BY_ID } from '../lib/facets'
@@ -273,19 +273,14 @@ function HabitsEditor() {
                     {freqLabel(h) !== 'Every day' && (
                       <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-night dark:text-slate-400">{freqLabel(h)}</span>
                     )}
-                    {h.evening && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-night dark:text-slate-400">
-                        <Moon size={10} /> Night
-                      </span>
-                    )}
                     {h.facet && (
                       <span className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: `${FACET_BY_ID[h.facet].color}1A`, color: FACET_BY_ID[h.facet].color }}>
                         {FACET_BY_ID[h.facet].label}
                       </span>
                     )}
-                    {h.nudgeAfter && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-floor/10 px-1.5 py-0.5 text-[11px] text-floor-ink">
-                        <Clock size={10} /> {fmt12(h.nudgeAfter)}
+                    {!!h.times?.length && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-accent/20 px-1.5 py-0.5 text-[11px] font-medium text-brand dark:text-accent">
+                        <Bell size={10} aria-hidden /> {h.times.length > 1 ? `${h.times.length}× a day` : fmt12(h.times[0])}
                       </span>
                     )}
                   </button>
@@ -402,6 +397,41 @@ function FrequencyPicker({ h, onChange }: { h: Habit; onChange: (h: Habit) => vo
   )
 }
 
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th']
+
+/** Reminder times for a habit: as many as you need in a day (Meds 3×). */
+function ReminderTimes({ times, onChange }: { times: string[]; onChange: (t: string[]) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">Reminders • phone and desktop</span>
+      {times.map((t, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <span className="w-10 shrink-0 text-xs font-medium text-slate-600 dark:text-slate-400">{ORDINAL[i]}</span>
+          <input type="time" required aria-label={`${ORDINAL[i]} reminder`} value={t} onChange={(e) => onChange(times.map((x, k) => (k === i ? e.target.value : x)))} className={inputCls} />
+          <button type="button" aria-label={`Remove ${ORDINAL[i]} reminder`} onClick={() => onChange(times.filter((_, k) => k !== i))} className="flex size-11 shrink-0 items-center justify-center rounded-full text-slate-600 hover:text-miss-ink dark:text-slate-400">
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
+      {times.length < 6 && (
+        <button
+          type="button"
+          onClick={() => onChange([...times, times.length ? nextTime(times[times.length - 1]) : '09:00'])}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 text-sm font-medium text-brand dark:border-night-line dark:text-white"
+        >
+          <Plus size={15} /> {times.length ? 'Add another time' : 'Add a reminder'}
+        </button>
+      )}
+      <p className="text-xs text-slate-600 dark:text-slate-400">{times.length ? 'Sent to every device with reminders on • Skipped on days it rests' : 'No reminders • Add a time to get one'}</p>
+    </div>
+  )
+}
+/** A sensible next time: 5 hours later, before 10 PM. */
+const nextTime = (t: string) => {
+  const m = Math.min(22 * 60, toMin(t) + 5 * 60)
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
 function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) {
   const { upsertHabit, notify } = useStore()
   const [h, setH] = useState<Habit>(initial)
@@ -416,7 +446,11 @@ function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) 
         if (!out.facet) delete out.facet
         if (!out.perWeek) delete out.perWeek
         if (!out.days?.length || out.days.length === 7 || out.perWeek) delete out.days
-        if (!out.nudgeAfter) delete out.nudgeAfter
+        const times = [...new Set((out.times ?? []).filter(Boolean))].sort()
+        if (times.length) out.times = times
+        else delete out.times
+        delete out.nudgeAfter
+        delete out.evening
         upsertHabit(out)
         notify('Habit saved')
         onDone()
@@ -426,18 +460,7 @@ function HabitForm({ initial, onDone }: { initial: Habit; onDone: () => void }) 
         <input value={h.label} maxLength={16} onChange={(e) => setH({ ...h, label: e.target.value })} placeholder="Water" className={inputCls} />
       </Field>
       <FrequencyPicker h={h} onChange={setH} />
-      <label className="flex min-h-11 items-center justify-between rounded-xl border border-slate-200 bg-white px-3 dark:border-night-line dark:bg-night-card">
-        <span className="text-sm font-medium text-brand dark:text-white">Night Care pill • after 9 PM</span>
-        <input
-          type="checkbox"
-          checked={!!h.evening}
-          onChange={(e) => setH({ ...h, evening: e.target.checked })}
-          className="size-5 accent-[#0A2540] dark:accent-[#F9C642]"
-        />
-      </label>
-      <Field label="Nudge after • optional">
-        <input type="time" value={h.nudgeAfter ?? ''} onChange={(e) => setH({ ...h, nudgeAfter: e.target.value || undefined })} className={inputCls} />
-      </Field>
+      <ReminderTimes times={h.times ?? []} onChange={(times) => setH({ ...h, times })} />
       <div>
         <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Counts toward • Dashboard area</span>
         <div role="radiogroup" aria-label="Counts toward" className="flex flex-wrap gap-1.5">

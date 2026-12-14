@@ -94,6 +94,12 @@ export function normalize(input: unknown): AppData {
   migrateDayModes(out)
   migrateTemplateRefs(out)
   migrateWeeklyCare(out)
+  for (const h of out.habits) {
+    // The old nudge time becomes a reminder time; the Night Care pill is gone
+    if (h.nudgeAfter && !h.times?.length) h.times = [h.nudgeAfter]
+    delete h.nudgeAfter
+    delete h.evening
+  }
   if (((settingsIn.areasVersion as number | undefined) ?? 1) < 2) migrateToScoredAreas(out)
   // Newer default habits appear once for existing users (deleting them afterwards sticks)
   for (const id of ['exercise', 'sleep']) {

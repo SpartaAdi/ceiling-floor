@@ -11,7 +11,7 @@ import { mergeData, stampChanges } from '../sync/merge'
 import { withDemoData, withoutDemoData } from '../lib/demo'
 import { setCustomFoods, type Food } from '../data/foods'
 import { setCategorySettings } from '../lib/categories'
-import { setLifeAreas } from '../lib/facets'
+import { setLifeAreas, categoriesForAreas, reminderLabels } from '../lib/facets'
 
 type Draft = (d: AppData) => void
 
@@ -127,6 +127,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       commit((prev) => {
         const next = structuredClone(prev)
         fn(next)
+        // Block reminders follow your areas: keep their categories current
+        const r = next.settings.reminders
+        if (r) {
+          const cats = r.blockAreas?.length ? categoriesForAreas(next, r.blockAreas) : []
+          if (cats.join() !== (r.blockCats ?? []).join()) r.blockCats = cats
+          const labels = reminderLabels(next, cats)
+          if (JSON.stringify(labels) !== JSON.stringify(r.labels ?? {})) r.labels = labels
+        }
         return next
       }),
     [commit],

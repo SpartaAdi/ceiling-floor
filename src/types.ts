@@ -80,9 +80,11 @@ export interface Habit {
   id: string
   label: string
   kind: HabitKind
-  /** Shown inside the active Night Care card after 21:00 if unticked */
+  /** Reminder times through the day (HH:MM), e.g. Meds at 9 AM, 2 PM and 9 PM */
+  times?: string[]
+  /** Legacy: Night Care pill (removed on load) */
   evening?: boolean
-  /** HH:MM after which an unticked habit is subtly highlighted */
+  /** Legacy: nudge time (becomes a reminder time on load) */
   nudgeAfter?: string
   /** Life facet this habit feeds into */
   facet?: FacetId
@@ -268,6 +270,12 @@ export interface SyncMeta {
 export interface Reminders {
   morning: string // HH:MM
   evening: string // HH:MM
+  /** Remind at the start of blocks in these life areas */
+  blockAreas?: FacetId[]
+  /** Block categories in those areas (kept up to date by the app; the server reads this) */
+  blockCats?: string[]
+  /** Names for those categories and for habits' areas, so notifications can say them (kept by the app) */
+  labels?: Record<string, string>
 }
 
 /** One choice within a meal slot (no calories/grams by design: this is an adherence check). */

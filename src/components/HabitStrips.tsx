@@ -2,7 +2,7 @@ import { Check, Flame, ListTodo } from 'lucide-react'
 import { essentialsOf, habitState, habitStreak, weekTicks } from '../lib/habits'
 import type { Habit } from '../types'
 import { useStore } from '../store/AppStore'
-import { nowMin, toMin } from '../lib/time'
+import { fmt12, nowMin, toMin } from '../lib/time'
 import { SectionHead, cx } from './ui'
 
 export function HabitPill({
@@ -68,13 +68,16 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
   const habits = all.filter((h) => habitState(data, h, date) !== 'rest' || day?.habits[h.id])
   if (!habits.length) return null
   const m = nowMin(now)
-  const nudged = (h: Habit) => live && !!h.nudgeAfter && m >= toMin(h.nudgeAfter)
+  // A habit with reminder times shows the next one today
+  const nextTime = (h: Habit) => (live ? (h.times ?? []).filter((t) => toMin(t) >= m).sort()[0] : undefined)
   // The count is what's meant for today: scheduled, or a weekly one that's due / done
   const due = habits.filter((h) => habitState(data, h, date) === 'due')
   const done = due.filter((h) => day?.habits[h.id]).length
   const resting = all.length - habits.length
   const sub = (h: Habit) => {
     if (h.perWeek && !day?.habits[h.id]) return `${weekTicks(data, h.id, date)}/${h.perWeek} wk`
+    const next = !day?.habits[h.id] && nextTime(h)
+    if (next) return fmt12(next)
     if ((h.id === 'eatright' && day?.meals && Object.keys(day.meals).length) || (h.id === 'exercise' && day?.blocks.length)) return 'auto'
     return undefined
   }
@@ -93,7 +96,7 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
       <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
         {habits.map((h) => {
           const st = habitStreak(data, h, date)
-          return <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} nudge={nudged(h)} streak={st.n} streakUnit={st.unit} sub={sub(h)} onToggle={() => toggleHabit(date, h.id)} />
+          return <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} streak={st.n} streakUnit={st.unit} sub={sub(h)} onToggle={() => toggleHabit(date, h.id)} />
         })}
       </div>
     </div>

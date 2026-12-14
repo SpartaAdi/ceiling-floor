@@ -7,10 +7,8 @@ import { effectiveStatus } from '../lib/stats'
 import { fmtMin } from '../lib/score'
 import { useMarkDone } from './DoneSheet'
 import { useStore } from '../store/AppStore'
-import { HabitPill } from './HabitStrips'
 import { Time12, cx } from './ui'
 import { QuickAddSheet, newAdhocBlock } from './QuickAddBlock'
-import { essentialsOf, habitState } from '../lib/habits'
 import { BlockSheet } from './BlockSheet'
 import { DayTools } from './DayTools'
 
@@ -207,7 +205,7 @@ function BlockRow({
  * time gets a NOW badge + progress bar and is scrolled into view on open.
  */
 export function Timeline({ date, day, blocks, now, live, readOnly }: { date: string; day?: DayLog; blocks: Block[]; now?: Date; live?: boolean; readOnly?: boolean }) {
-  const { data, setBlockStatus, clearBlockStatus, toggleHabit } = useStore()
+  const { setBlockStatus, clearBlockStatus } = useStore()
   const markDone = useMarkDone()
   const listRef = useRef<HTMLOListElement>(null)
   const m = now ? nowMin(now) : -1
@@ -255,8 +253,6 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
   const { setDayBlocks } = useStore()
   const custom = !!day?.custom
   const nowMinutes = live && now ? nowMin(now) : null
-
-  const eveningOpen = essentialsOf(data).filter((h) => h.evening && !day?.habits[h.id] && habitState(data, h, date) === 'due')
 
   return (
     <>
@@ -335,7 +331,6 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
         const isNow = b.id === current?.id
         const start = toMin(b.start)
         const end = endMin(b.start, b.end)
-        const showCare = live && b.category === 'care' && m >= start && eveningOpen.length > 0
         return [
           header,
           <BlockRow
@@ -354,16 +349,6 @@ export function Timeline({ date, day, blocks, now, live, readOnly }: { date: str
               else if (s === 'completed') markDone(date, b)
               else setBlockStatus(date, b.id, s)
             }}
-            extra={
-              showCare && (
-                <div role="group" aria-label="Still open habits" className="mx-4 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-slate-200/80 bg-slate-50 px-3 py-2 dark:border-night-line dark:bg-night">
-                  <span className="text-xs font-semibold text-floor-ink">Still open</span>
-                  {eveningOpen.map((h) => (
-                    <HabitPill key={h.id} label={h.label} done={false} nudge compact onToggle={() => toggleHabit(date, h.id)} />
-                  ))}
-                </div>
-              )
-            }
           />,
         ]
       })}

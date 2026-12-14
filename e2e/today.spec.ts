@@ -1,7 +1,7 @@
 import { NOT_COUNTED, dayOption, essentials, expect, markDone, moveClock, nav, openAt, openMeals, scoreCard, test, timeline, weekBar } from './fixtures'
 
 // Wed 18 Nov 2026 is a weekday
-test('real-time focus, catch-up and night-care nudges', async ({ page, errors: _ }) => {
+test('real-time focus and catch-up', async ({ page, errors: _ }) => {
   await openAt(page, '2026-11-18T21:05:00')
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
 
@@ -29,15 +29,10 @@ test('real-time focus, catch-up and night-care nudges', async ({ page, errors: _
   await catchUp.getByRole('button', { name: 'Mark all done' }).click()
   await expect(catchUp).toBeHidden()
 
-  // Evening habits inline in Night Care, synced with the essentials strip
-  const open = page.getByRole('group', { name: 'Still open habits' })
-  await expect(open.getByRole('button')).toHaveText(['Meds', 'Steam', 'Brush'])
-  await open.getByRole('button', { name: 'Meds' }).click()
-  await expect(essentials(page).getByRole('button', { name: 'Meds' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(open.getByRole('button')).toHaveText(['Steam', 'Brush'])
-
-  // Triphala nudged after 19:30
-  await expect(essentials(page).getByRole('button', { name: 'Triphala' })).toHaveClass(/border-floor/)
+  // No Night Care pills any more; Triphala's old 7:30 PM nudge is now a reminder time
+  await expect(page.getByRole('group', { name: 'Still open habits' })).toHaveCount(0)
+  await essentials(page).getByRole('button', { name: /^Meds/ }).click()
+  await expect(essentials(page).getByRole('button', { name: /^Meds/ })).toHaveAttribute('aria-pressed', 'true')
 
   // The day scores itself from the ticks; today only counts once it's over
   await expect(scoreCard(page)).toContainText('On track for Productive')

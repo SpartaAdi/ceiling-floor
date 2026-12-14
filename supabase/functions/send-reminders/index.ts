@@ -1,10 +1,11 @@
-// Supabase Edge Function (Deno). Sends the twice-daily reminders via Web Push.
-//  • Cron (every 5 min, header x-cron-secret) → sends due morning/evening reminders
+// Supabase Edge Function (Deno). Sends reminders via Web Push.
+//  • Cron (every 5 min, header x-cron-secret) → due morning/evening reminders, plus
+//    block starts (life areas you picked) and habit times in this 5-minute slot
 //  • Signed-in user, body { test: true }        → sends a test to that user's devices
 // Deploy:  npx supabase functions deploy send-reminders --no-verify-jwt
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
-import { dueReminders, localNow, reminderMessage, reviewWeekDue, smartMessage, usualReviewTime, type DayLite, type ReminderSub, type StateLite } from '../_shared/reminders.ts'
+import { dueReminders, localNow, plannedReminders, reminderMessage, reviewWeekDue, smartMessage, usualReviewTime, type DayLite, type PlanState, type ReminderSub, type StateLite } from '../_shared/reminders.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
@@ -18,9 +19,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 type Row = ReminderSub & { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }
 
-async function send(row: Row, payload: unknown) {
+async function send(row: Row, payload: unknown, ttl = 3600) {
   try {
-    await webpush.sendNotification({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, JSON.stringify(payload), { TTL: 3600 })
+    await webpush.sendNotification({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, JSON.stringify(payload), { TTL: ttl })
     return true
   } catch (e) {
     const code = (e as { statusCode?: number }).statusCode
@@ -30,9 +31,9 @@ async function send(row: Row, payload: unknown) {
   }
 }
 
-async function stateFor(userId: string): Promise<StateLite | null> {
+async function stateFor(userId: string): Promise<(StateLite & PlanState) | null> {
   const { data } = await admin.from('app_state').select('data').eq('user_id', userId).maybeSingle()
-  return (data?.data as StateLite | undefined) ?? null
+  return (data?.data as (StateLite & PlanState) | undefined) ?? null
 }
 
 Deno.serve(async (req) => {
@@ -69,6 +70,9 @@ Deno.serve(async (req) => {
       await admin.from('push_subscriptions').update(kind === 'morning' ? { last_morning: date } : { last_evening: date }).eq('id', r.id)
       if (ok) sent++
     }
+    // Block starts and habit times: short-lived, a late one is no use
+    const { date: today, minutes } = localNow(now, r.tz || 'Asia/Kolkata')
+    for (const msg of plannedReminders(state as PlanState | null, today, minutes)) if (await send(r, msg, 600)) sent++
   }
   return json({ checked: rows?.length ?? 0, sent })
 })

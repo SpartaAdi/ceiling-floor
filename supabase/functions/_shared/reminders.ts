@@ -150,3 +150,83 @@ export function smartMessage(kind: ReminderKind, day: DayLite | null, reviewDue 
     body: todo || base.body,
   }
 }
+
+/* ---------- Block and habit reminders ---------- */
+
+/** What the planner reads from the synced state (the app writes all of it). */
+export interface PlanState extends StateLite {
+  days?: Record<string, DayLite & { custom?: boolean; blocks?: BlockLite[] }>
+  templates?: Record<string, BlockLite[]>
+  habits?: HabitLite[]
+  settings?: { reminders?: { blockCats?: string[]; labels?: Record<string, string> } }
+}
+export interface BlockLite {
+  id: string
+  start: string
+  title: string
+  category: string
+}
+export interface HabitLite {
+  id: string
+  label: string
+  kind?: string
+  days?: number[]
+  perWeek?: number
+  facet?: string
+  /** Reminder times, HH:MM */
+  times?: string[]
+}
+
+/** Cron runs every 5 minutes: each run covers the 5 minutes starting at its slot, so every time is sent once (on time for times on the 5s). */
+export const SLOT_MIN = 5
+/** Block reminders come this many minutes before the block starts. */
+export const BLOCK_LEAD_MIN = 5
+
+export const fmt12 = (hhmm: string) => {
+  const m = toMin(hhmm)
+  const h = Math.floor(m / 60) % 24
+  return `${h % 12 || 12}:${pad(m % 60)} ${h < 12 ? 'AM' : 'PM'}`
+}
+/**
+ * Short, glanceable reminders. A block: its title, then category and start
+ * time, 5 minutes before it starts (blocks in the life areas you picked). A
+ * habit: its name, then the area it counts toward, at the time you set.
+ * Only what falls in this run's 5-minute slot. Nothing on days that don't count or pass days,
+ * nothing for a block already ticked, and nothing for a habit resting today,
+ * done for the week, or (with a single time) already ticked.
+ */
+export function plannedReminders(state: PlanState | null, date: string, minutes: number) {
+  const out: { title: string; body: string; tag: string; url: string }[] = []
+  if (!state) return out
+  const day = state.days?.[date]
+  if (day?.off || day?.pass === 'light' || day?.pass === 'break') return out
+  const from = Math.floor(minutes / SLOT_MIN) * SLOT_MIN
+  const inSlot = (m: number) => m >= from && m < from + SLOT_MIN
+  const label = (id?: string) => (id && state.settings?.reminders?.labels?.[id]) || ''
+
+  const cats = new Set(state.settings?.reminders?.blockCats ?? [])
+  if (cats.size) {
+    const own = day && ((day.blocks?.length ?? 0) > 0 || day.custom)
+    const blocks = (own ? day!.blocks : state.templates?.[dow(date) >= 5 ? 'weekend' : 'weekday']) ?? []
+    for (const b of blocks as BlockLite[]) {
+      if (!b?.start || !cats.has(b.category) || !inSlot(toMin(b.start) - BLOCK_LEAD_MIN) || day?.statuses?.[b.id]) continue
+      out.push({ title: b.title, body: [label(b.category), fmt12(b.start)].filter(Boolean).join(' • '), tag: `block-${date}-${b.id}`, url: '/' })
+    }
+  }
+
+  const ws = shift(date, -dow(date))
+  const weekTicks = (id: string) => Array.from({ length: 7 }, (_, i) => state.days?.[shift(ws, i)]?.habits?.[id]).filter(Boolean).length
+  for (const h of state.habits ?? []) {
+    const times = (h.times ?? []).filter(Boolean).sort()
+    if (!times.length || (h.kind && h.kind !== 'daily')) continue
+    if (h.days?.length && !h.days.includes(dow(date))) continue
+    if (h.perWeek && weekTicks(h.id) >= h.perWeek) continue
+    // One tick a day: with several times (Meds 3×), every reminder still goes
+    if (times.length === 1 && day?.habits?.[h.id]) continue
+    times.forEach((t, i) => {
+      if (!inSlot(toMin(t))) return
+      out.push({ title: h.label, body: label(h.facet) || 'Habit', tag: `habit-${h.id}-${i}`, url: '/' })
+    })
+  }
+  return out
+}
