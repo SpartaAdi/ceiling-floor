@@ -1,4 +1,5 @@
-import { Check, Flame, ListTodo } from 'lucide-react'
+import { useState } from 'react'
+import { Check, ChevronDown, Flame, ListTodo } from 'lucide-react'
 import { essentialsOf, habitState, habitStreak, weekTicks } from '../lib/habits'
 import type { Habit } from '../types'
 import { useStore } from '../store/AppStore'
@@ -61,8 +62,16 @@ export function HabitPill({
  * weekly ones with their count. Habits resting today stay out of the way.
  * `live` enables time-aware nudges (today only).
  */
+const MIN_KEY = 'cf.essentials.min'
+
 export function EssentialsStrip({ date, now, live }: { date: string; now: Date; live: boolean }) {
   const { data, toggleHabit } = useStore()
+  // Minimized: just what's done and what's left (remembered on this device)
+  const [min, setMin] = useState(() => localStorage.getItem(MIN_KEY) === '1')
+  const toggleMin = () => {
+    localStorage.setItem(MIN_KEY, min ? '0' : '1')
+    setMin(!min)
+  }
   const day = data.days[date]
   const all = essentialsOf(data)
   const habits = all.filter((h) => habitState(data, h, date) !== 'rest' || day?.habits[h.id])
@@ -74,6 +83,7 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
   const due = habits.filter((h) => habitState(data, h, date) === 'due')
   const done = due.filter((h) => day?.habits[h.id]).length
   const resting = all.length - habits.length
+  const pending = due.filter((h) => !day?.habits[h.id])
   const sub = (h: Habit) => {
     if (h.perWeek && !day?.habits[h.id]) return `${weekTicks(data, h.id, date)}/${h.perWeek} wk`
     const next = !day?.habits[h.id] && nextTime(h)
@@ -86,19 +96,54 @@ export function EssentialsStrip({ date, now, live }: { date: string; now: Date; 
       <SectionHead
         icon={<ListTodo size={17} />}
         title="Daily essentials"
-        sub={`Tap when done • 🔥 in a row${resting ? ` • ${resting} resting today` : ''}`}
+        sub={
+          min
+            ? `${done} done • ${pending.length ? `${pending.length} to do` : 'all done'}${resting ? ` • ${resting} resting` : ''}`
+            : `Tap when done • 🔥 in a row${resting ? ` • ${resting} resting today` : ''}`
+        }
         right={
-          <span className={cx('text-sm font-bold tabular-nums', done === due.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
-            {done}/{due.length}
-          </span>
+          <button
+            onClick={toggleMin}
+            aria-expanded={!min}
+            aria-label={min ? 'Show daily essentials' : 'Minimize daily essentials'}
+            className="-mr-2 flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-2"
+          >
+            <span className={cx('text-sm font-bold tabular-nums', done === due.length ? 'text-ceiling-ink' : 'text-slate-600 dark:text-slate-400')}>
+              {done}/{due.length}
+            </span>
+            <ChevronDown size={16} className={cx('text-slate-500 transition-transform', !min && 'rotate-180')} />
+          </button>
         }
       />
-      <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
-        {habits.map((h) => {
-          const st = habitStreak(data, h, date)
-          return <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} streak={st.n} streakUnit={st.unit} sub={sub(h)} onToggle={() => toggleHabit(date, h.id)} />
-        })}
-      </div>
+      {min ? (
+        pending.length > 0 ? (
+          <ul aria-label="Still to do" className="-mt-1 flex flex-wrap gap-1.5">
+            {pending.map((h) => (
+              <li key={h.id}>
+                <button
+                  onClick={() => toggleHabit(date, h.id)}
+                  aria-label={`${h.label} done`}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 px-3.5 text-sm font-medium text-ink hover:border-slate-400 dark:border-night-line dark:text-white"
+                >
+                  <span aria-hidden className="size-2.5 rounded-full border border-slate-400 dark:border-slate-500" />
+                  {h.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="-mt-1 flex items-center gap-1.5 text-sm font-medium text-ceiling-ink">
+            <Check size={15} /> Every essential done today
+          </p>
+        )
+      ) : (
+        <div role="group" aria-label="Daily essentials" className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
+          {habits.map((h) => {
+            const st = habitStreak(data, h, date)
+            return <HabitPill key={h.id} label={h.label} done={!!day?.habits[h.id]} streak={st.n} streakUnit={st.unit} sub={sub(h)} onToggle={() => toggleHabit(date, h.id)} />
+          })}
+        </div>
+      )}
     </div>
   )
 }

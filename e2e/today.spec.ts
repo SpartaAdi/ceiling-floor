@@ -767,3 +767,23 @@ test('plan a day by copying another one', async ({ page, errors: _ }) => {
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(timeline(page).getByRole('heading', { name: 'Aangan build' })).toBeHidden()
 })
+
+test('daily essentials minimize to what is done and what is left', async ({ page, errors: _ }) => {
+  await openAt(page, '2026-11-18T12:00:00')
+  await essentials(page).getByRole('button', { name: /^Meds/ }).click()
+  await page.getByRole('button', { name: 'Minimize daily essentials' }).click()
+  await expect(essentials(page)).toHaveCount(0)
+  const left = page.getByRole('list', { name: 'Still to do' })
+  await expect(left.getByRole('button', { name: 'Meds done' })).toHaveCount(0)
+  const before = await left.getByRole('listitem').count()
+  await expect(page.locator('#habits-card')).toContainText(`1 done • ${before} to do`)
+  // Tick one straight from the minimized view
+  await left.getByRole('button', { name: 'Triphala done' }).click()
+  await expect(left.getByRole('listitem')).toHaveCount(before - 1)
+  await expect(page.locator('#habits-card')).toContainText(`2 done • ${before - 1} to do`)
+  // Stays minimized after a reload
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Show daily essentials' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show daily essentials' }).click()
+  await expect(essentials(page).getByRole('button', { name: /^Triphala/ })).toHaveAttribute('aria-pressed', 'true')
+})

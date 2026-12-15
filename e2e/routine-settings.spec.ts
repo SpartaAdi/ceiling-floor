@@ -69,9 +69,14 @@ test('settings: weekly target, day score rules, theme', async ({ page, errors: _
   await page.getByRole('button', { name: 'Decrease Productive days' }).click()
   await page.getByRole('button', { name: 'Decrease Productive at' }).click()
   await expect(page.getByRole('main')).toContainText('Productive at')
+  // Areas are compact rows: open one to change it
+  await expect(page.getByRole('button', { name: 'Increase Work & Growth weekday goal' })).toHaveCount(0)
+  await page.getByRole('button', { name: /^Work & Growth • 40% of score/ }).click()
   await page.getByRole('button', { name: 'Increase Work & Growth weekday goal' }).click()
   await expect(page.getByRole('button', { name: /Reset to auto/ })).toBeVisible()
-  await expect(page.getByText('Not scored').first()).toBeVisible() // Office and Routine & Chores
+  await expect(page.getByRole('button', { name: /^Work & Growth/ })).toContainText('2h 15m weekday')
+  await expect(page.getByText('Tracked only • not scored').first()).toBeVisible() // Office and Routine & Chores
+  await page.getByRole('button', { name: 'Office • Not scored' }).click()
   await page.getByRole('button', { name: 'Increase Office weight' }).click()
   await expect(page.getByRole('button', { name: 'Increase Office weekday goal' })).toBeVisible() // now scored, gets a goal
   await page.getByRole('main').getByRole('radio', { name: 'Dark' }).click()

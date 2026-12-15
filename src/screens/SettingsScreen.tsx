@@ -1,6 +1,6 @@
 import { isLogged } from '../lib/score'
 import { useRef, useState, type ReactNode } from 'react'
-import { CloudUpload, Database, Download, FlaskConical, Minus, Monitor, Moon, Plus, Sun, Trash2, Upload } from 'lucide-react'
+import { ChevronDown, CloudUpload, Database, Download, FlaskConical, Minus, Monitor, Moon, Plus, Sun, Trash2, Upload } from 'lucide-react'
 import type { AppData, LifeArea, Targets, Theme } from '../types'
 import { useStore } from '../store/AppStore'
 import { exportJSON, importJSON } from '../services/storageService'
@@ -21,7 +21,10 @@ function Stepper({
   step = 1,
   format = (n: number) => String(n),
   name,
+  compact,
 }: {
+  /** Tighter row for nested lists */
+  compact?: boolean
   /** Accessible name for the +/- buttons when the visible label is short */
   name?: string
   label: string
@@ -35,7 +38,7 @@ function Stepper({
   format?: (n: number) => string
 }) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-3 py-1">
+    <div className={cx('flex items-center justify-between gap-3', compact ? 'min-h-12 py-0.5' : 'min-h-14 py-1')}>
       <div className="min-w-0">
         <p className={cx('text-sm font-medium', tone)}>{label}</p>
         <p className="text-xs text-slate-600 dark:text-slate-400">{sub}</p>
@@ -275,9 +278,10 @@ function DayScoreCard() {
     patch(id, { goal: { ...a?.goal, [type]: Math.max(0, mins) } })
   }
   const SHARES = [0, 0.25, 1 / 3, 0.5]
+  const [open, setOpen] = useState<string | null>(null)
   return (
     <Card>
-      <CardTitle title="Day score" sub="How each day is judged • Weights are shares of the score" />
+      <CardTitle title="Day score" sub="How each day is judged" />
       <div className="divide-y divide-slate-200 dark:divide-night-line">
         <Stepper label="Productive at" sub="Day score needed (0–100)" value={rules.threshold} min={40} max={100} step={5} onChange={(n) => setScoring({ ...rules, threshold: n })} />
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 py-2">
@@ -296,37 +300,60 @@ function DayScoreCard() {
         </div>
       </div>
 
-      <p className="mb-1 mt-4 text-xs font-medium text-slate-600 dark:text-slate-400">Areas • weight and daily goal</p>
-      <ul className="flex flex-col gap-3">
+      <p className="mb-1.5 mt-4 text-xs font-medium text-slate-600 dark:text-slate-400">Areas • tap one to change its weight and goals</p>
+      <ul className="flex flex-col divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-night-line dark:border-night-line">
         {shown.map((f) => {
           const def = FACET_BY_ID[f.id]
           const scored = def.weight > 0
+          const isOpen = open === f.id
+          const share = `${Math.round((def.weight / (totalW || 1)) * 100)}%`
+          const goalSub = (type: 'weekday' | 'weekend') =>
+            def.goal?.[type] === undefined ? (
+              plannedMinutes(data, f.id, type) ? `Auto • 70% of ${fmtMin(plannedMinutes(data, f.id, type))}` : `Auto • 70% of each day's plan`
+            ) : (
+              <button onClick={() => patch(f.id, { goal: { ...def.goal, [type]: undefined } })} className="font-medium text-brand underline underline-offset-2 dark:text-accent">
+                Reset to auto
+              </button>
+            )
           return (
-            <li key={f.id} className="rounded-xl border border-slate-200 p-3 dark:border-night-line">
-              <div className="flex items-center gap-2">
+            <li key={f.id}>
+              <button
+                onClick={() => setOpen(isOpen ? null : f.id)}
+                aria-expanded={isOpen}
+                aria-label={`${f.label} • ${scored ? `${share} of score` : 'Not scored'}`}
+                className="flex min-h-12 w-full items-center gap-2.5 px-3 py-2 text-left"
+              >
                 <f.Icon size={16} style={{ color: f.color }} className="shrink-0" />
-                <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink dark:text-white">{f.label}</p>
-                <span className="text-xs text-slate-600 dark:text-slate-400">{scored ? `${Math.round((def.weight / (totalW || 1)) * 100)}% of score` : 'Not scored'}</span>
-              </div>
-              <Stepper label="Weight" name={`${f.label} weight`} sub="0 = tracked only" value={def.weight} min={0} max={100} step={5} onChange={(n) => patch(f.id, { weight: n })} format={(n) => `${n}`} />
-              {scored && (['weekday', 'weekend'] as const).map((type) => (
-                <Stepper
-                  key={type}
-                  label={type === 'weekday' ? 'Weekday goal' : 'Weekend goal'}
-                  name={`${f.label} ${type} goal`}
-                  sub={def.goal?.[type] === undefined ? (plannedMinutes(data, f.id, type) ? `Auto • 70% of the ${fmtMin(plannedMinutes(data, f.id, type))} planned` : `Auto • 70% of each day's plan`) : (
-                    <button onClick={() => patch(f.id, { goal: { ...def.goal, [type]: undefined } })} className="font-medium text-brand underline underline-offset-2 dark:text-accent">
-                      Reset to auto
-                    </button>
-                  )}
-                  value={areaGoal(data, f.id, type)}
-                  min={0}
-                  max={12 * 60}
-                  step={15}
-                  onChange={(n) => setGoal(f.id, type, n)}
-                  format={fmtMin}
-                />
-              ))}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-ink dark:text-white">{f.label}</span>
+                  <span className="block truncate text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                    {scored ? `${fmtMin(areaGoal(data, f.id, 'weekday'))} weekday • ${fmtMin(areaGoal(data, f.id, 'weekend'))} weekend` : 'Tracked only • not scored'}
+                  </span>
+                </span>
+                <span className={cx('shrink-0 text-sm font-semibold tabular-nums', scored ? 'text-ink dark:text-white' : 'text-slate-600 dark:text-slate-400')}>{scored ? share : 'Off'}</span>
+                <ChevronDown size={16} className={cx('shrink-0 text-slate-500 transition-transform', isOpen && 'rotate-180')} />
+              </button>
+              {isOpen && (
+                <div className="divide-y divide-slate-200 px-3 pb-1 dark:divide-night-line">
+                  <Stepper compact label="Weight" name={`${f.label} weight`} sub="0 = tracked only" value={def.weight} min={0} max={100} step={5} onChange={(n) => patch(f.id, { weight: n })} />
+                  {scored &&
+                    (['weekday', 'weekend'] as const).map((type) => (
+                      <Stepper
+                        compact
+                        key={type}
+                        label={type === 'weekday' ? 'Weekday goal' : 'Weekend goal'}
+                        name={`${f.label} ${type} goal`}
+                        sub={goalSub(type)}
+                        value={areaGoal(data, f.id, type)}
+                        min={0}
+                        max={12 * 60}
+                        step={15}
+                        onChange={(n) => setGoal(f.id, type, n)}
+                        format={fmtMin}
+                      />
+                    ))}
+                </div>
+              )}
             </li>
           )
         })}
