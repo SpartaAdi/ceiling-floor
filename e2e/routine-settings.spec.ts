@@ -18,7 +18,7 @@ test('routine editor: add, edit, delete blocks; snapshots protect history', asyn
   await dlg.getByLabel('Start').fill('23:00')
   await dlg.getByLabel('End').fill('23:30')
   await dlg.getByLabel(/^Title/).fill('Stretch Break')
-  await dlg.getByLabel(/^Details/).fill('Neck • Back')
+  await dlg.getByLabel('Block details').fill('Neck • Back')
   await dlg.getByRole('radio', { name: 'Fitness' }).click()
   await dlg.getByRole('button', { name: 'Save block' }).click()
   await expect(page.getByText('Weekday • 14 blocks')).toBeVisible()

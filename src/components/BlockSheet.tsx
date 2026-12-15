@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Clock, MoveHorizontal, Pencil, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRight, Clock, ListChecks, MoveHorizontal, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import type { Block } from '../types'
 import { useStore } from '../store/AppStore'
 import { categoryMeta } from '../lib/categories'
 import { durationLabel, endMin, fmt12, overnight, toMin } from '../lib/time'
 import { fmtMins, replanDay, shiftOnly, type PlanChange } from '../lib/replan'
 import { CategoryPicker } from './CategoryPicker'
+import { DETAILS_MAX, detailItems } from '../lib/details'
 import { BottomSheet, cx } from './ui'
 
 const hhmm = (m: number) => `${String(Math.floor((((m % 1440) + 1440) % 1440) / 60)).padStart(2, '0')}:${String(((m % 60) + 60) % 60).padStart(2, '0')}`
@@ -45,6 +46,7 @@ export function BlockSheet({
   const [draft, setDraft] = useState<Block>(block)
   const [armed, setArmed] = useState(false)
   const cat = categoryMeta(block.category)
+  const todo = detailItems(block.details)
 
   const startM = toMin(block.start) + move
   const endM = endMin(block.start, block.end) + move + grow
@@ -73,6 +75,29 @@ export function BlockSheet({
     <BottomSheet open onClose={onClose} title={block.title} sub={`${fmt12(block.start)} – ${fmt12(block.end, true)} • ${cat.label} • Changes this day only`}>
       {!editing ? (
         <div className="flex flex-col gap-4">
+          {todo.length > 0 ? (
+            <section aria-label="In this block" className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-night-line dark:bg-night">
+              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">
+                <ListChecks size={13} /> In this block
+              </p>
+              <ul className="flex flex-col gap-1">
+                {todo.map((t, i) => (
+                  <li key={i} className="flex gap-2 text-[15px] leading-snug text-ink dark:text-white">
+                    <span aria-hidden className="mt-[7px] size-1.5 shrink-0 rounded-full" style={{ background: cat.color }} />
+                    <span className="min-w-0 break-words">{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="flex min-h-11 items-center gap-1.5 self-start rounded-xl px-1 text-sm font-medium text-slate-600 hover:text-brand dark:text-slate-400 dark:hover:text-white"
+            >
+              <Plus size={15} /> Add what to do in this block
+            </button>
+          )}
           <div>
             <span className={label}>
               <Clock size={11} className="mr-1 inline" /> Move • running late or early
@@ -207,8 +232,16 @@ export function BlockSheet({
             </label>
           </div>
           <label className="block">
-            <span className={label}>Details</span>
-            <input value={draft.details} maxLength={60} onChange={(e) => setDraft({ ...draft, details: e.target.value })} aria-label="Block details" className={inputCls} />
+            <span className={label}>What to do • one per line</span>
+            <textarea
+              value={draft.details}
+              maxLength={DETAILS_MAX}
+              rows={3}
+              onChange={(e) => setDraft({ ...draft, details: e.target.value })}
+              placeholder={'Outline the report\nDraft the intro'}
+              aria-label="Block details"
+              className={cx(inputCls, 'resize-none py-2.5 leading-snug')}
+            />
           </label>
           <CategoryPicker value={draft.category} onChange={(c) => setDraft({ ...draft, category: c })} />
           <div className="flex gap-2">

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { DETAILS_MAX, detailLine } from '../lib/details'
 import { Bell, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { Block, FacetId, Habit, TemplateKey } from '../types'
 import { DOW_SHORT, essentialsOf, freqLabel } from '../lib/habits'
@@ -127,7 +128,7 @@ function TemplateEditor({ tk }: { tk: TemplateKey }) {
               <button onClick={() => setEditing(b)} className="min-w-0 flex-1 text-left">
                 <div className="truncate text-[15px] font-semibold text-brand dark:text-white">{b.title}</div>
                 <div className="truncate text-xs text-slate-600 dark:text-slate-400">
-                  {b.details} • {durationLabel(b.start, b.end)}
+                  {[detailLine(b.details), durationLabel(b.start, b.end)].filter(Boolean).join(' • ')}
                 </div>
               </button>
               <button
@@ -221,13 +222,15 @@ function BlockFormBody({ tk, initial, onDone }: { tk: TemplateKey; initial: Bloc
           className={inputCls}
         />
       </Field>
-      <Field label="Details • use dots">
-        <input
+      <Field label="What to do • one per line">
+        <textarea
           value={b.details}
-          maxLength={60}
+          maxLength={DETAILS_MAX}
+          rows={3}
           onChange={(e) => set('details', e.target.value)}
-          placeholder="Focus • No phone"
-          className={inputCls}
+          placeholder={'Focus on one task\nNo phone'}
+          aria-label="Block details"
+          className={`${inputCls} resize-none py-2.5 leading-snug`}
         />
       </Field>
       <CategoryPicker value={b.category} onChange={(c) => set('category', c)} />

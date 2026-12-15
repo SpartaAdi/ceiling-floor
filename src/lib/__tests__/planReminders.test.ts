@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { plannedReminders, type PlanState } from '../../../supabase/functions/_shared/reminders.ts'
+import { plannedReminders, reminderDetail, type PlanState } from '../../../supabase/functions/_shared/reminders.ts'
 import { fresh } from './helpers'
 import { categoriesForAreas, reminderLabels } from '../facets'
 import { normalize } from '../../services/storageService'
 import { deviceName } from '../../services/push'
+import { detailItems } from '../details'
 
 const MON = '2026-12-14'
 const block = (id: string, start: string, category: string) => ({ id, start, end: '23:00', title: id, details: '', category })
@@ -30,6 +31,13 @@ describe('block and habit reminders', () => {
     expect(plannedReminders(s, MON, at('10:00'))).toEqual([]) // sent once, already
     expect(plannedReminders(s, MON, at('05:55')).map((x) => x.title)).toEqual(['Gym']) // 6:02 start → 5:57, in the 5:55 run
     expect(plannedReminders(s, MON, at('18:55'))).toEqual([]) // Family & Chill not picked
+  })
+  it('a block with details: what to do sits under the title, then category and time', () => {
+    const s = state()
+    s.templates!.weekday[1].details = 'Outline report\nDraft intro'
+    expect(plannedReminders(s, MON, at('09:55'))).toMatchObject([{ title: 'Deep', body: 'Outline report • Draft intro\nWork & Growth • 10:00 AM' }])
+    expect(reminderDetail('a'.repeat(200)).length).toBe(110)
+    expect(detailItems('Focus • No phone\n\nReview')).toEqual(['Focus', 'No phone', 'Review'])
   })
   it('you choose how long before: 15 minutes, or at the start', () => {
     const s = state()

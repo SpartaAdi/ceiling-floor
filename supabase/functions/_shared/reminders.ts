@@ -165,6 +165,8 @@ export interface BlockLite {
   start: string
   title: string
   category: string
+  /** What to do in it: one per line or separated by dots */
+  details?: string
 }
 export interface HabitLite {
   id: string
@@ -182,14 +184,24 @@ export const SLOT_MIN = 5
 /** Block reminders come this many minutes before the block starts, unless you chose otherwise. */
 export const BLOCK_LEAD_MIN = 5
 
+/** The block's details on one line, cut to fit a notification. */
+export const reminderDetail = (details?: string, max = 110) => {
+  const line = (details ?? '')
+    .split(/\n|•/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(' • ')
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+}
+
 export const fmt12 = (hhmm: string) => {
   const m = toMin(hhmm)
   const h = Math.floor(m / 60) % 24
   return `${h % 12 || 12}:${pad(m % 60)} ${h < 12 ? 'AM' : 'PM'}`
 }
 /**
- * Short, glanceable reminders. A block: its title, then category and start
- * time, a few minutes before it starts (5 unless you chose otherwise) (blocks in the life areas you picked). A
+ * Short, glanceable reminders. A block: its title, then what to do in it
+ * (its details, if any), then category and start time, a few minutes before it starts (5 unless you chose otherwise) (blocks in the life areas you picked). A
  * habit: its name, then the area it counts toward, at the time you set.
  * Only what falls in this run's 5-minute slot. Nothing on days that don't count or pass days,
  * nothing for a block already ticked, and nothing for a habit resting today,
@@ -211,7 +223,8 @@ export function plannedReminders(state: PlanState | null, date: string, minutes:
     const blocks = (own ? day!.blocks : state.templates?.[dow(date) >= 5 ? 'weekend' : 'weekday']) ?? []
     for (const b of blocks as BlockLite[]) {
       if (!b?.start || !cats.has(b.category) || !inSlot(toMin(b.start) - lead) || day?.statuses?.[b.id]) continue
-      out.push({ title: b.title, body: [label(b.category), fmt12(b.start)].filter(Boolean).join(' • '), tag: `block-${date}-${b.id}`, url: '/' })
+      const when = [label(b.category), fmt12(b.start)].filter(Boolean).join(' • ')
+      out.push({ title: b.title, body: [reminderDetail(b.details), when].filter(Boolean).join('\n'), tag: `block-${date}-${b.id}`, url: '/' })
     }
   }
 

@@ -1,3 +1,4 @@
+import { detailLine } from './details'
 import { RESULT_LABEL, isLogged, scoreDay } from './score'
 import type { AppData } from '../types'
 import type { Tab } from '../components/Sidebar'
@@ -94,7 +95,7 @@ export function searchAll(data: AppData, query: string, today: string): SearchHi
       for (const b of blocks)
         if (norm(b.title).includes(q) && !seen.has(b.title)) {
           seen.add(b.title)
-          if (seen.size <= 4) hits.push({ id: `block-${b.id}`, group: 'Routine', title: b.title, sub: b.details || 'Routine block', action: { kind: 'tab', tab: 'routine' } })
+          if (seen.size <= 4) hits.push({ id: `block-${b.id}`, group: 'Routine', title: b.title, sub: detailLine(b.details) || 'Routine block', action: { kind: 'tab', tab: 'routine' } })
         }
 
     for (const { food, qty } of searchFoods(query, 4)) {

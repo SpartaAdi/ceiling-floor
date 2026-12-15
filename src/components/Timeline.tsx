@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { detailLine } from '../lib/details'
 import { Check, ChevronDown, Pencil, Plus, X } from 'lucide-react'
 import type { Block, BlockStatus, DayLog } from '../types'
 import { categoryMeta } from '../lib/categories'
@@ -176,7 +177,7 @@ function BlockRow({
           </div>
           <p className="truncate text-xs text-slate-600 dark:text-slate-400">
             {partial !== undefined ? `${fmtMin(partial)} of ${durationLabel(block.start, block.end)} done${block.details ? ' • ' : ''}` : ''}
-            {block.details}
+            {detailLine(block.details)}
           </p>
         </div>
         <div className="hidden shrink-0 flex-col items-end gap-0.5 sm:flex">

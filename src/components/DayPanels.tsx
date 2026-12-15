@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { detailLine } from '../lib/details'
 import { ArrowRight, CloudRain, Crosshair, Heart, Hourglass, Lightbulb, Moon, Sparkles, Sun } from 'lucide-react'
 import type { Block, DayLog, FacetId, Reflection } from '../types'
 import { HOUR_FACETS, blockMinutes, facetOfCategory, fmtH } from '../lib/facets'
@@ -65,7 +66,7 @@ export function NowNext({ blocks, now, focus, lastNight, lastNightDate, lastNigh
               </span>
             </div>
             <h2 className="mt-1 text-xl font-semibold">{cur.title}</h2>
-            <p className="text-sm text-white/60">{cur.details}</p>
+            <p className="text-sm text-white/60">{detailLine(cur.details)}</p>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full rounded-full bg-accent"

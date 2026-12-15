@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DETAILS_MAX } from '../lib/details'
 import { Check, Trash2 } from 'lucide-react'
 import type { Block } from '../types'
 import { useStore } from '../store/AppStore'
@@ -101,8 +102,16 @@ export function QuickAddSheet({ date, initial, isNew, nowMinutes, future = false
           </p>
         )}
         <label className="block">
-          <span className={label}>Note • optional</span>
-          <input value={b.details} maxLength={60} onChange={(e) => set('details', e.target.value)} placeholder="Park loop • No phone" aria-label="Block note" className={inputCls} />
+          <span className={label}>What to do • optional, one per line</span>
+          <textarea
+            value={b.details}
+            maxLength={DETAILS_MAX}
+            rows={2}
+            onChange={(e) => set('details', e.target.value)}
+            placeholder={'Park loop\nNo phone'}
+            aria-label="Block note"
+            className={`${inputCls} resize-none py-2.5 leading-snug`}
+          />
         </label>
         <CategoryPicker value={b.category} onChange={(c) => set('category', c)} />
         {!future && <button

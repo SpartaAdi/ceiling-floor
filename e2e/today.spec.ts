@@ -705,8 +705,15 @@ test('plan a future day your way: edit details of a routine block for that day o
   const sheet = page.getByRole('dialog', { name: 'Morning Sitting' })
   await sheet.getByRole('button', { name: 'Edit details' }).click()
   await sheet.getByLabel('Block title').fill('Client prep')
+  await sheet.getByLabel('Block details').fill('Read the brief\nDraft three questions')
   await sheet.getByRole('button', { name: 'Save for this day' }).click()
   await expect(timeline(page).getByRole('heading', { name: 'Client prep' })).toBeVisible()
+  await expect(timeline(page).getByText('Read the brief • Draft three questions')).toBeVisible()
+  // Opening the block shows what to do in it
+  await timeline(page).getByRole('button', { name: 'Adjust Client prep' }).click()
+  const opened = page.getByRole('region', { name: 'In this block' })
+  await expect(opened.getByRole('listitem')).toHaveText(['Read the brief', 'Draft three questions'])
+  await page.keyboard.press('Escape')
   // The routine itself is unchanged
   await page.getByRole('button', { name: 'Previous day' }).click()
   await expect(timeline(page).getByRole('heading', { name: 'Morning Sitting' })).toBeVisible()
