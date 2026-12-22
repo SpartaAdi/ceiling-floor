@@ -16,13 +16,21 @@ export const Mark = ({ result, future }: { result: Result; future?: boolean }) =
 /** A modal window. Closes on Escape, on the backdrop, and through onClose. */
 export function Sheet({ label, wide, onClose, children }: { label: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // Read while rendering: a field with autoFocus takes the focus before the effect runs
+  const [opener] = useState(() => document.activeElement)
   useEffect(() => {
     const el = ref.current!
     if (!el.open) el.showModal()
     // Without this the browser outlines the first scrolling part
     if (!el.querySelector('input:focus')) el.focus()
-    return () => el.close()
-  }, [])
+    return () => {
+      el.close()
+      const at = document.activeElement
+      if (!opener || opener === document.body || (at && at !== document.body && !el.contains(at))) return
+      const back = opener.isConnected ? opener : document.querySelector('main')
+      if (back instanceof HTMLElement) back.focus({ preventScroll: true })
+    }
+  }, [opener])
   return (
     <dialog
       ref={ref}
@@ -75,11 +83,17 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
 export function Menu({ items }: { items: [string, () => void][] }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const close = () => {
+    setOpen(false)
+    ref.current?.querySelector('button')?.focus()
+  }
   useEffect(() => {
     if (!open) return
     ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
     const away = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false)
+      if (e instanceof KeyboardEvent) {
+        if (e.key === 'Escape') close()
+      } else if (!ref.current?.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', away)
@@ -99,7 +113,7 @@ export function Menu({ items }: { items: [string, () => void][] }) {
               type="button"
               role="menuitem"
               onClick={() => {
-                setOpen(false)
+                close()
                 run()
               }}
             >

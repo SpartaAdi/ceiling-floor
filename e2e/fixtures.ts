@@ -27,11 +27,11 @@ export function sample(): AppData {
   return d
 }
 
-/** Opens the app at a fixed time with this data (null = first run). Fails the test on any page error. */
-export async function open(page: Page, data: AppData | null = sample(), path = '/', now = NOW) {
+/** Opens the app at a fixed time (null = the test runs its own clock) with this data (null = first run). Fails the test on any page error. */
+export async function open(page: Page, data: AppData | null = sample(), path = '/', now: string | null = NOW) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.clock.setFixedTime(new Date(now))
+  if (now) await page.clock.setFixedTime(new Date(now))
   await page.addInitScript((d) => {
     if (d && !sessionStorage.getItem('seeded')) {
       localStorage.setItem('cfm:data:v1', JSON.stringify(d))

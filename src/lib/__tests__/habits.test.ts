@@ -48,3 +48,12 @@ describe('habit frequency', () => {
     expect(habitStreak(d, j, day(6))).toEqual({ n: 2, unit: 'week' })
   })
 })
+
+it('light and break days from the previous version are days off here too', () => {
+  const d = fresh()
+  const h = add(d, { id: 'walk' })
+  for (const i of [0, 1, 4]) tick(d, i, 'walk')
+  for (const [i, pass] of [[2, 'light'], [3, 'break']] as const) d.days[day(i)] = { date: day(i), blocks: [], statuses: {}, habits: {}, pass, updatedAt: 1 }
+  expect(habitStreak(d, h, day(4))).toEqual({ n: 3, unit: 'day' })
+  expect(habitTally(d, h, MON, day(4))).toEqual({ done: 3, of: 3 })
+})

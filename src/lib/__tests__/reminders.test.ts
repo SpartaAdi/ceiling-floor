@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localNow, planNotes, previewNote, type Note, type Sent } from '../../../supabase/functions/_shared/reminders.ts'
+import { eveningAt, localNow, planNotes, previewNote, type Note, type Sent } from '../../../supabase/functions/_shared/reminders.ts'
 import { addDays, blocksOf } from '../../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../../types'
 import { closeDay, setDayOff, setMinutes, toggleHabit } from '../dayLogic'
@@ -87,6 +87,15 @@ describe('blocks you tend to skip', () => {
     const notes = run(d, MON)
     expect(notes).toHaveLength(1)
     expect(notes[0]).toMatchObject({ minutes: 21 * 60 + 25, title: 'Reading in 5 minutes', body: 'Done 4 of the last 10 times. Start with 10 minutes.' })
+  })
+  it('says how long is really left, and "now" once it has started', () => {
+    const d = only(base(), 'slip')
+    history(d, 6)
+    const reading = (s: AppData) => s.templates.weekday.find((b) => b.title === 'Reading')!
+    Object.assign(reading(d), { start: '05:00', end: '05:15' }) // quiet hours end at five, so five is the first chance
+    expect(run(d, TUE)[0]).toMatchObject({ minutes: 300, title: 'Reading starts now' })
+    Object.assign(reading(d), { start: '09:00', end: '09:30' })
+    expect(planNotes(d, [], at(TUE, '08:57'))[0].title).toBe('Reading in 3 minutes')
   })
   it('silent for blocks you keep, blocks already ticked, and too little history', () => {
     const kept = only(base(), 'slip')
@@ -255,4 +264,14 @@ describe('previews on the Plan screen', () => {
     expect(previewNote(d, 'slip', at(MON, '10:00'))!.title).toBe('Reading in 5 minutes')
     expect(previewNote(d, 'week', at(MON, '10:00'))).toBeNull()
   })
+})
+
+it('an evening time after midnight means late, not five in the morning', () => {
+  for (const evening of ['00:30', '23:15']) {
+    const d = only(base(), 'close')
+    d.settings.reminders!.evening = evening
+    expect(run(d, MON).map((n) => n.minutes)).toEqual([21 * 60 + 55])
+    expect(eveningAt(evening)).toBe(21 * 60 + 55)
+  }
+  expect(eveningAt('21:30')).toBe(21 * 60 + 30)
 })

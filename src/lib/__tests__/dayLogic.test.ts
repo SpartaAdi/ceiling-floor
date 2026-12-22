@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evaluate } from '../../../supabase/functions/_shared/rules.ts'
+import { evaluate, suggestMove } from '../../../supabase/functions/_shared/rules.ts'
 import { addDayBlock, applyMove, closeDay, closeMarks, copyBlocks, editDayBlock, ensureSnapshot, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit } from '../dayLogic'
 import { FRI, MON, SAT, TUE, fresh, idOf, logDay } from './helpers'
 
@@ -122,6 +122,31 @@ describe('rebalance', () => {
     expect(d.days[MON].blocks).toMatchObject([{ end: '21:45' }, { start: '21:45', end: '23:59' }])
     applyMove(d, MON, { to: 'fitness', from: structuredClone(d.days[MON].blocks[0]), minutes: 30 })
     expect(d.days[MON].blocks).toMatchObject([{ id: 'w', end: '21:15' }, { title: 'Time for Body & Mind', start: '21:15', end: '21:45', category: 'fitness' }, { id: 'f' }])
+  })
+})
+
+describe('rebalance with a block that runs past midnight', () => {
+  /** Follows the suggestion for a day with these blocks, seen at 5 pm */
+  const follow = (...blocks: ReturnType<typeof block>[]) => {
+    const d = fresh()
+    d.days[MON] = { date: MON, custom: true, blocks, statuses: {}, habits: {}, updatedAt: 1 }
+    const move = suggestMove(d, MON, { date: MON, minutes: 1020 })
+    if (move) applyMove(d, MON, structuredClone(move))
+    return { move, blocks: d.days[MON].blocks }
+  }
+  it('gives the start of it, so the new block is this evening and not last night', () => {
+    const { move, blocks } = follow(block('w', '21:00', '02:00'), block('x', '08:00', '10:00', 'fitness'))
+    expect(move).toMatchObject({ to: 'family', minutes: 120 })
+    expect(blocks).toMatchObject([{ id: 'x' }, { category: 'family', start: '21:00', end: '23:00' }, { id: 'w', start: '23:00', end: '02:00' }])
+  })
+  it('never pushes what is left of it past midnight', () => {
+    const { move, blocks } = follow(block('f', '22:00', '23:00', 'family'), block('w', '23:00', '03:00'), block('x', '08:00', '10:00', 'fitness'))
+    expect(move).toMatchObject({ to: 'family', minutes: 45 })
+    expect(blocks).toMatchObject([{ id: 'x' }, { id: 'f', end: '23:45' }, { id: 'w', start: '23:45', end: '03:00' }])
+  })
+  it('keeps the end of it when that is still today', () => {
+    const { blocks } = follow(block('w', '20:00', '00:30'), block('x', '08:00', '10:00', 'fitness'))
+    expect(blocks).toMatchObject([{ id: 'x' }, { id: 'w', start: '20:00', end: '22:30' }, { category: 'family', start: '22:30', end: '00:30' }])
   })
 })
 

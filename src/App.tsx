@@ -39,8 +39,11 @@ export default function App() {
   const { data, ready, change, toast, undo } = useStore()
   const now = useNow()
   const clock = useMemo<Clock>(() => ({ date: toKey(now), minutes: nowMin(now) }), [now])
-  const { view, go } = useView(clock.date)
   const [dialog, setDialog] = useState<DayDialog>(null)
+  // At midnight "today" moves on, but not under an open window: it belongs to the day it was opened on
+  const [today, setToday] = useState(clock.date)
+  if (!dialog && today !== clock.date) setToday(clock.date)
+  const { view, go } = useView(today)
   const [closing, setClosing] = useState<string | null>(null)
   useTheme(data.settings.theme)
 
@@ -91,7 +94,7 @@ export default function App() {
           </nav>
         </div>
       </header>
-      <main className="wrap">
+      <main className="wrap" tabIndex={-1}>
         {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} />}
         {view.name === 'week' && <WeekScreen date={view.date} clock={clock} />}
         {view.name === 'plan' && <PlanScreen clock={clock} />}

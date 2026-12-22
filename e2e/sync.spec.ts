@@ -121,3 +121,34 @@ test('closing from the notification waits for the Mac’s marks and keeps them',
   expect([status('Gym'), status('Reading'), status('Call mum'), status('Office')]).toEqual(['missed', 'missed', 'completed', 'completed'])
   expect(errors).toEqual([])
 })
+
+test('starting fresh on the Mac clears the phone too, and it stays cleared', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const old = sample()
+  old.templates.weekend = []
+  old.habits = [{ id: 'old', label: 'Old habit', kind: 'daily' }]
+  const mac = await device(browser, cloud, errors, MAC, old)
+  await expect((await signIn(mac, 'Create account')).getByRole('status')).toContainText('Synced')
+  const phone = await device(browser, cloud, errors, IPHONE_15_PRO, null)
+  await expect((await signIn(phone, 'Sign in')).getByRole('status')).toContainText('Synced')
+  await expect.poll(async () => Object.keys((await saved(phone)).days).length).toBe(3)
+
+  const dlg = mac.getByRole('dialog', { name: 'Settings' })
+  await dlg.getByRole('button', { name: 'Clear data' }).click()
+  await dlg.getByRole('button', { name: 'Clear everything' }).click()
+  await expect.poll(() => Object.keys(cloud.row(EMAIL)?.days ?? { x: 1 }).length, { timeout: 10_000 }).toBe(0)
+
+  // The phone still holds the old days when it opens
+  await phone.goto('/')
+  await phone.reload()
+  await expect.poll(async () => Object.keys((await saved(phone)).days).length, { timeout: 10_000 }).toBe(0)
+  await mac.reload()
+  await expect(h1(mac)).toBeVisible()
+  for (const d of [cloud.row(EMAIL)!, await saved(phone), await saved(mac)]) {
+    expect(Object.keys(d.days)).toHaveLength(0)
+    expect(d.habits.some((h) => h.id === 'old')).toBe(false)
+    expect(d.templates.weekend.length).toBeGreaterThan(0)
+  }
+  expect(errors).toEqual([])
+})

@@ -35,6 +35,7 @@ section { margin-bottom: 36px; }
 header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
 header .wrap { display: flex; align-items: center; gap: 20px; height: 76px; }
 main.wrap { padding-block: 28px 56px; }
+main:focus { outline: 0; }
 .brand { flex: none; font-weight: 800; font-size: 16px; line-height: 1.05; }
 .brand i { display: block; height: 3px; margin: 2px 0; border-radius: 2px; background: currentColor; opacity: 0.85; }
 .days { display: flex; flex: 1; justify-content: center; gap: 4px; touch-action: pan-y; user-select: none; }

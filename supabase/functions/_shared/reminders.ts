@@ -93,11 +93,11 @@ function mornings(s: NoteState, e: DayEval): Note[] {
   return out
 }
 
-function slipNote(s: NoteState, b: RBlock, date: string): Note | null {
+function slipNote(s: NoteState, b: RBlock, date: string, until = 5): Note | null {
   const r = slips(s, b, date)
   if (!r) return null
   const first = Math.max(10, Math.min(30, Math.round(blockLen(b) / 15) * 5))
-  return note('slip', titleKey(b.title), date, `${b.title} in 5 minutes`, `Done ${r.kept} of the last ${r.of} times. Start with ${first} minutes.`)
+  return note('slip', titleKey(b.title), date, until > 0 ? `${b.title} in ${until} ${until === 1 ? 'minute' : 'minutes'}` : `${b.title} starts now`, `Done ${r.kept} of the last ${r.of} times. Start with ${first} minutes.`)
 }
 
 /** Three nudges for a block with no tick on those days: leave it alone for two weeks. */
@@ -162,6 +162,12 @@ function habits(s: NoteState, clock: Clock, sentToday: (kind: string, cause: str
   return out
 }
 
+/** When Close the day comes. A time in the quiet hours, after midnight too, means as late as possible. */
+export function eveningAt(time = DEFAULT_TIMES.evening): number {
+  const m = toMin(time, 1290)
+  return m < QUIET_TO ? LAST_EVENING : Math.min(LAST_EVENING, m)
+}
+
 /** What to send right now, given what was sent before (at least the last 30 days). */
 export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): Note[] {
   if (!state) return []
@@ -183,7 +189,7 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
     const n = nudge(state, e, clock)
     if (n && !since('nudge', n.cause, 2)) smart.push(n)
   }
-  if (on('close') && !did('close') && due(Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(r?.evening ?? DEFAULT_TIMES.evening, 1290))))) {
+  if (on('close') && !did('close') && due(eveningAt(r?.evening))) {
     const n = closeNote(state, e)
     if (n) smart.push(n)
   }
@@ -200,7 +206,7 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
     for (const b of untouched(state, date)) {
       const until = startMin(b) - minutes
       if (until > 5 || until <= -5 || !room()) continue
-      const n = slipNote(state, b, date)
+      const n = slipNote(state, b, date, until)
       if (n && !since('slip', n.cause, 2) && !gaveUp(state, sent, n.cause, date) && !smart.some((x) => x.cause === n.cause)) smart.push(n)
     }
   if (on('morning') && !did('morning') && room() && due(Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(r?.morning ?? DEFAULT_TIMES.morning, 360))))) {

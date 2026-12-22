@@ -149,3 +149,40 @@ test('a first visit works with nothing saved', async ({ page }) => {
   await expect(page.getByText('is not closed')).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test('a form left open past midnight keeps its text and saves to the day it was opened on', async ({ page }) => {
+  await page.clock.install({ time: new Date(`${TODAY}T23:58:30+05:30`) })
+  await open(page, sample(), '/', null)
+  await page.getByRole('button', { name: 'Add a block' }).click()
+  const dlg = page.getByRole('dialog')
+  await dlg.getByLabel('Name').fill('Late call')
+  await page.clock.runFor(180_000) // now 00:01 on Saturday
+  await expect(dlg.getByLabel('Name')).toHaveValue('Late call')
+  await dlg.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await saved(page)).days[TODAY]?.blocks.some((b) => b.title === 'Late call')).toBe(true)
+  expect((await saved(page)).days[day(1)]).toBeUndefined()
+  await expect(page.getByText('Yesterday is still open')).toBeVisible() // then moves on to the new day
+})
+
+test('closing a window puts the keyboard back where it was', async ({ page }) => {
+  await open(page)
+  const add = page.getByRole('button', { name: 'Add a block' })
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog').getByLabel('Name')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+
+  const more = page.getByRole('button', { name: 'More', exact: true })
+  await more.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+
+  // When the button is gone afterwards, you land on the page, not back at the top of the browser
+  await page.getByRole('button', { name: /^Reading, / }).focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+})

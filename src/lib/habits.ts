@@ -1,5 +1,5 @@
 import type { AppData, Habit } from '../types'
-import { addDays, dow, habitState, weekStartOf, weekTicks } from '../../supabase/functions/_shared/rules.ts'
+import { addDays, dow, habitState, isOff, weekStartOf, weekTicks } from '../../supabase/functions/_shared/rules.ts'
 import { DOW_SHORT } from './time'
 
 export function freqLabel(h: Habit) {
@@ -27,7 +27,7 @@ export function habitStreak(data: AppData, h: Habit, today: string): { n: number
   for (let key = data.days[today]?.habits[h.id] ? today : addDays(today, -1), i = 0; i < 1000; key = addDays(key, -1), i++) {
     const day = data.days[key]
     if (day?.habits[h.id]) n++
-    else if (!day?.off && habitState(data, h, key) !== 'rest') break
+    else if (!isOff(day) && habitState(data, h, key) !== 'rest') break
   }
   return { n, unit: 'day' }
 }
@@ -37,5 +37,5 @@ export function habitTally(data: AppData, h: Habit, ws: string, today: string) {
   const keys = Array.from({ length: 7 }, (_, i) => addDays(ws, i))
   const done = keys.filter((k) => data.days[k]?.habits[h.id]).length
   if (h.perWeek) return { done, of: h.perWeek }
-  return { done, of: keys.filter((k) => k <= today && !data.days[k]?.off && (!h.days?.length || h.days.includes(dow(k)))).length }
+  return { done, of: keys.filter((k) => k <= today && !isOff(data.days[k]) && (!h.days?.length || h.days.includes(dow(k)))).length }
 }

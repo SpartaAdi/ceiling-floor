@@ -1,5 +1,5 @@
 import type { AppData, Block, DayLog, DayResult } from '../types'
-import { blockLen, blocksOf, endMin, evaluate, habitState, isLogged, startMin, type Clock, type Move } from '../../supabase/functions/_shared/rules.ts'
+import { blockLen, blocksOf, endMin, evaluate, habitState, isLogged, startMin, takesStart, type Clock, type Move } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel, categoryFor } from './areas'
 import { templateFor } from './time'
 
@@ -117,13 +117,16 @@ export function applyMove(d: AppData, date: string, move: Move) {
   const into = move.into && day.blocks.find((b) => b.id === move.into!.id)
   if (!from) return
   const [start, end] = [startMin(from), endMin(from)]
-  if (into && endMin(into) === start) {
+  const add = (at: string, until: string) => day.blocks.push({ id: uid(), start: at, end: until, title: `Time for ${areaLabel(d, move.to)}`, details: '', category: categoryFor(d, move.to), adhoc: true })
+  if (takesStart(from, move.minutes, into)) {
+    const was = from.start
     from.start = hhmm(start + move.minutes)
-    into.end = from.start
+    if (into) into.end = from.start
+    else add(was, from.start)
   } else {
     from.end = hhmm(end - move.minutes)
     if (into) into.start = from.end
-    else day.blocks.push({ id: uid(), start: from.end, end: hhmm(end), title: `Time for ${areaLabel(d, move.to)}`, details: '', category: categoryFor(d, move.to), adhoc: true })
+    else add(from.end, hhmm(end))
   }
   day.blocks = byStart(day.blocks)
   day.custom = true

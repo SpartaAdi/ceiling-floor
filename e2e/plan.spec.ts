@@ -162,3 +162,11 @@ test('settings: theme, backup, restore and clearing', async ({ page }, info) => 
   expect(Object.keys((await saved(page)).days)).toHaveLength(3)
   expect(TODAY in (await saved(page)).days).toBe(false)
 })
+
+test('an evening time in the quiet hours says when it really comes', async ({ page }) => {
+  await open(page, sample(), '/#/plan')
+  const hint = page.getByText('Close the day comes at 9:55 pm')
+  await expect(hint).toHaveCount(0)
+  await page.getByLabel('Evening time').fill('00:30')
+  await expect(hint).toBeVisible()
+})

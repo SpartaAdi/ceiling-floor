@@ -1,8 +1,11 @@
 import type { NoteKind, Reminders } from '../types'
-import { DEFAULT_TIMES, previewNote, type NoteState } from '../../supabase/functions/_shared/reminders.ts'
+import { DEFAULT_TIMES, eveningAt, previewNote, type NoteState } from '../../supabase/functions/_shared/reminders.ts'
 import type { Clock } from '../../supabase/functions/_shared/rules.ts'
 import { useStore } from '../store/AppStore'
 import { useSync } from '../sync/SyncProvider'
+import { hhmm } from '../lib/dayLogic'
+import { clockLabel } from '../lib/format'
+import { toMin } from '../lib/time'
 import { Switch } from './ui'
 
 const KINDS: { id: NoteKind; label: string; hint: string; quiet: string; time?: 'morning' | 'evening' }[] = [
@@ -25,6 +28,7 @@ export function Notifications({ clock, openSettings }: { clock: Clock; openSetti
   }
   const on = KINDS.filter((k) => !r.mute?.includes(k.id))
   const previews = on.map((k) => ({ k, n: previewNote(data as NoteState, k.id, clock) }))
+  const late = eveningAt(r.evening)
   const quiet = previews.filter((p) => !p.n)
   return (
     <section>
@@ -39,6 +43,7 @@ export function Notifications({ clock, openSettings }: { clock: Clock; openSetti
           <Switch label={k.label} on={!r.mute?.includes(k.id)} onChange={(v) => save({ mute: v ? r.mute?.filter((x) => x !== k.id) : [...(r.mute ?? []), k.id] })} />
         </div>
       ))}
+      {!r.mute?.includes('close') && late !== toMin(r.evening) && <p className="hint strong">Close the day comes at {clockLabel(hhmm(late))}, before the quiet hours.</p>}
       <p className="hint">At most four a day, none after 10 pm. Habit reminders you set always come.{previews.some((p) => p.n) && ' Today your phone could show:'}</p>
       {previews.map(({ k, n }) => n && (
         <div className="note" key={k.id}>

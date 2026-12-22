@@ -244,7 +244,8 @@ export function blocksOf(state: RState, date: string): RBlock[] {
   return state.templates?.[dayTypeOf(date)] ?? []
 }
 
-const isOff = (day: RDay | undefined) => !!day?.off || day?.pass === 'light' || day?.pass === 'break'
+/** Also the light and break days of the previous version */
+export const isOff = (day: RDay | undefined) => !!day?.off || day?.pass === 'light' || day?.pass === 'break'
 /** Only meals, water or notes from the older version */
 const oldNotes = (day: RDay) =>
   Object.keys(day.meals ?? {}).length > 0 || !!day.foodLog?.length || !!day.water || !!day.energy || Object.keys((day.reflection as object) ?? {}).length > 0
@@ -335,6 +336,9 @@ export interface Move {
 }
 
 /** Moves time from a block still ahead to an area heading under its floor, never pushing the giver under its own. */
+/** Time comes off the start of a block when its neighbour is before it, or when its end is already tomorrow. */
+export const takesStart = (from: RBlock, minutes: number, into?: RBlock) => (into ? endMin(into) === startMin(from) : endMin(from) - minutes >= 1440)
+
 export function suggestMove(state: RState, date: string, clock: Clock): Move | null {
   const e = evaluate(state, date, clock)
   if (e.phase === 'past' || e.closed || !e.balance) return null
@@ -349,9 +353,12 @@ export function suggestMove(state: RState, date: string, clock: Clock): Move | n
     for (const from of ahead) {
       const giver = area(from)
       if (!giver || giver === to || !e.ranges[giver]) continue
-      const minutes = Math.floor(Math.min(-min, e.use[giver] - e.ranges[giver].floor, blockLen(from) - 30) / 15) * 15
-      if (minutes < 15) continue
       const into = live.find((b) => area(b) === to && (endMin(b) === startMin(from) || endMin(from) === startMin(b)))
+      let spare = Math.min(-min, e.use[giver] - e.ranges[giver].floor, blockLen(from) - 30)
+      // Taking from the start moves what is left later; it must still start today
+      if (takesStart(from, spare - (spare % 15), into)) spare = Math.min(spare, 1439 - startMin(from))
+      const minutes = Math.floor(spare / 15) * 15
+      if (minutes < 15) continue
       const rank = minutes + (e.use[giver] > e.ranges[giver].ceiling ? 1000 : 0) + (into ? 100 : 0)
       if (!best || rank > best.rank) best = { to, from, minutes, into, rank }
     }
