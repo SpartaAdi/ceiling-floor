@@ -1,0 +1,46 @@
+import { expect, test } from '@playwright/test'
+import { setMinutes } from '../src/lib/dayLogic.ts'
+import { createDefaultData } from '../src/data/defaults.ts'
+import { blockId, closed, day, h1, noSideScroll, open, sample } from './fixtures.ts'
+
+function fiveWeeks() {
+  const d = sample()
+  for (const w of [1, 2, 3, 4])
+    for (let i = 0; i < 5; i++) {
+      const date = day(-4 - 7 * w + i)
+      closed(d, date)
+      setMinutes(d, date, blockId(d, date, 'Bunny Time'), 180)
+    }
+  return d
+}
+
+test('the week answers: how is it going, better or worse, and where', async ({ page }) => {
+  const errors = await open(page, fiveWeeks(), '/#/week')
+  await expect(h1(page)).toHaveText('You are slipping')
+  await expect(page.getByRole('region', { name: 'Family & Rest' })).toContainText('Slipping')
+  await expect(page.getByRole('row', { name: /Productive days/ }).getByRole('cell')).toHaveText(['5 of 7', '5 of 7', '5 of 7', '5 of 7', '2 of 4'])
+  await expect(page.getByRole('row', { name: /Balanced days/ }).getByRole('cell').last()).toHaveText('2 of 4')
+  await expect(page.getByText('One thing to change')).toBeVisible()
+  await expect(page.getByText(/Family & Rest is .* a day short/)).toBeVisible()
+  await noSideScroll(page)
+  await page.getByRole('link', { name: /^Tue 15/ }).click()
+  await expect(page.getByRole('heading', { name: 'Tuesday 15 December' })).toBeVisible()
+  await page.goBack()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('link', { name: /^Mon 7/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Adjust routine' }).click()
+  await expect(page.getByRole('link', { name: 'Plan', exact: true })).toHaveAttribute('aria-current', 'page')
+  expect(errors).toEqual([])
+})
+
+test('with one week of data it says so instead of inventing a trend', async ({ page }) => {
+  await open(page, sample(), '/#/week')
+  await expect(h1(page)).toHaveText('Not enough days yet')
+  await expect(page.getByText(/Slipping|Improving/)).toHaveCount(0)
+})
+
+test('an empty week is calm', async ({ page }) => {
+  await open(page, createDefaultData(), '/#/week')
+  await expect(h1(page)).toHaveText('Not enough days yet')
+  await expect(page.getByText('NaN')).toHaveCount(0)
+})

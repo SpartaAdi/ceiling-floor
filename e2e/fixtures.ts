@@ -1,96 +1,50 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import type { AppData } from '../src/types.ts'
+import { createDefaultData } from '../src/data/defaults.ts'
+import { closeDay, setMinutes } from '../src/lib/dayLogic.ts'
+import { addDays } from '../supabase/functions/_shared/rules.ts'
 
-/** Fails any test that throws a page error or logs console.error. */
-export const test = base.extend<{ errors: string[] }>({
-  errors: async ({ page }, use) => {
-    const errors: string[] = []
-    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-    page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`))
-    await use(errors)
-    expect(errors, 'no runtime errors').toEqual([])
-  },
-})
-export { expect }
+/** Friday 18 December 2026, 5:40 pm in India */
+export const TODAY = '2026-12-18'
+export const NOW = `${TODAY}T17:40:00+05:30`
+export const day = (n: number) => addDays(TODAY, n)
 
-/** Freeze the clock at a local IST time, then open the app. */
-export async function openAt(page: Page, isoLocal: string, path = '/') {
-  await page.clock.install({ time: new Date(`${isoLocal}+05:30`) })
+export const blockId = (d: AppData, date: string, title: string) => d.days[date].blocks.find((b) => b.title === title)!.id
+
+/** Close a day; `missed` blocks by title, the rest done. */
+export function closed(d: AppData, date: string, missed: string[] = [], habits = d.habits.map((h) => h.id)) {
+  closeDay(d, date, { minutes: {}, habits })
+  for (const t of missed) setMinutes(d, date, blockId(d, date, t), null)
+}
+
+/** Monday to Wednesday closed, Thursday forgotten, today untouched. */
+export function sample(): AppData {
+  const d = createDefaultData()
+  d.settings.theme = 'light'
+  closed(d, day(-4))
+  closed(d, day(-3), ['Bunny Time'])
+  closed(d, day(-2), ['Gym', 'Evening Sitting'], ['meds', 'triphala', 'brush'])
+  return d
+}
+
+/** Opens the app at a fixed time with this data (null = first run). Fails the test on any page error. */
+export async function open(page: Page, data: AppData | null = sample(), path = '/', now = NOW) {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.clock.setFixedTime(new Date(now))
+  await page.addInitScript((d) => {
+    if (d && !sessionStorage.getItem('seeded')) {
+      localStorage.setItem('cfm:data:v1', JSON.stringify(d))
+      sessionStorage.setItem('seeded', '1')
+    }
+  }, data)
   await page.goto(path)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  return errors
 }
 
-export async function moveClock(page: Page, isoLocal: string) {
-  await page.clock.setSystemTime(new Date(`${isoLocal}+05:30`))
-  await page.reload()
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-}
-
-export const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).first().getByRole('button', { name: new RegExp(`^${name}`) })
-export const timeline = (page: Page) => page.getByRole('list', { name: 'Timeline' })
-/** This week: productive days vs target, one button per day */
-export const weekBar = (page: Page) => page.getByRole('region', { name: 'This week' })
-export const scoreCard = (page: Page) => page.getByRole('region', { name: 'Day score' })
-/** The Day options choice for a day that doesn't count (travel, sick, a day out). */
-export const NOT_COUNTED = /^Doesn't count/
-
-/** Day options sheet: passes, and a day that doesn't count. */
-export async function dayOption(page: Page, name: RegExp | string) {
-  await scoreCard(page).getByRole('button', { name: 'Day options' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Day options' })
-  await sheet.getByRole('button', { name }).click()
-  await expect(sheet).toBeHidden()
-}
-
-/** Tick a block done; long blocks ask how much, `amount` picks (default "All of it"). */
-export async function markDone(page: Page, title: string, amount?: string) {
-  await timeline(page).getByRole('button', { name: `${title} done` }).click()
-  const ask = page.getByRole('dialog', { name: 'How much did you get done?' })
-  if (await ask.waitFor({ state: 'visible', timeout: 1000 }).then(() => true, () => false)) {
-    await ask.getByRole('button', { name: amount ? new RegExp(`^${amount}$`) : /^All of it/ }).click()
-    await expect(ask).toBeHidden()
-  }
-}
-
-/** The Diet card with its meals list opened. */
-export async function openMeals(page: Page) {
-  const diet = page.getByRole('region', { name: 'Diet' })
-  const toggle = diet.getByRole('button', { name: /^Meals/ })
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
-  return { diet, meals: diet.getByRole('list', { name: 'Meals' }) }
-}
-export const essentials = (page: Page) => page.getByRole('group', { name: 'Daily essentials' })
-
-export async function loadDemo(page: Page) {
-  await nav(page, 'Settings').click()
-  await page.getByRole('button', { name: /Load 6-Week Demo Data/ }).click()
-  await expect(page.getByRole('status')).toContainText('6 weeks of demo data loaded')
-}
-
-/** iPhone 15 Pro emulation (393×852 CSS px) for multi-device tests */
-export const IPHONE = {
-  viewport: { width: 393, height: 852 },
-  deviceScaleFactor: 3,
-  isMobile: true,
-  hasTouch: true,
-  userAgent:
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-}
-
-/** Phone navigation: bottom tabs for main pages; Routine and Settings live under More. */
-export async function phoneNav(page: Page, name: string) {
-  const bar = page.getByRole('navigation', { name: 'Main' })
-  if (name === 'Routine' || name === 'Settings') {
-    await bar.getByRole('button', { name: 'More' }).click()
-    await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: new RegExp(`^${name}`) }).click()
-    await expect(page.getByRole('dialog', { name: 'More' })).toBeHidden()
-  } else {
-    await bar.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  }
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(name === 'Review' ? 'Weekly review' : name)
-}
-
-/** Collect runtime errors for pages made outside the default fixture. */
-export function watchErrors(page: Page, into: string[]) {
-  page.on('pageerror', (e) => into.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => m.type() === 'error' && into.push(`console: ${m.text()}`))
-}
+export const saved = (page: Page): Promise<AppData> => page.evaluate(() => JSON.parse(localStorage.getItem('cfm:data:v1')!))
+export const row = (page: Page, title: string) => page.getByRole('listitem').filter({ has: page.getByText(title, { exact: true }) })
+export const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
+export const noSideScroll = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)

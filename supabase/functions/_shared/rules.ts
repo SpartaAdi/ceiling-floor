@@ -309,7 +309,7 @@ export function evaluate(state: RState, date: string, clock: Clock): DayEval {
   else if (score >= PRODUCTIVE_AT) result = 'productive'
   else if (!final) result = 'open'
   else if (day && (didSomething(day) || oldNotes(day))) result = 'unproductive'
-  else if (phase === 'past' && beforeFirstLog(state, date)) result = 'none'
+  else if (phase === 'past' && (!blocks.length || beforeFirstLog(state, date))) result = 'none' // nothing planned is not a miss
   else result = 'missed'
 
   const any = Object.values(use).some((m) => m > 0)

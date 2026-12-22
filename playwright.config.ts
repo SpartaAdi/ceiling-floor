@@ -8,6 +8,7 @@ const shared = {
   locale: 'en-IN',
   serviceWorkers: 'block' as const,
   acceptDownloads: true,
+  actionTimeout: 8_000,
 }
 /** iPhone 15 Pro: 393×852 CSS px, 3× display */
 export const IPHONE_15_PRO = {

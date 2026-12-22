@@ -1,0 +1,136 @@
+import { weekStartOf, type Clock } from '../../supabase/functions/_shared/rules.ts'
+import { CEILING, FLOOR, heightOf } from '../components/Room'
+import { colorVars, Mark } from '../components/ui'
+import { areaLabel } from '../lib/areas'
+import { dur, RESULT_TEXT, shortDate, stripDate } from '../lib/format'
+import { habitsSlipping, oneThing, trend, type AreaState } from '../lib/week'
+import { linkTo } from '../lib/view'
+import { useStore } from '../store/AppStore'
+
+const HEADLINE = { improving: 'You are improving', steady: 'You are holding steady', slipping: 'You are slipping' }
+const SAYS: Record<AreaState, string> = { 'on target': 'is on target', improving: 'is getting closer', steady: 'is unchanged', slipping: 'is slipping' }
+const TAG: Record<AreaState, string> = { 'on target': '✓ On target', improving: '↗ Improving', steady: '→ Steady', slipping: '↘ Slipping' }
+
+export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
+  const { data } = useStore()
+  const start = weekStartOf(date)
+  const t = trend(data, start, clock)
+  const now = t.weeks[4]
+  const isNow = start === weekStartOf(clock.date)
+  const order = (data.settings.lifeAreas ?? []).map((a) => a.id)
+  const areas = [...t.areas].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  const told = areas.filter((a) => a.state)
+  const one = oneThing(now)
+  const slipping = habitsSlipping(data, start, clock)
+  const short = one && one.gap < 0
+
+  return (
+    <>
+      <nav className="week-days" aria-label="Days of this week">
+        {now.days.map((e) => {
+          const plan = e.phase === 'future' || (e.phase === 'today' && !e.closed)
+          const b = e.balance
+          const blank = e.off || e.result === 'missed' || e.result === 'none'
+          return (
+            <a key={e.date} href={linkTo('day', e.date, clock.date)}>
+              <span>{stripDate(e.date)}</span>
+              <Mark result={e.result} future={e.phase === 'future' && !e.off} />
+              <strong>{blank ? RESULT_TEXT[e.result] : b ? `${b.ok ? 100 - b.pct : b.pct}%` : 'Open'}</strong>
+              <span>{blank ? (e.result === 'missed' ? 'Nothing ticked' : '') : b ? `${plan ? 'heading ' : ''}${b.ok ? 'balanced' : 'off balance'}` : 'Nothing planned'}</span>
+            </a>
+          )
+        })}
+      </nav>
+
+      <section className="room trend">
+        <h1>{t.overall ? HEADLINE[t.overall] : 'Not enough days yet'}</h1>
+        <p>
+          {t.overall
+            ? told.map((a, i) => (
+                <span key={a.id}>
+                  {i > 0 && ' '}
+                  {areaLabel(data, a.id)} {a.state === 'slipping' ? <b>{SAYS[a.state]}</b> : SAYS[a.state!]}.
+                </span>
+              ))
+            : 'Close at least two days this week, and two in an earlier week, to see where you are going.'}
+        </p>
+        {areas.length > 0 && (
+          <div className="areas">
+            {areas.map((a) => (
+              <section key={a.id} aria-label={areaLabel(data, a.id)} style={colorVars(data, a.id)}>
+                <h2>
+                  {areaLabel(data, a.id)}
+                  {a.state && <span>{TAG[a.state]}</span>}
+                </h2>
+                <p>{dur(a.now.avg)} a day{a.now.gap ? `, ${dur(Math.abs(a.now.gap))} ${a.now.gap > 0 ? 'over' : 'under'}` : ''}</p>
+                <div className="mini">
+                  <div className="line" style={{ bottom: `${CEILING}%` }} />
+                  <div className="line" style={{ bottom: `${FLOOR}%` }} />
+                  {t.weeks.map((w, i) => {
+                    const x = w.areas[a.id]
+                    const h = x ? heightOf(x.avg, x) : 0
+                    const name = i === 4 ? (isNow ? 'This week' : 'Selected week') : `Week of ${shortDate(w.start)}`
+                    return (
+                      <a key={w.start} className="col" href={linkTo('week', w.start, clock.date)} aria-label={`${name}, ${x ? `${dur(x.avg)} a day` : 'no days'}`} title={x ? `${dur(x.avg)} a day` : 'No days'}>
+                        {x && <i style={{ height: `${Math.min(h, CEILING)}%` }} />}
+                        {h > CEILING && <i className="over" style={{ bottom: `${CEILING}%`, height: `${h - CEILING}%` }} />}
+                      </a>
+                    )
+                  })}
+                </div>
+                <div className="weeks" aria-hidden>
+                  {t.weeks.map((w, i) => <span key={w.start}>{i === 4 && isNow ? 'Now' : shortDate(w.start)}</span>)}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+        {now.logged > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>Lines mark your floor and ceiling</th>
+                {t.weeks.map((w, i) => <th key={w.start} scope="col">{i === 4 && isNow ? 'Now' : shortDate(w.start)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {(['productive', 'balanced'] as const).map((k) => (
+                <tr key={k}>
+                  <th scope="row">{k === 'productive' ? 'Productive days' : 'Balanced days'}</th>
+                  {t.weeks.map((w) => <td key={w.start}>{w.logged ? `${w[k]} of ${w.counted}` : 'None'}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {now.logged > 0 && (
+        <div className="two plain">
+          <section>
+            <h2>One thing to change</h2>
+            <div className="row">
+              <p>
+                {one
+                  ? `${areaLabel(data, one.id)} is ${dur(Math.abs(one.gap))} a day ${short ? 'short' : 'over'}. ${short ? 'Protect' : 'Trim'} one block for it.`
+                  : 'Nothing. Every area is in range.'}
+              </p>
+              {one && <a className="btn" href="#/plan">Adjust routine</a>}
+            </div>
+          </section>
+          {slipping.length > 0 && (
+            <section>
+              <h2>Habits slipping</h2>
+              {slipping.map((s) => (
+                <div className="row" key={s.habit.id}>
+                  <span>{s.habit.label}</span>
+                  <strong>{s.done} of {s.of}</strong>
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
+      )}
+    </>
+  )
+}

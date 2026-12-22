@@ -78,6 +78,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         if (undoMessage) {
           patch.current = undoPatch(prev, latest.current)
           show(undoMessage, true)
+        } else if (patch.current) {
+          patch.current = null // undo only ever takes back the last change
+          setToast(null)
         }
       },
       undo: () => {
