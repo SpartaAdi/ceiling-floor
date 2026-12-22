@@ -7,7 +7,7 @@ The app has grown to 6 pages with diet, XP, levels, passes, goals and widgets, a
 The owner wants to organise the day, see where time goes, build discipline, and know when a day was out of balance.
 The Mac is where the app is used; the phone is mainly for notifications and quick ticks.
 
-**Success:** a normal day takes under a minute to log, and one look at Today answers two questions:
+**Success:** a normal day is logged in one short sitting in the evening, under a minute, because the owner is too busy to tick through the day, and one look at Today answers two questions:
 1. Did I do what I planned? → **Productive / Not productive / Missed**
 2. Was it the right mix? → **Balanced / Unbalanced by N%**
 
@@ -33,14 +33,14 @@ A column that stops below the floor or goes through the ceiling shows the imbala
 - Each added area gets its own hidden category, so its blocks and reminders work.
 
 ## Rules
-**Time done** = minutes of ticked blocks. A part-done block counts the minutes chosen.
+**Time done** = minutes of ticked blocks. A part-done block counts the minutes chosen. A block can also run longer than planned (up to 3h more), so overdoing shows in the balance; for the productive score it counts up to its planned time.
 
 **Productive score** (0–100)
 - 75%: time done ÷ time planned, over blocks in judged areas. 25%: due habits ticked ÷ due habits.
 - If one part has nothing planned, the other counts for 100%. If neither has, the score is 0.
 - Productive = 70 or more. Missed = a past day with no block or habit done (all blocks swiped as missed counts as Missed). Otherwise Not productive.
 - Today shows "49 of 100, productive at 70" and an open mark until it reaches 70. It is never called Not productive before the day ends.
-- An unticked block on a past day counts as not done. So one forgotten tick doesn't distort a day, the day shows "3 not ticked yet" with **Mark all done**.
+- An unticked block on a past day counts as not done. **Close the day** is how forgotten ticks get fixed.
 - The owner can tap the verdict and change it. Existing changed verdicts are kept.
 - This replaces the weighted area score **(my call)**: productive is now about following through, balance is about the mix.
 
@@ -62,6 +62,20 @@ A column that stops below the floor or goes through the ceiling shows the imbala
 - Same day without family: off = 1h 15m + 2h = 3h 15m of 7h 15m = 45% → Unbalanced by 45%.
 - Only 1h of gym: off = 1h 30m + 30m + 2h = 4h of 5h (floors) = 80% → Unbalanced by 80%.
 
+## Close the day
+The main way of logging. Ticking during the day is optional.
+1. A **Close the day** button sits under the timeline. The evening notification opens the same screen. A day left open can be closed later.
+2. Every block and habit starts as done. Anything already ticked, missed or part-done keeps what was set.
+3. The owner changes only the exceptions: tap to mark missed, or − / + in 15m steps for less or more time (family 1h instead of 1h 30m, gym 2h 30m instead of 2h).
+4. Office, bath and other unjudged blocks are one single line.
+5. The verdict at the top updates live: "Productive. Unbalanced by 27%". One **Save the day** button, with undo.
+- A closed day is final: "Heading for" becomes the verdict. It can be reopened. Stored in the existing `confirmed` flag.
+- Old days from before the rebuild count as closed.
+
+## Copy a day
+**Copy a day**, beside Add a block, lists the last seven days with their verdicts, yesterday first. Pick one, leave out any blocks not wanted, and use them.
+Works for today and future days. Blocks already marked stay; copied blocks replace the unmarked ones, skip any that overlap a marked one, and arrive unticked. Undo restores the day.
+
 ## Navigation
 The week is the navigation. No sidebar, no menus of pages.
 - **Mac:** one top bar with the seven days in the middle and Week and Plan on the right. Click a day to open it.
@@ -76,13 +90,20 @@ The week is the navigation. No sidebar, no menus of pages.
    It only takes time from a block still ahead, never pushes the giving area below its floor, moves at least 15m, and leaves the block at least 30m.
 3. Timeline. One tick button per block. Click a block to set part-done time, move, edit or delete it. Earlier marked blocks fold into one line. The current block stands out.
 4. Habit chips with a small run count. Tap to tick.
-- A "…" menu holds: copy another day, back to routine, day off.
+- A "…" menu holds: back to routine, day off.
 - Mac: room and habits on the left, timeline on the right.
 
 **Week**
-1. Seven days, each with its verdict mark and balance. Then "4 productive, 3 balanced" with the room graphic for the average day.
-2. One thing to change: the area most often out of range, by how much, and a button to the routine.
-3. Up to three habits that are slipping. Last five weeks as a grid of verdict marks.
+1. Seven days, each with its verdict mark and balance.
+2. **Five weeks side by side.** One headline: "You are improving", "holding steady" or "slipping". One sentence on each area.
+   Per area, five small columns (one per week, average day) against its floor and ceiling lines, with its status in words. Below, productive and balanced days per week.
+3. One thing to change, with a button to the routine. Up to three habits that are slipping.
+- **Area status:** On target = this week's average is inside the range. Otherwise compare the time outside the range with the average of the previous four weeks:
+  15m or more better = Improving, 15m or more worse = Slipping, else Steady.
+- **Headline:** the average of the productive share and the balanced share of closed days, against the previous four weeks. 10 points up = improving, 10 down = slipping.
+- Only closed, logged days count, so a part-finished week compares fairly. With fewer than 2 logged days this week, or no earlier week, it says "Not enough days yet" and shows no trend.
+- Weeks with no logged days are left as gaps. Weekday and weekend ranges are averaged by the days logged.
+- Selecting a column opens that week.
 
 **Plan**
 1. Weekday / Weekend switch. The room graphic previews that routine, so a lopsided plan shows before it is lived.
@@ -97,7 +118,7 @@ Principle: send one only when it can change what happens next, and always say so
 | Morning plan | the morning time set | what is different about today: the area that is short or over in the plan, and the block to protect | the plan is balanced and nothing is slipping |
 | Blocks you tend to skip | 5 minutes before | how often it slipped, and a smaller first step | the block was done on 60% or more of its last 10 planned days, or is already ticked |
 | Balance nudge | when an area passes its ceiling or can no longer reach its floor without a change | the one move that fixes it | nothing left today can fix it |
-| Close the day | the evening time set | which blocks are not ticked, by name; opens on Mark all done | everything is ticked |
+| Close the day | the evening time set | how many blocks are open; opens the Close the day screen | the day is already closed |
 | Week in one line | Sunday 7 pm | productive and balanced counts, and the area to fix | fewer than 3 days logged |
 
 - Habit times the owner sets (such as meds) always come unless ticked. They don't count toward the cap.
@@ -112,7 +133,7 @@ Principle: send one only when it can change what happens next, and always say so
 
 ## Look
 - As in the clickable mockup: white page, one deep green panel for the room, one typeface. Light, dark and system themes.
-- Colour belongs to the life areas only. Orange-red marks only what is over or under.
+- Colour belongs to the life areas only: blue, green and yellow, checked for colour-blind separation. Names always sit beside them. Orange-red marks only what is over or under.
 - Verdicts use shape, not colour: filled = productive, half = not productive, empty = missed, dash = day off.
 - Sentence case, no explanatory paragraphs on screens. 44px targets, WCAG AA contrast, reduced motion respected.
 
