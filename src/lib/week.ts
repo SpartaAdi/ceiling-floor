@@ -18,7 +18,7 @@ export function trend(data: AppData, start: string, clock: Clock) {
 
   let overall: Overall | null = null
   if (enough) {
-    const share = (w: WeekSummary) => (50 * (w.productive + w.balanced)) / w.counted
+    const share = (w: WeekSummary) => (50 * w.productive) / w.counted + (50 * w.balanced) / w.judged
     const diff = share(now) - mean(before.map(share))
     overall = diff >= 10 ? 'improving' : diff <= -10 ? 'slipping' : 'steady'
   }

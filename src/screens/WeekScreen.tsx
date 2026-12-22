@@ -98,7 +98,7 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
               {(['productive', 'balanced'] as const).map((k) => (
                 <tr key={k}>
                   <th scope="row">{k === 'productive' ? 'Productive days' : 'Balanced days'}</th>
-                  {t.weeks.map((w) => <td key={w.start}>{w.logged ? `${w[k]} of ${w.counted}` : 'None'}</td>)}
+                  {t.weeks.map((w) => <td key={w.start}>{w.logged ? `${w[k]} of ${k === 'balanced' ? w.judged : w.counted}` : 'None'}</td>)}
                 </tr>
               ))}
             </tbody>

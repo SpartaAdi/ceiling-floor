@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Note, Sent } from '../../../supabase/functions/_shared/reminders.ts'
 import { runReminders, type Deps, type Device } from '../../../supabase/functions/_shared/run.ts'
-import { MON, fresh } from './helpers'
+import { addDays } from '../../../supabase/functions/_shared/rules.ts'
+import { MON, SUN, fresh, logDay } from './helpers'
 
 const device = (id: string, p: Partial<Device> = {}): Device => ({ id, user_id: 'u1', tz: 'Asia/Kolkata', created_at: '2026-01-01', ...p })
 const night = new Date(`${MON}T21:30:00+05:30`)
@@ -64,5 +65,18 @@ describe('the five-minute run', () => {
   it('an account with nothing synced yet gets nothing', async () => {
     const s = server([device('phone')], null)
     expect((await runReminders(s.deps, night)).sent).toBe(0)
+  })
+  it('reads settings still saved by the previous version as the app would', async () => {
+    const now = fresh()
+    const later = new Date(`${SUN}T19:00:00+05:30`)
+    for (const n of [0, 1, 2, 3, 4]) logDay(now, addDays(MON, n))
+    const old = structuredClone(now)
+    const { rangeLog: _log, ...settings } = old.settings
+    old.settings = { ...settings, areasVersion: 2, lifeAreas: settings.lifeAreas!.map(({ range: _range, ...a }) => a) }
+    const [a, b] = [server([device('phone')], now), server([device('phone')], old)]
+    await runReminders(a.deps, later)
+    await runReminders(b.deps, later)
+    expect(a.pushed[0][1].kind).toBe('week')
+    expect(b.pushed).toEqual(a.pushed)
   })
 })

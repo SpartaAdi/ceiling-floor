@@ -33,7 +33,11 @@ export function Sheet({ label, wide, onClose, children }: { label: string; wide?
         e.preventDefault()
         onClose()
       }}
-      onPointerDown={(e) => e.target === ref.current && onClose()}
+      onPointerDown={(e) => {
+        // The form's own margin is the dialog too: only a press outside its box is the backdrop
+        const r = ref.current!.getBoundingClientRect()
+        if (e.target === ref.current && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) onClose()
+      }}
     >
       {children}
     </dialog>

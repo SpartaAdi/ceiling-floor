@@ -10,6 +10,8 @@ export type SyncState = 'off' | 'signed-out' | 'syncing' | 'synced' | 'offline' 
 interface SyncApi {
   configured: boolean
   state: SyncState
+  /** The first sync since opening is over, or there is none to wait for */
+  settled: boolean
   user: User | null
   lastSyncedAt: number | null
   error: string | null
@@ -24,6 +26,8 @@ const Ctx = createContext<SyncApi | null>(null)
 
 const PUSH_DEBOUNCE_MS = 1500
 const POLL_MS = 60_000
+/** Never hold you up longer than this for a slow first sync */
+const SETTLE_MS = 6000
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { data, ready, applyRemote } = useStore()
@@ -33,6 +37,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SyncState>(configured ? 'signed-out' : 'off')
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const [settled, setSettled] = useState(!configured || !navigator.onLine)
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(true), SETTLE_MS)
+    return () => window.clearTimeout(t)
+  }, [])
 
   const dataRef = useRef(data)
   dataRef.current = data
@@ -48,7 +58,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (!alive) return
       const c = createCloud(SYNC_CONFIG.url, SYNC_CONFIG.anonKey)
       setCloud(c)
-      setUser(await c.currentUser())
+      const u = await c.currentUser()
+      setUser(u)
+      if (!u) setSettled(true)
       off = c.onAuthChange(setUser)
     })
     return () => {
@@ -80,6 +92,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setState(offline ? 'offline' : 'error')
     } finally {
       running.current = false
+      setSettled(true)
     }
   }, [cloud, user, ready, applyRemote])
 
@@ -121,6 +134,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     () => ({
       configured,
       state,
+      settled,
       user,
       lastSyncedAt,
       error,
@@ -139,7 +153,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         setLastSyncedAt(null)
       },
     }),
-    [configured, state, user, lastSyncedAt, error, cloud, syncNow],
+    [configured, state, settled, user, lastSyncedAt, error, cloud, syncNow],
   )
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>

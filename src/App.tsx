@@ -4,7 +4,7 @@ import { addDays, blockLen, blocksOf, evaluate, type Clock } from '../supabase/f
 import { CloseDay } from './components/CloseDay'
 import { WeekStrip } from './components/WeekStrip'
 import { useNow } from './hooks/useNow'
-import { closeDay, setMinutes } from './lib/dayLogic'
+import { closeDay, closeMarks, setMinutes } from './lib/dayLogic'
 import { nowMin, toKey } from './lib/time'
 import { linkTo, useView } from './lib/view'
 import { currentBlock, DayScreen, type DayDialog } from './screens/DayScreen'
@@ -103,7 +103,7 @@ export default function App() {
           clock={clock}
           onClose={() => setClosing(null)}
           onSave={(v) => {
-            change((d) => closeDay(d, closing, v), 'Day closed')
+            change((d) => closeDay(d, closing, closeMarks(d, closing, clock, v)), 'Day closed')
             setClosing(null)
           }}
         />

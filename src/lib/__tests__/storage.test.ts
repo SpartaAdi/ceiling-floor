@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { normalize } from '../../services/storageService'
+import { describe, expect, it, vi } from 'vitest'
+import { LocalStorageAdapter, normalize } from '../../services/storageService'
 import { evaluate } from '../../../supabase/functions/_shared/rules.ts'
 import { areaColor, areaList, areaLabel, categoryFor } from '../areas'
 import { MON, SAT, TUE, fresh, logDay } from './helpers'
@@ -103,5 +103,19 @@ describe('areas on screen', () => {
     expect(areaColor('#112233').light).toBe('#112233')
     expect(categoryFor(d, 'fitness')).toBe('fitness')
     expect(categoryFor(d, null)).toBe('other')
+  })
+})
+
+describe('saved data that cannot be read', () => {
+  it('is set aside, never lost under a fresh start', async () => {
+    const box = new Map<string, string>([['k', '{"days": broken']])
+    vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) })
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const s = new LocalStorageAdapter('k')
+    expect(await s.load()).toBeNull()
+    await s.save(fresh())
+    expect(box.get('k:unreadable')).toBe('{"days": broken')
+    err.mockRestore()
+    vi.unstubAllGlobals()
   })
 })

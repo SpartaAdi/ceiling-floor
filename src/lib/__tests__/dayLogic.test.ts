@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { evaluate } from '../../../supabase/functions/_shared/rules.ts'
-import { addDayBlock, applyMove, closeDay, copyBlocks, editDayBlock, ensureSnapshot, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit } from '../dayLogic'
+import { addDayBlock, applyMove, closeDay, closeMarks, copyBlocks, editDayBlock, ensureSnapshot, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit } from '../dayLogic'
 import { FRI, MON, SAT, TUE, fresh, idOf, logDay } from './helpers'
 
 const clock = (date: string, minutes = 720) => ({ date, minutes })
@@ -158,4 +158,49 @@ describe('day edits', () => {
     setDayResult(d, MON, undefined)
     expect(d.days[MON].result).toBeUndefined()
   })
+})
+
+describe('what Close the day starts from', () => {
+  const now = { date: FRI, minutes: 1290 }
+  const touched = { minutes: {}, habits: {} }
+  it('an open day starts as all done, keeping what was marked', () => {
+    const d = fresh()
+    ensureSnapshot(d, FRI)
+    setMinutes(d, FRI, idOf(d, FRI, 'Gym'), null)
+    setMinutes(d, FRI, idOf(d, FRI, 'Bunny Time'), 60)
+    const m = closeMarks(d, FRI, now, touched)
+    expect(m.minutes[idOf(d, FRI, 'Gym')]).toBe(0)
+    expect(m.minutes[idOf(d, FRI, 'Bunny Time')]).toBe(60)
+    expect(m.minutes[idOf(d, FRI, 'Reading')]).toBe(30)
+    expect(m.habits).toContain('meds')
+  })
+  it('a closed day starts as it is: what was never ticked stays not done', () => {
+    const d = fresh()
+    ensureSnapshot(d, MON)
+    setMinutes(d, MON, idOf(d, MON, 'Reading'), 30)
+    delete d.days[MON].draft // as the previous version saved it
+    const before = evaluate(d, MON, now)
+    const m = closeMarks(d, MON, now, touched)
+    expect(m.minutes[idOf(d, MON, 'Gym')]).toBe(0)
+    expect(m.habits).toEqual([])
+    closeDay(d, MON, m)
+    expect(evaluate(d, MON, now)).toMatchObject({ score: before.score, result: before.result, use: before.use })
+  })
+  it('your changes sit on top of whatever the day holds now', () => {
+    const d = fresh()
+    ensureSnapshot(d, FRI)
+    const mine = { minutes: { [idOf(d, FRI, 'Reading')]: 0 }, habits: { meds: false } }
+    setMinutes(d, FRI, idOf(d, FRI, 'Gym'), null) // arrives from the other device afterwards
+    addDayBlock(d, FRI, { id: 'call', start: '22:00', end: '22:30', title: 'Call mum', details: '', category: 'family' })
+    const m = closeMarks(d, FRI, now, mine)
+    expect(m.minutes).toMatchObject({ [idOf(d, FRI, 'Gym')]: 0, [idOf(d, FRI, 'Reading')]: 0, call: 30 })
+    expect(m.habits).not.toContain('meds')
+  })
+})
+
+it('back to routine opens a closed day again', () => {
+  const d = fresh()
+  logDay(d, FRI)
+  resetDayToRoutine(d, FRI)
+  expect(evaluate(d, FRI, { date: FRI, minutes: 600 })).toMatchObject({ closed: false, result: 'open' })
 })

@@ -96,3 +96,29 @@ test('copy onto an empty weekend', async ({ page }) => {
   await expect(h1(page)).toContainText('alanced')
   await expect(row(page, 'Gym')).toBeVisible()
 })
+
+test('changing a closed day keeps what was never ticked as not done', async ({ page }) => {
+  const d = sample()
+  const old = d.days[day(-4)]
+  delete old.confirmed // a day from the previous version: some ticked, the rest left alone
+  for (const t of ['Gym', 'Office', 'Evening Sitting']) delete old.statuses[blockId(d, day(-4), t)]
+  await open(page, d, `/#/day/${day(-4)}`)
+  const verdict = await h1(page).textContent()
+  await page.getByRole('button', { name: 'Change it' }).click()
+  const dlg = page.getByRole('dialog')
+  await expect(dlg.getByRole('button', { name: 'Gym', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await dlg.getByRole('button', { name: 'Save the day' }).click()
+  await expect(h1(page)).toHaveText(verdict!)
+})
+
+test('a click just inside the edge of a form keeps it open, outside closes it', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Add a block' }).click()
+  const dlg = page.getByRole('dialog')
+  await dlg.getByLabel('Name').fill('Call mum')
+  const b = (await dlg.boundingBox())!
+  await page.mouse.click(b.x + 8, b.y + b.height / 2)
+  await expect(dlg.getByLabel('Name')).toHaveValue('Call mum')
+  await page.mouse.click(b.x - 40, b.y + b.height / 2)
+  await expect(dlg).toHaveCount(0)
+})

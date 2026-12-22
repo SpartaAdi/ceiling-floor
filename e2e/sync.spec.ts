@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 import { IPHONE_15_PRO } from '../playwright.config.ts'
 import { fakeSupabase } from './fakeSupabase.ts'
 import { h1, NOW, open, row, sample, saved, TODAY } from './fixtures.ts'
@@ -17,19 +17,22 @@ async function signIn(page: Page, button: 'Sign in' | 'Create account', password
   return dlg
 }
 
+type Cloud = ReturnType<typeof fakeSupabase>
+async function device(browser: Browser, cloud: Cloud, errors: string[], opts: object, data: ReturnType<typeof sample> | null) {
+  const ctx = await browser.newContext({ timezoneId: 'Asia/Kolkata', serviceWorkers: 'block', ...opts })
+  await cloud.attach(ctx)
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => errors.push(e.message))
+  await open(page, data, '/', NOW)
+  return page
+}
+const MAC = { viewport: { width: 1440, height: 900 } }
+
 test('the Mac closes the day, the phone shows it, and back again', async ({ browser }) => {
   const cloud = fakeSupabase()
   const errors: string[] = []
-  const device = async (opts: object, data: ReturnType<typeof sample> | null) => {
-    const ctx = await browser.newContext({ timezoneId: 'Asia/Kolkata', serviceWorkers: 'block', ...opts })
-    await cloud.attach(ctx)
-    const page = await ctx.newPage()
-    page.on('pageerror', (e) => errors.push(e.message))
-    await open(page, data, '/', NOW)
-    return page
-  }
-  const mac = await device({ viewport: { width: 1440, height: 900 } }, sample())
-  const phone = await device(IPHONE_15_PRO, null)
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  const phone = await device(browser, cloud, errors, IPHONE_15_PRO, null)
 
   let dlg = await signIn(mac, 'Create account')
   await expect(dlg.getByText(EMAIL)).toBeVisible()
@@ -74,5 +77,47 @@ test('the Mac closes the day, the phone shows it, and back again', async ({ brow
   await phone.getByRole('button', { name: 'Sign out' }).tap()
   await expect(phone.getByRole('button', { name: 'Create account' })).toBeVisible()
   expect(Object.keys((await saved(phone)).days)).toHaveLength(4)
+  expect(errors).toEqual([])
+})
+
+test('closing from the notification waits for the Mac’s marks and keeps them', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  await expect((await signIn(mac, 'Create account')).getByRole('status')).toContainText('Synced')
+  const phone = await device(browser, cloud, errors, IPHONE_15_PRO, null)
+  await expect((await signIn(phone, 'Sign in')).getByRole('status')).toContainText('Synced')
+  await phone.goto('about:blank')
+
+  // Later, on the Mac: Gym missed, and one more block
+  await mac.goto('/')
+  await mac.reload()
+  await mac.getByRole('button', { name: /^Gym, / }).click()
+  await mac.getByRole('dialog').getByRole('radio', { name: 'Missed' }).check()
+  await mac.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await mac.getByRole('button', { name: 'Add a block' }).click()
+  await mac.getByRole('dialog').getByLabel('Name').fill('Call mum')
+  await mac.getByRole('dialog').getByLabel('Area').selectOption({ label: 'Family & Rest' })
+  await mac.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => cloud.row(EMAIL)?.days[TODAY]?.blocks.some((b) => b.title === 'Call mum'), { timeout: 10_000 }).toBe(true)
+
+  // The phone opens Close the day before its first sync is back
+  await phone.context().route('**/rest/v1/app_state*', async (route) => {
+    if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1200))
+    await route.fallback()
+  })
+  await phone.goto('/?close=today')
+  const dlg = phone.getByRole('dialog', { name: 'Close the day' })
+  const pressed = (name: string) => dlg.getByRole('button', { name, exact: true })
+  await expect(dlg.getByRole('button', { name: 'Getting the latest' })).toBeDisabled()
+  await pressed('Reading').tap() // a change made meanwhile stays
+  await expect(pressed('Gym')).toHaveAttribute('aria-pressed', 'false')
+  await expect(pressed('Call mum')).toHaveAttribute('aria-pressed', 'true')
+  await expect(pressed('Reading')).toHaveAttribute('aria-pressed', 'false')
+  await dlg.getByRole('button', { name: 'Save the day' }).tap()
+  await expect.poll(() => cloud.row(EMAIL)?.days[TODAY]?.confirmed, { timeout: 10_000 }).toBe(true)
+  const d = cloud.row(EMAIL)!.days[TODAY]
+  const status = (t: string) => d.statuses[d.blocks.find((b) => b.title === t)!.id]
+  expect([status('Gym'), status('Reading'), status('Call mum'), status('Office')]).toEqual(['missed', 'missed', 'completed', 'completed'])
   expect(errors).toEqual([])
 })

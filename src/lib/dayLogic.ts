@@ -1,5 +1,5 @@
 import type { AppData, Block, DayLog, DayResult } from '../types'
-import { blockLen, blocksOf, endMin, isLogged, startMin, type Move } from '../../supabase/functions/_shared/rules.ts'
+import { blockLen, blocksOf, endMin, evaluate, habitState, isLogged, startMin, type Clock, type Move } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel, categoryFor } from './areas'
 import { templateFor } from './time'
 
@@ -61,6 +61,30 @@ export function toggleHabit(d: AppData, date: string, id: string) {
   const day = touchDay(d, date)
   if (day.habits[id]) delete day.habits[id]
   else day.habits[id] = true
+}
+
+/** What you changed in Close the day; everything else follows the day as it is now. */
+export interface Touched {
+  minutes: Record<string, number>
+  habits: Record<string, boolean>
+}
+
+/**
+ * The marks Close the day shows and saves. An open day starts as all done, a day
+ * already closed starts as it is. Worked out from the live day each time, so what
+ * another device logged meanwhile is never overwritten.
+ */
+export function closeMarks(d: AppData, date: string, clock: Clock, touched: Touched): { minutes: Record<string, number>; habits: string[] } {
+  const day = d.days[date]
+  const { closed } = evaluate(d, date, clock)
+  const start = (b: Block) => {
+    const status = day?.statuses[b.id]
+    return status === 'missed' || (!status && closed) ? 0 : (day?.minutes?.[b.id] ?? blockLen(b))
+  }
+  return {
+    minutes: Object.fromEntries((blocksOf(d, date) as Block[]).map((b) => [b.id, touched.minutes[b.id] ?? start(b)])),
+    habits: d.habits.filter((h) => touched.habits[h.id] ?? (day?.habits[h.id] || (!closed && habitState(d, h, date) === 'due'))).map((h) => h.id),
+  }
 }
 
 /** Everything is done except what `minutes` says (0 = missed). The day is then final. */
@@ -126,11 +150,13 @@ export function removeDayBlock(d: AppData, date: string, id: string) {
   day.custom = true
 }
 
-/** Drops this day's edits and ticks; habits stay. */
+/** Drops this day's edits and ticks, and opens it again; habits stay. */
 export function resetDayToRoutine(d: AppData, date: string) {
   const day = touchDay(d, date)
   delete day.custom
   delete day.minutes
+  delete day.confirmed
+  day.draft = true
   day.blocks = []
   day.statuses = {}
   ensureSnapshot(d, date)

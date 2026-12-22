@@ -52,7 +52,7 @@ main.wrap { padding-block: 28px 56px; }
 .mark { width: 14px; height: 14px; flex: none; display: inline-block; border-radius: 50%; border: 2px solid var(--ink); }
 .mark.productive { background: var(--ink); }
 .mark.unproductive { background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); }
-.mark.open, .mark.none { border-color: var(--line); }
+.mark.open, .mark.none { border-color: var(--edge); border-style: dotted; }
 .mark.off { height: 0; border-width: 0 0 3px; border-radius: 2px; border-color: var(--soft); margin-block: 5.5px; }
 
 /* Buttons */

@@ -62,3 +62,4 @@ create table if not exists public.reminder_log (
 );
 alter table public.reminder_log enable row level security;
 revoke all on public.reminder_log from anon, authenticated;
+grant select, insert, delete on public.reminder_log to service_role;

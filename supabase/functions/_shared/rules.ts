@@ -230,6 +230,8 @@ export interface DayEval {
   result: Result
   /** The verdict is your own */
   changed: boolean
+  /** It has blocks */
+  hasPlan: boolean
   logged: boolean
   ranges: Record<string, Range>
   balance: Balance | null
@@ -316,7 +318,7 @@ export function evaluate(state: RState, date: string, clock: Clock): DayEval {
   const judged = !off && result !== 'none' && Object.keys(ranges).length > 0 && (final ? any : blocks.length > 0)
   return {
     date, phase, closed, off, planned, plan, done, use, open, score, result, logged, ranges,
-    changed: result === own && own !== undefined,
+    changed: result === own && own !== undefined, hasPlan: blocks.length > 0,
     balance: judged ? balanceOf(use, ranges) : null,
   }
 }
@@ -394,6 +396,9 @@ export interface WeekSummary {
   days: DayEval[]
   /** Days that are over and count: logged or missed */
   counted: number
+  /** Of those, days that had blocks, so could be balanced */
+  judged: number
+  /** Closed days with time marked: the ones averages are made of */
   logged: number
   productive: number
   balanced: number
@@ -404,7 +409,8 @@ export interface WeekSummary {
 export function weekSummary(state: RState, start: string, clock: Clock): WeekSummary {
   const days = Array.from({ length: 7 }, (_, i) => evaluate(state, addDays(start, i), clock))
   const over = days.filter((e) => !e.off && (e.closed || (e.phase === 'past' && e.result !== 'none')))
-  const logged = over.filter((e) => e.logged)
+  const judged = over.filter((e) => e.hasPlan)
+  const logged = over.filter((e) => e.closed && e.balance)
   const areas: Record<string, AreaWeek> = {}
   for (const id of new Set(logged.flatMap((e) => Object.keys(e.ranges)))) {
     const on = logged.filter((e) => e.ranges[id])
@@ -418,6 +424,7 @@ export function weekSummary(state: RState, start: string, clock: Clock): WeekSum
     start,
     days,
     counted: over.length,
+    judged: judged.length,
     logged: logged.length,
     productive: over.filter((e) => e.result === 'productive').length,
     balanced: logged.filter((e) => e.balance?.ok).length,

@@ -19,10 +19,14 @@ export class LocalStorageAdapter implements StorageAdapter {
   constructor(private key = STORAGE_KEY) {}
 
   async load() {
+    let raw: string | null = null
     try {
-      const raw = localStorage.getItem(this.key)
+      raw = localStorage.getItem(this.key)
       return raw ? normalize(JSON.parse(raw)) : null
-    } catch {
+    } catch (err) {
+      console.error('Saved data could not be read', err)
+      // The next save would replace the only copy, so keep it aside
+      if (raw) localStorage.setItem(`${this.key}:unreadable`, raw)
       return null
     }
   }

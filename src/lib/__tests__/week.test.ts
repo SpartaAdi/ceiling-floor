@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '../../../supabase/functions/_shared/rules.ts'
-import { closeDay } from '../dayLogic'
+import { closeDay, toggleHabit } from '../dayLogic'
 import { blockSlipping, habitsSlipping, oneThing, trend, weekSummary } from '../week'
 import { FRI, MON, SUN, THU, TUE, WED, fresh, idOf, logDay } from './helpers'
 import type { AppData } from '../../types'
@@ -112,6 +112,33 @@ describe('days with nothing planned', () => {
     const w = weekSummary(d, MON, { date: addDays(MON, 7), minutes: 0 })
     expect(w.days.slice(5).map((e) => e.result)).toEqual(['none', 'none'])
     expect(w.counted).toBe(5)
+  })
+})
+
+describe('only closed days with a balance count toward the averages', () => {
+  const later = { date: addDays(MON, 7), minutes: 0 }
+  it('an empty weekend with a habit ticked does not drag the week down', () => {
+    const d = fresh()
+    d.templates.weekend = []
+    week(d, MON, 90)
+    const before = weekSummary(d, MON, later)
+    for (const n of [5, 6]) toggleHabit(d, addDays(MON, n), 'meds')
+    const w = weekSummary(d, MON, later)
+    expect(w.areas).toEqual(before.areas)
+    expect(w).toMatchObject({ logged: 5, judged: 5, balanced: before.balanced })
+  })
+  it('nor does a day left open, or one where everything was missed', () => {
+    const d = fresh()
+    week(d, MON, 90, 3)
+    const before = weekSummary(d, MON, later).areas
+    toggleHabit(d, THU, 'meds')
+    logDay(d, FRI)
+    closeDay(d, FRI, { minutes: Object.fromEntries(d.days[FRI].blocks.map((b) => [b.id, 0])), habits: [] })
+    const w = weekSummary(d, MON, later)
+    expect(w.areas).toEqual(before)
+    expect(w.logged).toBe(3)
+    expect(w.counted).toBeGreaterThan(3) // they still count as days that were not balanced
+    expect(w.judged).toBe(w.counted)
   })
 })
 
