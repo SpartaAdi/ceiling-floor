@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { AppData, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
-import { setDayPass, setDayResult } from '../dayLogic'
+import { setDayOff, setDayResult } from '../dayLogic'
+import { applyUndo, undoPatch } from '../undo'
+import { normalize } from '../../services/storageService'
+import { MON, TUE, WED, fresh, logDay } from './helpers'
 
-/** A day edit each device can make: usual routine, a light pass, or marked missed. */
+/** A day edit each device can make: a usual day, a day off, or marked missed. */
 const applyDayMode = (d: AppData, date: string, m: 'ceiling' | 'floor' | 'miss') =>
-  m === 'miss' ? setDayResult(d, date, 'missed') : setDayPass(d, date, m === 'floor' ? 'light' : undefined)
-const modeOf = (day: DayLog) => (day.result === 'missed' ? 'miss' : day.pass === 'light' ? 'floor' : 'ceiling')
-import { withDemoData, withoutDemoData } from '../demo'
-import { MON, TUE, WED, fresh } from './helpers'
+  m === 'miss' ? setDayResult(d, date, 'missed') : setDayOff(d, date, m === 'floor')
+const modeOf = (day: DayLog) => (day.result === 'missed' ? 'miss' : day.off ? 'floor' : 'ceiling')
+const label = (d: AppData, i: number) => d.settings.lifeAreas![i].label
 
 /** A device = local data + a commit() that stamps changes like the app store does. */
 function device(start: AppData = fresh()) {
@@ -23,9 +25,6 @@ function device(start: AppData = fresh()) {
       const next = structuredClone(data)
       fn(next)
       data = stampChanges(data, next, at)
-    },
-    replace(make: (d: AppData) => AppData, at = (clock += 10)) {
-      data = stampChanges(data, make(data), at)
     },
     apply(incoming: AppData) {
       data = mergeData(data, incoming)
@@ -58,7 +57,7 @@ describe('stampChanges', () => {
     const a = fresh()
     const b = structuredClone(a)
     applyDayMode(b, MON, 'ceiling')
-    b.settings.targets.ceiling = 4
+    b.settings.lifeAreas![0].label = 'Growth'
     b.settings.theme = 'dark' // per-device: not a synced change
     const s = stampChanges(a, b, 500)
     expect(s.days[MON].updatedAt).toBe(500)
@@ -108,10 +107,10 @@ describe('mergeData', () => {
     const mac = device()
     const phone = device()
     mac.edit((d) => (d.settings.theme = 'dark'), 50)
-    phone.edit((d) => (d.settings.targets.floor = 3), 100)
+    phone.edit((d) => (d.settings.lifeAreas![0].label = 'Growth'), 100)
     mac.edit((d) => (d.templates.weekday[0].title = 'Wake & Water'), 150)
     const onMac = mergeData(mac.data, phone.data)
-    expect(onMac.settings.targets.floor).toBe(3)
+    expect(label(onMac, 0)).toBe('Growth')
     expect(onMac.settings.theme).toBe('dark')
     expect(onMac.templates.weekday[0].title).toBe('Wake & Water')
     expect(mergeData(phone.data, mac.data).settings.theme).toBe('system')
@@ -120,20 +119,10 @@ describe('mergeData', () => {
     const mac = device()
     const phone = device()
     mac.edit((d) => applyDayMode(d, MON, 'ceiling'), 100)
-    phone.edit((d) => setDayPass(d, WED, 'light'), 110)
+    phone.edit((d) => setDayOff(d, WED, true), 110)
     const ab = mergeData(mac.data, phone.data)
     expect(sameSynced(mergeData(ab, phone.data), ab)).toBe(true)
     expect(sameSynced(ab, mergeData(phone.data, mac.data))).toBe(true)
-  })
-  it('removing demo data on one device removes it everywhere', () => {
-    const mac = device()
-    mac.replace((d) => withDemoData(d, '2026-11-21'), 100)
-    const phone = device(mergeData(fresh(), mac.data))
-    expect(Object.keys(phone.data.days).length).toBe(42)
-    mac.replace((d) => withoutDemoData(d), 200)
-    phone.apply(mac.data)
-    expect(Object.keys(phone.data.days)).toHaveLength(0)
-    expect(phone.data.goals).toHaveLength(0)
   })
 })
 
@@ -172,15 +161,86 @@ describe('syncOnce with a shared cloud copy', () => {
   it('a phone with only defaults never overwrites real history', async () => {
     const c = cloud()
     const mac = device()
-    mac.replace((d) => withDemoData(d, '2026-11-21'))
-    mac.edit((d) => (d.settings.targets.ceiling = 4))
+    mac.edit((d) => { logDay(d, MON); logDay(d, TUE); d.settings.lifeAreas![0].label = 'Growth' })
     await sync(mac, c)
     const phone = device()
     phone.edit((d) => (d.settings.theme = 'dark')) // only a per-device tweak
     await sync(phone, c)
-    expect(Object.keys(phone.data.days)).toHaveLength(42)
-    expect(phone.data.settings.targets.ceiling).toBe(4)
+    expect(Object.keys(phone.data.days)).toHaveLength(2)
+    expect(label(phone.data, 0)).toBe('Growth')
     expect(phone.data.settings.theme).toBe('dark')
-    expect(c.stored!.goals).toHaveLength(5)
+    expect(Object.keys(c.stored!.days)).toHaveLength(2)
+  })
+})
+
+describe('the previous version and this one, side by side', () => {
+  /** What the previous version saved: areas without ranges, and a meal plan. */
+  const older = () => {
+    const d = JSON.parse(JSON.stringify(fresh()))
+    d.settings.areasVersion = 2
+    delete d.settings.rangeLog
+    d.settings.lifeAreas = d.settings.lifeAreas.map(({ range: _r, ...a }: { range: unknown }) => a)
+    d.mealPlan = { slots: [{ id: 'mine' }], waterGlasses: 9 }
+    d.myFoods = [{ id: 'f' }]
+    d.days[MON] = { date: MON, blocks: [], statuses: {}, habits: { meds: true }, water: 3, updatedAt: 5 }
+    d.meta = { sections: {}, tombstones: {} }
+    return d
+  }
+  it('a new device never wipes the meal plan, and two devices settle', async () => {
+    const c = cloud()
+    await c.remote.push(older())
+    const mac = device()
+    const phone = device()
+    await sync(mac, c)
+    await sync(phone, c)
+    expect(mac.data.mealPlan).toEqual({ slots: [{ id: 'mine' }], waterGlasses: 9 })
+    expect(c.stored!.mealPlan).toBeDefined()
+    expect(c.stored!.myFoods).toBeDefined()
+    const before = c.pushes
+    for (let i = 0; i < 3; i++) {
+      await sync(mac, c)
+      await sync(phone, c)
+    }
+    expect(c.pushes).toBe(before)
+  })
+  it('when the older version overwrites the shared settings, this one does not fight it', async () => {
+    const c = cloud()
+    const mac = device(normalize(older()))
+    await sync(mac, c)
+    await c.remote.push(older())
+    const before = c.pushes
+    await sync(mac, c)
+    await sync(mac, c)
+    expect(c.pushes).toBe(before)
+    expect(mac.data.settings.areasVersion).toBe(3)
+  })
+})
+
+describe('undo', () => {
+  it('puts back only what the change touched, even after another device changed other days', () => {
+    const mac = device()
+    mac.edit((d) => logDay(d, MON))
+    const prev = mac.data
+    mac.edit((d) => { logDay(d, TUE); setDayResult(d, MON, 'missed') })
+    const patch = undoPatch(prev, mac.data)
+    const phone = device(structuredClone(mac.data))
+    phone.edit((d) => setDayOff(d, WED, true), 5000)
+    mac.apply(phone.data)
+    mac.edit((d) => applyUndo(d, patch), 6000)
+    expect(mac.data.days[MON].result).toBeUndefined()
+    expect(mac.data.days[TUE]).toBeUndefined()
+    expect(mac.data.days[WED].off).toBe('off')
+    phone.apply(mac.data) // the undo reaches the phone too
+    expect(phone.data.days[TUE]).toBeUndefined()
+    expect(phone.data.days[MON].result).toBeUndefined()
+  })
+  it('covers routine, habits and ranges', () => {
+    const mac = device()
+    const prev = mac.data
+    mac.edit((d) => { d.templates.weekday.pop(); d.habits.pop() })
+    const patch = undoPatch(prev, mac.data)
+    mac.edit((d) => applyUndo(d, patch))
+    expect(mac.data.templates).toEqual(prev.templates)
+    expect(mac.data.habits).toEqual(prev.habits)
   })
 })

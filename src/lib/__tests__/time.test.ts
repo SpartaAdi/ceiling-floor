@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dayTypeOf, dowIndex, durationLabel, fmt12, fmtTime, fromKey, isWeekend, templateFor, to12, toKey, toMin, weekDays, weekStartOf } from '../time'
+import { addDays, dayTypeOf, dowIndex, durationLabel, endMin, fmt12, fmtTime, fromKey, isWeekend, templateFor, to12, toKey, toMin, weekDays, weekStartOf } from '../time'
 import { MON, SAT, SUN, WED } from './helpers'
 
 describe('date keys', () => {
@@ -45,6 +45,13 @@ describe('time maths', () => {
     expect(durationLabel('05:00', '05:15')).toBe('15m')
     expect(durationLabel('22:00', '23:59')).toBe('2h')
     expect(durationLabel('13:30', '15:45')).toBe('2h 15m')
+  })
+})
+
+describe('overnight blocks', () => {
+  it('an end before the start is next morning', () => {
+    expect(endMin('22:00', '06:00')).toBe(30 * 60)
+    expect(durationLabel('22:30', '05:00')).toBe('6h 30m')
   })
 })
 

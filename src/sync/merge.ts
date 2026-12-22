@@ -91,7 +91,8 @@ export function mergeData(local: AppData, remote: AppData): AppData {
     const rt = rm.sections[k] ?? 0
     sections[k] = Math.max(lt, rt) || undefined
     if (!sections[k]) delete sections[k]
-    return rt > lt ? remote[k] : local[k]
+    // Same age: keep whichever copy has it (a new device has no meal plan, and must not erase yours)
+    return rt > lt || (rt === lt && local[k] === undefined) ? remote[k] : local[k]
   }
 
   const settings = pickSection('settings')

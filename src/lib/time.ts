@@ -33,10 +33,8 @@ export const isWeekend = (key: string) => {
 
 export const dayTypeOf = (key: string): DayType => (isWeekend(key) ? 'weekend' : 'weekday')
 
-/** Routine for a day: the usual one, or the Light one (`true`; old 'floor' mode also means light). */
-export const templateFor = (key: string): TemplateKey => {
-  return dayTypeOf(key)
-}
+/** The routine a day follows. */
+export const templateFor = (key: string): TemplateKey => dayTypeOf(key)
 
 /** Minutes since midnight. "23:59" is treated as end of day (1440). */
 export const toMin = (hhmm: string, isEnd = false) => {

@@ -1,76 +1,161 @@
 import { describe, expect, it } from 'vitest'
-import { ensureSnapshot, setBlockDone, setDayOff, setDayPass, setDayResult } from '../dayLogic'
-import { MON, SAT, fresh } from './helpers'
+import { evaluate } from '../../../supabase/functions/_shared/rules.ts'
+import { addDayBlock, applyMove, closeDay, copyBlocks, editDayBlock, ensureSnapshot, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit } from '../dayLogic'
+import { FRI, MON, SAT, TUE, fresh, idOf, logDay } from './helpers'
 
-describe('routine snapshot', () => {
-  it('snapshots the usual template; blocks start unticked (nothing assumed done)', () => {
-    const d = fresh()
-    const day = ensureSnapshot(d, MON)
-    expect(day.template).toBe('weekday')
-    expect(day.blocks).toHaveLength(13)
-    expect(day.statuses).toEqual({})
-  })
-  it('protects history: editing a template later does not change logged days', () => {
+const clock = (date: string, minutes = 720) => ({ date, minutes })
+const block = (id: string, start: string, end: string, category = 'deep') => ({ id, start, end, title: id, details: '', category })
+
+describe('a day keeps its own copy of the routine', () => {
+  it('editing the routine later does not change logged days', () => {
     const d = fresh()
     ensureSnapshot(d, MON)
+    expect(d.days[MON].blocks).toHaveLength(13)
     d.templates.weekday[0].title = 'Changed'
     d.templates.weekday.pop()
     expect(d.days[MON].blocks[0].title).toBe('Morning Reset')
     expect(d.days[MON].blocks).toHaveLength(13)
-  })
-})
-
-describe('one routine per day type', () => {
-  it('weekdays use Weekday, weekends use Weekend', () => {
-    const d = fresh()
-    expect(ensureSnapshot(d, MON).template).toBe('weekday')
     expect(ensureSnapshot(d, SAT).template).toBe('weekend')
-    expect(d.days[SAT].blocks).toHaveLength(d.templates.weekend.length)
-  })
-  it('a light pass keeps the usual routine', () => {
-    const d = fresh()
-    ensureSnapshot(d, SAT)
-    setDayPass(d, SAT, 'light')
-    expect(d.days[SAT]).toMatchObject({ pass: 'light', template: 'weekend' })
-    expect(d.days[SAT].light).toBeUndefined()
   })
 })
 
-describe('partial blocks', () => {
-  it('stores minutes only for a partly done block', () => {
+describe('marking blocks', () => {
+  it('full time, part of it, more than planned, missed, and cleared', () => {
     const d = fresh()
-    const id = ensureSnapshot(d, MON).blocks[0].id
-    setBlockDone(d, MON, id, 'completed', 30)
-    expect(d.days[MON].minutes).toEqual({ [id]: 30 })
-    setBlockDone(d, MON, id, 'completed')
+    const id = ensureSnapshot(d, MON).blocks.find((b) => b.title === 'Gym')!.id
+    setMinutes(d, MON, id, 120)
+    expect(d.days[MON]).toMatchObject({ statuses: { [id]: 'completed' }, draft: true })
     expect(d.days[MON].minutes).toBeUndefined()
-    setBlockDone(d, MON, id, 'missed', 30)
+    setMinutes(d, MON, id, 150)
+    expect(d.days[MON].minutes).toEqual({ [id]: 150 })
+    setMinutes(d, MON, id, 999)
+    expect(d.days[MON].minutes).toEqual({ [id]: 300 }) // 3h more at most
+    setMinutes(d, MON, id, null)
+    expect(d.days[MON].statuses[id]).toBe('missed')
     expect(d.days[MON].minutes).toBeUndefined()
+    setMinutes(d, MON, id, undefined)
+    expect(d.days[MON].statuses[id]).toBeUndefined()
+  })
+  it('fixing a day from before this version does not reopen it', () => {
+    const d = fresh()
+    d.days[MON] = { date: MON, blocks: [block('a', '09:00', '10:00')], statuses: { a: 'completed' }, habits: {}, updatedAt: 1 }
+    setMinutes(d, MON, 'a', 30)
+    toggleHabit(d, MON, 'meds')
+    expect(d.days[MON].draft).toBeUndefined()
+    expect(d.days[MON].habits.meds).toBe(true)
+    expect(d.days[MON].updatedAt).toBeGreaterThan(1)
   })
 })
 
-describe('verdicts and passes', () => {
-  it('your verdict marks the day confirmed; clearing it goes back to automatic', () => {
+describe('close the day', () => {
+  it('everything done except the exceptions; the day is final', () => {
+    const d = fresh()
+    const blocks = ensureSnapshot(d, MON).blocks
+    const id = (t: string) => blocks.find((b) => b.title === t)!.id
+    closeDay(d, MON, { minutes: { [id('Bunny Time')]: 60, [id('Gym')]: 150, [id('Reading')]: 0 }, habits: ['meds'] })
+    const day = d.days[MON]
+    expect(day.confirmed).toBe(true)
+    expect(day.draft).toBeUndefined()
+    expect(day.minutes).toEqual({ [id('Bunny Time')]: 60, [id('Gym')]: 150 })
+    expect(day.statuses[id('Reading')]).toBe('missed')
+    expect(Object.keys(day.statuses)).toHaveLength(13)
+    expect(day.habits).toEqual({ meds: true })
+    expect(evaluate(d, MON, clock(MON)).closed).toBe(true)
+  })
+  it('closing again can take a habit back', () => {
+    const d = fresh()
+    logDay(d, MON)
+    closeDay(d, MON, { minutes: {}, habits: ['meds'] })
+    expect(Object.keys(d.days[MON].habits)).toEqual(['meds'])
+  })
+  it('ticks of a habit you deleted since stay in history', () => {
+    const d = fresh()
+    logDay(d, MON)
+    d.days[MON].habits.gone = true
+    closeDay(d, MON, { minutes: {}, habits: ['meds'] })
+    expect(d.days[MON].habits).toEqual({ gone: true, meds: true })
+  })
+})
+
+describe('copy a day', () => {
+  it('chosen blocks arrive unticked, marked ones stay, overlaps are skipped', () => {
+    const d = fresh()
+    logDay(d, MON)
+    ensureSnapshot(d, TUE)
+    setMinutes(d, TUE, idOf(d, TUE, 'Gym'), 60)
+    const ids = d.days[MON].blocks.filter((b) => ['Gym Prep', 'Gym', 'Morning Sitting'].includes(b.title)).map((b) => b.id)
+    expect(copyBlocks(d, MON, TUE, ids)).toBe(2)
+    expect(d.days[TUE].blocks.map((b) => b.title)).toEqual(['Gym Prep', 'Gym', 'Morning Sitting'])
+    expect(Object.values(d.days[TUE].statuses)).toEqual(['completed'])
+    expect(Object.values(d.days[TUE].minutes!)).toEqual([60])
+    expect(ids).not.toContain(d.days[TUE].blocks[0].id) // copies are new blocks
+  })
+  it('fills an empty weekend, and never changes the day it came from', () => {
+    const d = fresh()
+    d.templates.weekend = []
+    logDay(d, FRI)
+    const before = structuredClone(d.days[FRI])
+    expect(copyBlocks(d, FRI, SAT, before.blocks.map((b) => b.id))).toBe(13)
+    expect(d.days[SAT].statuses).toEqual({})
+    expect(d.days[FRI]).toEqual(before)
+  })
+  it('a day never opened copies its routine', () => {
+    const d = fresh()
+    expect(copyBlocks(d, MON, SAT, d.templates.weekday.slice(0, 2).map((b) => b.id))).toBe(2)
+  })
+})
+
+describe('rebalance', () => {
+  it('shifts the block next door', () => {
+    const d = fresh()
+    const [into, from] = ['Bunny Time', 'Evening Sitting'].map((t) => ensureSnapshot(d, MON).blocks.find((b) => b.title === t)!)
+    applyMove(d, MON, { to: 'family', from, into, minutes: 30 })
+    expect(d.days[MON].blocks.find((b) => b.title === 'Bunny Time')).toMatchObject({ start: '18:00', end: '20:00' })
+    expect(d.days[MON].blocks.find((b) => b.title === 'Evening Sitting')).toMatchObject({ start: '20:00', end: '21:00' })
+    expect(d.days[MON].custom).toBe(true)
+  })
+  it('pulls a later neighbour earlier, or adds a block when there is none', () => {
+    const d = fresh()
+    d.days[MON] = { date: MON, custom: true, blocks: [block('w', '20:00', '22:00'), block('f', '22:00', '23:59', 'family')], statuses: {}, habits: {}, updatedAt: 1 }
+    const [w, f] = structuredClone(d.days[MON].blocks)
+    applyMove(d, MON, { to: 'family', from: w, into: f, minutes: 15 })
+    expect(d.days[MON].blocks).toMatchObject([{ end: '21:45' }, { start: '21:45', end: '23:59' }])
+    applyMove(d, MON, { to: 'fitness', from: structuredClone(d.days[MON].blocks[0]), minutes: 30 })
+    expect(d.days[MON].blocks).toMatchObject([{ id: 'w', end: '21:15' }, { title: 'Time for Body & Mind', start: '21:15', end: '21:45', category: 'fitness' }, { id: 'f' }])
+  })
+})
+
+describe('day edits', () => {
+  it('add, change, remove, and back to the routine; habits stay', () => {
+    const d = fresh()
+    addDayBlock(d, MON, block('mine', '05:05', '05:10'))
+    expect(d.days[MON].blocks[1].id).toBe('mine')
+    editDayBlock(d, MON, block('mine', '23:00', '23:30'))
+    expect(d.days[MON].blocks.at(-1)!.id).toBe('mine')
+    setMinutes(d, MON, 'mine', 30)
+    removeDayBlock(d, MON, 'mine')
+    expect(d.days[MON].blocks).toHaveLength(13)
+    expect(d.days[MON].statuses.mine).toBeUndefined()
+    for (const b of [...d.days[MON].blocks]) removeDayBlock(d, MON, b.id)
+    expect(ensureSnapshot(d, MON).blocks).toEqual([]) // cleared by you: stays empty
+    toggleHabit(d, MON, 'meds')
+    resetDayToRoutine(d, MON)
+    expect(d.days[MON].blocks).toHaveLength(13)
+    expect(d.days[MON].habits.meds).toBe(true)
+  })
+  it('a day off, and back, also for old light and break passes', () => {
+    const d = fresh()
+    setDayOff(d, MON, true)
+    expect(evaluate(d, MON, clock(TUE)).result).toBe('off')
+    d.days[MON].pass = 'light'
+    setDayOff(d, MON, false)
+    expect(evaluate(d, MON, clock(TUE)).off).toBe(false)
+  })
+  it('your own verdict, and back to automatic; it does not close the day', () => {
     const d = fresh()
     setDayResult(d, MON, 'productive')
-    expect(d.days[MON]).toMatchObject({ result: 'productive', confirmed: true })
+    expect(evaluate(d, MON, clock(MON))).toMatchObject({ result: 'productive', changed: true, closed: false })
     setDayResult(d, MON, undefined)
     expect(d.days[MON].result).toBeUndefined()
-    expect(d.days[MON].confirmed).toBe(true)
-  })
-  it('a light pass can be spent and given back', () => {
-    const d = fresh()
-    setDayPass(d, SAT, 'light')
-    expect(d.days[SAT]).toMatchObject({ pass: 'light' })
-    setDayPass(d, SAT, undefined)
-    expect(d.days[SAT].pass).toBeUndefined()
-    expect(d.days[SAT].light).toBeUndefined()
-  })
-  it("a day that doesn't count replaces a pass", () => {
-    const d = fresh()
-    setDayPass(d, SAT, 'break')
-    setDayOff(d, SAT, 'off')
-    expect(d.days[SAT]).toMatchObject({ off: 'off' })
-    expect(d.days[SAT].pass).toBeUndefined()
   })
 })

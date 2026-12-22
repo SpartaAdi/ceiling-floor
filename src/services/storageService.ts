@@ -1,7 +1,7 @@
 import { dayTypeOf, toMin } from '../lib/time'
 import type { AppData, Block, TemplateKey } from '../types'
-import { createDefaultData, upgradeMealPlan } from '../data/defaults'
-import { LEGACY_AREA_MAP, defaultLifeAreas } from '../lib/facets'
+import { createDefaultData } from '../data/defaults'
+import { DEFAULT_AREAS, upgradeSettings } from '../../supabase/functions/_shared/rules.ts'
 
 /**
  * Storage adapter contract. Async on purpose so a remote backend
@@ -67,7 +67,6 @@ export function normalize(input: unknown): AppData {
     if (!('weekday' in input.templates) && Array.isArray(oldWeekday)) templates.weekday = oldWeekday as Block[]
   }
   const settingsIn = isObj(input.settings) ? input.settings : {}
-  const targetsIn = isObj(settingsIn.targets) ? settingsIn.targets : {}
   const out: AppData = {
     version: 2,
     templates,
@@ -75,13 +74,12 @@ export function normalize(input: unknown): AppData {
     days: isObj(input.days) ? (input.days as AppData['days']) : {},
     weeks: isObj(input.weeks) ? (input.weeks as AppData['weeks']) : {},
     goals: Array.isArray(input.goals) ? (input.goals as AppData['goals']) : [],
-    mealPlan: isObj(input.mealPlan) && Array.isArray((input.mealPlan as { slots?: unknown }).slots) ? upgradeMealPlan({ ...base.mealPlan, ...(input.mealPlan as unknown as Partial<AppData['mealPlan']>) } as AppData['mealPlan']) : base.mealPlan,
-    ...(Array.isArray(input.myFoods) && input.myFoods.length ? { myFoods: input.myFoods as NonNullable<AppData['myFoods']> } : {}),
+    // The previous version's data travels along untouched
+    ...(input.mealPlan !== undefined && input.mealPlan !== null ? { mealPlan: input.mealPlan } : {}),
+    ...(Array.isArray(input.myFoods) && input.myFoods.length ? { myFoods: input.myFoods } : {}),
     settings: {
-      ...base.settings,
+      theme: base.settings.theme,
       ...(settingsIn as Partial<AppData['settings']>),
-      targets: { ...base.settings.targets, ...(targetsIn as Partial<AppData['settings']['targets']>) },
-      facetTargets: isObj(settingsIn.facetTargets) ? (settingsIn.facetTargets as AppData['settings']['facetTargets']) : {},
       addedHabits: Array.isArray(settingsIn.addedHabits) ? (settingsIn.addedHabits as string[]) : [],
     },
   }
@@ -96,9 +94,10 @@ export function normalize(input: unknown): AppData {
   migrateWeeklyCare(out)
   for (const h of out.habits) {
     // The old nudge time becomes a reminder time; the Night Care pill is gone
-    if (h.nudgeAfter && !h.times?.length) h.times = [h.nudgeAfter]
-    delete h.nudgeAfter
-    delete h.evening
+    const old = h as { nudgeAfter?: string; evening?: boolean }
+    if (old.nudgeAfter && !h.times?.length) h.times = [old.nudgeAfter]
+    delete old.nudgeAfter
+    delete old.evening
   }
   if (((settingsIn.areasVersion as number | undefined) ?? 1) < 2) migrateToScoredAreas(out)
   // Newer default habits appear once for existing users (deleting them afterwards sticks)
@@ -113,6 +112,7 @@ export function normalize(input: unknown): AppData {
     }
     out.settings.addedHabits = [...added, id]
   }
+  out.settings = upgradeSettings(out.settings)
   return out
 }
 
@@ -120,7 +120,7 @@ export function normalize(input: unknown): AppData {
  * Old "1x a week" care habits become essentials done once a week, and the
  * day each was done moves onto that day like any other habit tick. Idempotent.
  */
-export function migrateWeeklyCare(d: AppData) {
+function migrateWeeklyCare(d: AppData) {
   const weekly = new Set(d.habits.filter((h) => h.kind === 'weekly').map((h) => h.id))
   for (const h of d.habits) {
     if (h.kind !== 'weekly') continue
@@ -131,7 +131,7 @@ export function migrateWeeklyCare(d: AppData) {
     if (!w?.care) continue
     for (const [id, date] of Object.entries(w.care)) {
       if (!date || !(weekly.has(id) || d.habits.some((h) => h.id === id))) continue
-      const day = (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: Date.now() })
+      const day = (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: 1 })
       day.habits[id] = true
       delete w.care[id]
     }
@@ -148,7 +148,7 @@ function migrateTemplateRefs(d: AppData) {
     if (!day) continue
     const t = day.template as string | undefined
     if (t && !TEMPLATE_KEYS.includes(t as TemplateKey)) day.template = dayTypeOf(day.date || '')
-    if (day.light) delete day.light
+    delete (day as { light?: boolean }).light
     if (day.off) day.off = 'off'
   }
 }
@@ -158,7 +158,7 @@ function migrateTemplateRefs(d: AppData) {
  * block ending at midnight now ends when that routine's day starts (≈7–8h).
  * Idempotent: runs on every load, so older synced copies get fixed too.
  */
-export function fixOvernightSleep(d: AppData) {
+function fixOvernightSleep(d: AppData) {
   const fix = (blocks: unknown) => {
     if (!Array.isArray(blocks)) return
     const list = blocks as Block[]
@@ -185,47 +185,35 @@ function sleepToHabit(d: AppData) {
 }
 
 /**
- * Ceiling / Floor / Miss → automatic scoring. A Floor day becomes a Light
- * routine day, a Miss stays Missed (your call back then), and every day you
- * had logged counts as seen. Idempotent, so older synced copies convert too.
+ * Ceiling / Floor / Miss → automatic scoring. A Miss stays Missed (your call
+ * back then), and every day you had logged counts as closed. Idempotent, so older synced copies convert too.
  */
-export function migrateDayModes(d: AppData) {
-  for (const day of Object.values(d.days)) {
+function migrateDayModes(d: AppData) {
+  for (const day of Object.values(d.days) as (AppData['days'][string] & { mode?: string; plan?: string })[]) {
     if (!day) continue
     if (day.mode) {
-      if (day.mode === 'floor') day.light = true
       if (day.mode === 'miss' && !day.result) day.result = 'missed'
       day.confirmed = true
       delete day.mode
     }
-    if (day.plan) {
-      if (day.plan === 'floor') day.light = true
-      delete day.plan
-    }
+    delete day.plan
   }
 }
 
-/**
- * Eight life areas → three scored ones (Work & Growth, Fitness & Care, Family
- * & Chill) plus Office and Routine & Chores, which are tracked but not scored.
- * Habits, goals and week priorities move to the area their old one folded into.
- * Areas you created yourself are kept (not scored until you give them a weight).
- */
-export function migrateToScoredAreas(d: AppData) {
+/** Much older versions had eight life areas; these folded into the three. */
+const LEGACY_AREA_MAP: Record<string, string> = { deep: 'deep', learning: 'deep', fitness: 'fitness', mind: 'fitness', health: 'fitness', nutrition: 'fitness', sleep: 'fitness', family: 'family' }
+
+/** Eight life areas → three, for data older than areasVersion 2. Areas you created yourself are kept. */
+function migrateToScoredAreas(d: AppData) {
   const map = (id?: string) => (id && LEGACY_AREA_MAP[id]) || id
   const custom = (d.settings.lifeAreas ?? []).filter((a) => !(a.id in LEGACY_AREA_MAP) && !['office', 'chores'].includes(a.id) && !a.hidden)
   if (custom.length) {
     const taken = new Set(custom.flatMap((a) => a.categories))
-    d.settings.lifeAreas = [...defaultLifeAreas().map((a) => ({ ...a, categories: a.categories.filter((c) => !taken.has(c)) })), ...custom.map((a) => ({ ...a, weight: 0 }))]
+    d.settings.lifeAreas = [...DEFAULT_AREAS.map((a) => ({ ...a, categories: a.categories.filter((c) => !taken.has(c)) })), ...custom.map((a) => ({ ...a, weight: 0 }))]
   } else delete d.settings.lifeAreas
   for (const h of d.habits) if (h.facet) h.facet = map(h.facet)
-  for (const g of d.goals) g.facet = map(g.facet)!
+  for (const g of d.goals) g.facet = map(g.facet as string)
   for (const c of d.settings.categories ?? []) if (c.facet) c.facet = map(c.facet)
-  for (const w of Object.values(d.weeks)) {
-    if (!w?.plan) continue
-    const seen = new Set<string>()
-    w.plan.priorities = w.plan.priorities.map((p) => ({ ...p, facet: map(p.facet)! })).filter((p) => !seen.has(p.facet) && !!seen.add(p.facet))
-  }
   d.settings.facetTargets = {}
   d.settings.areasVersion = 2
 }
@@ -262,7 +250,7 @@ export async function shareBackup(data: AppData): Promise<'shared' | 'downloaded
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   if (nav.share && nav.canShare?.({ files: [file] })) {
     try {
-      await nav.share({ files: [file], title: 'Ceiling • Floor backup' })
+      await nav.share({ files: [file], title: 'Ceiling and floor backup' })
       return 'shared'
     } catch (e) {
       if ((e as Error).name === 'AbortError') return 'cancelled'
@@ -272,13 +260,11 @@ export async function shareBackup(data: AppData): Promise<'shared' | 'downloaded
   return 'downloaded'
 }
 
-export function exportJSON(data: AppData) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
+function exportJSON(data: AppData) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
   const a = document.createElement('a')
-  const stamp = new Date().toISOString().slice(0, 10)
   a.href = url
-  a.download = `ceiling-floor-backup-${stamp}.json`
+  a.download = backupName()
   document.body.appendChild(a)
   a.click()
   a.remove()

@@ -82,7 +82,7 @@ export const DEFAULT_AREAS = [
   { id: 'deep', label: 'Work & Growth', categories: ['deep', 'learning'], color: '#3b74e6', range: range(90, 180, 120, 240), metric: 'hours', growth: true, icon: 'brain', weight: 40 },
   { id: 'fitness', label: 'Body & Mind', categories: ['fitness', 'mind'], color: '#0c8f72', range: range(90, 180, 90, 210), metric: 'hours', growth: true, icon: 'dumbbell', weight: 35 },
   { id: 'family', label: 'Family & Rest', categories: ['family', 'relax'], color: '#b98500', range: range(120, 240, 180, 420), metric: 'hours', growth: false, icon: 'heart', weight: 25 },
-] satisfies (RArea & Record<string, unknown>)[]
+] as (RArea & { range: DayRanges; metric: string; growth: boolean; icon: string; weight: number })[]
 
 /** Names and colours that shipped before; only these are replaced, never ones you chose. */
 const OLD_LOOK: Record<string, { label: string; color: string }> = {
@@ -247,7 +247,7 @@ const isOff = (day: RDay | undefined) => !!day?.off || day?.pass === 'light' || 
 const oldNotes = (day: RDay) =>
   Object.keys(day.meals ?? {}).length > 0 || !!day.foodLog?.length || !!day.water || !!day.energy || Object.keys((day.reflection as object) ?? {}).length > 0
 const didSomething = (day: RDay) => Object.values(day.statuses ?? {}).includes('completed') || Object.values(day.habits ?? {}).some(Boolean)
-const isLogged = (day: RDay | undefined): boolean =>
+export const isLogged = (day: RDay | undefined): boolean =>
   !!day && (didSomething(day) || Object.keys(day.statuses ?? {}).length > 0 || oldNotes(day) || !!day.result || !!day.confirmed || isOff(day))
 
 const doneMinutes = (day: RDay | undefined, b: RBlock) =>

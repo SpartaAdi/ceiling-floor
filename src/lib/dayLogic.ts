@@ -1,152 +1,153 @@
-import type { AppData, Block, BlockStatus, DayLog, DayResult, OffDay, PassKind } from '../types'
-import { templateFor, toMin } from './time'
+import type { AppData, Block, DayLog, DayResult } from '../types'
+import { blockLen, blocksOf, endMin, isLogged, startMin, type Move } from '../../supabase/functions/_shared/rules.ts'
+import { areaLabel, categoryFor } from './areas'
+import { templateFor } from './time'
 
-/** Pure mutations on a draft AppData. The store clones before calling these. */
+/** Pure changes on a draft of the data. The store clones before calling these. */
 
-export const ensureDay = (d: AppData, date: string): DayLog =>
-  (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: Date.now() })
+/** A block can run up to 3h longer than planned. */
+export const MAX_EXTRA = 180
 
-/** Snapshot the day's routine so ticks and day edits have blocks to attach to. */
+const uid = () => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+export const newId = uid
+/** Minutes since midnight → "HH:MM"; midnight at the end of a day is "23:59" */
+export const hhmm = (min: number) => {
+  if (min === 1440) return '23:59'
+  const m = ((min % 1440) + 1440) % 1440
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+const byStart = (blocks: Block[]) => [...blocks].sort((a, b) => startMin(a) - startMin(b))
+
+/** The day, ready to change. A day nobody logged before stays a draft until it is closed. */
+export function touchDay(d: AppData, date: string): DayLog {
+  const day = (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: 0 })
+  if (!isLogged(day)) day.draft = true
+  day.updatedAt = Date.now()
+  return day
+}
+
+/** Gives the day its own copy of the routine, so ticks and edits have blocks to attach to. */
 export function ensureSnapshot(d: AppData, date: string): DayLog {
-  const day = ensureDay(d, date)
+  const day = touchDay(d, date)
   if (!day.blocks.length && !day.custom) {
-    const tk = templateFor(date)
-    day.blocks = structuredClone(d.templates[tk])
-    day.template = tk
+    day.template = templateFor(date)
+    day.blocks = structuredClone(d.templates[day.template])
   }
   return day
 }
 
-
-/** Mark a block done (optionally only part of it) or missed. */
-export function setBlockDone(d: AppData, date: string, blockId: string, status: BlockStatus, minutes?: number) {
-  const day = ensureSnapshot(d, date)
-  day.statuses[blockId] = status
+function mark(day: DayLog, b: Block, minutes: number | null | undefined) {
   const mins = { ...day.minutes }
-  if (status === 'completed' && minutes !== undefined) mins[blockId] = minutes
-  else delete mins[blockId]
+  delete mins[b.id]
+  if (minutes === undefined) delete day.statuses[b.id]
+  else if (!minutes) day.statuses[b.id] = 'missed'
+  else {
+    day.statuses[b.id] = 'completed'
+    const m = Math.min(minutes, blockLen(b) + MAX_EXTRA)
+    if (m !== blockLen(b)) mins[b.id] = m
+  }
   if (Object.keys(mins).length) day.minutes = mins
   else delete day.minutes
-  day.updatedAt = Date.now()
 }
 
-/** Your own verdict for a day (undefined = back to the automatic one). Either way it counts as seen. */
-export function setDayResult(d: AppData, date: string, result: DayResult | undefined) {
-  const day = ensureDay(d, date)
-  if (result) day.result = result
-  else delete day.result
-  day.confirmed = true
-  day.updatedAt = Date.now()
-}
-
-/** Spend (or give back) a reward on a day. The routine stays as it is. */
-export function setDayPass(d: AppData, date: string, pass: PassKind | undefined) {
-  const day = ensureDay(d, date)
-  if (pass) day.pass = pass
-  else delete day.pass
-  day.updatedAt = Date.now()
-}
-
-const sortByStart = (blocks: Block[]) => [...blocks].sort((a, b) => toMin(a.start) - toMin(b.start))
-
-/** Mark (or clear) a day that doesn't count (travel, sick, a day out). */
-export function setDayOff(d: AppData, date: string, off: OffDay | undefined) {
-  const day = ensureDay(d, date)
-  if (off) {
-    day.off = off
-    delete day.pass
-  } else delete day.off
-  day.updatedAt = Date.now()
-}
-
-/** Quick add: a one-off block on this day only (never touches your templates). */
-export function addDayBlock(d: AppData, date: string, block: Block, status?: BlockStatus) {
+/** Minutes done; null = missed; undefined = not marked. */
+export function setMinutes(d: AppData, date: string, id: string, minutes: number | null | undefined) {
   const day = ensureSnapshot(d, date)
-  day.blocks = sortByStart([...day.blocks.filter((b) => b.id !== block.id), { ...block, adhoc: true }])
-  if (status) day.statuses[block.id] = status
-  else delete day.statuses[block.id]
-  day.updatedAt = Date.now()
+  const b = day.blocks.find((x) => x.id === id)
+  if (b) mark(day, b, minutes)
+}
+
+export function toggleHabit(d: AppData, date: string, id: string) {
+  const day = touchDay(d, date)
+  if (day.habits[id]) delete day.habits[id]
+  else day.habits[id] = true
+}
+
+/** Everything is done except what `minutes` says (0 = missed). The day is then final. */
+export function closeDay(d: AppData, date: string, { minutes, habits }: { minutes: Record<string, number>; habits: string[] }) {
+  const day = ensureSnapshot(d, date)
+  for (const b of day.blocks) mark(day, b, minutes[b.id] ?? blockLen(b))
+  for (const h of d.habits) delete day.habits[h.id]
+  for (const id of habits) day.habits[id] = true
+  day.confirmed = true
+  delete day.draft
+}
+
+/** Uses chosen blocks of another day. Blocks already marked here stay; copies that would overlap them are skipped. */
+export function copyBlocks(d: AppData, from: string, to: string, ids: string[]): number {
+  const source = (blocksOf(d, from) as Block[]).filter((b) => ids.includes(b.id))
+  const day = ensureSnapshot(d, to)
+  const kept = day.blocks.filter((b) => day.statuses[b.id])
+  const copies = source
+    .filter((b) => !kept.some((k) => startMin(b) < endMin(k) && startMin(k) < endMin(b)))
+    .map(({ adhoc: _adhoc, ...b }) => ({ ...b, id: uid() }))
+  day.blocks = byStart([...kept, ...copies])
+  day.custom = true
+  return copies.length
+}
+
+/** Applies a rebalance suggestion: the block next door grows, or a new one is added. */
+export function applyMove(d: AppData, date: string, move: Move) {
+  const day = ensureSnapshot(d, date)
+  const from = day.blocks.find((b) => b.id === move.from.id)
+  const into = move.into && day.blocks.find((b) => b.id === move.into!.id)
+  if (!from) return
+  const [start, end] = [startMin(from), endMin(from)]
+  if (into && endMin(into) === start) {
+    from.start = hhmm(start + move.minutes)
+    into.end = from.start
+  } else {
+    from.end = hhmm(end - move.minutes)
+    if (into) into.start = from.end
+    else day.blocks.push({ id: uid(), start: from.end, end: hhmm(end), title: `Time for ${areaLabel(d, move.to)}`, details: '', category: categoryFor(d, move.to), adhoc: true })
+  }
+  day.blocks = byStart(day.blocks)
+  day.custom = true
+}
+
+export function addDayBlock(d: AppData, date: string, block: Block) {
+  const day = ensureSnapshot(d, date)
+  day.blocks = byStart([...day.blocks, { ...block, adhoc: true }])
+}
+
+/** Changes one block for this day only. */
+export function editDayBlock(d: AppData, date: string, block: Block) {
+  const day = ensureSnapshot(d, date)
+  day.blocks = byStart(day.blocks.map((b) => (b.id === block.id ? { ...block } : b)))
+  day.custom = true
 }
 
 export function removeDayBlock(d: AppData, date: string, id: string) {
   const day = ensureSnapshot(d, date)
-  const was = day.blocks.find((b) => b.id === id)
-  day.blocks = day.blocks.filter((b) => b.id !== id)
-  delete day.statuses[id]
-  if (day.minutes) delete day.minutes[id]
-  if (was && !was.adhoc) day.custom = true
-  day.updatedAt = Date.now()
-}
-
-/** Change one block for this day only (time, length, title, category). Your routine stays as it is. */
-export function editDayBlock(d: AppData, date: string, block: Block) {
-  const day = ensureSnapshot(d, date)
-  const i = day.blocks.findIndex((b) => b.id === block.id)
-  if (i < 0) return
-  day.blocks[i] = { ...block }
-  day.blocks = sortByStart(day.blocks)
-  if (!block.adhoc) day.custom = true
-  day.updatedAt = Date.now()
-}
-
-/** Replace this day's whole plan (e.g. a re-plan after something ran late). */
-export function setDayBlocks(d: AppData, date: string, blocks: Block[]) {
-  const day = ensureSnapshot(d, date)
-  const ids = new Set(blocks.map((b) => b.id))
-  for (const id of Object.keys(day.statuses)) if (!ids.has(id)) delete day.statuses[id]
-  day.blocks = sortByStart(blocks.map((b) => ({ ...b })))
+  const b = day.blocks.find((x) => x.id === id)
+  if (!b) return
+  mark(day, b, undefined)
+  day.blocks = day.blocks.filter((x) => x.id !== id)
   day.custom = true
-  day.updatedAt = Date.now()
 }
 
-/** The blocks a day has: its own plan, or the routine for that day if it has none yet. */
-export function blocksOfDay(d: AppData, date: string): Block[] {
-  const day = d.days[date]
-  return day && (day.blocks.length || day.custom) ? day.blocks : d.templates[templateFor(date)]
-}
-
-/**
- * Plan a day like another one: its blocks (times, titles, categories) become
- * this day's plan, all still to do. Ticks already on this day go.
- */
-export function copyDayBlocks(d: AppData, from: string, to: string) {
-  const stamp = Date.now().toString(36)
-  const blocks = blocksOfDay(d, from).map(({ adhoc: _adhoc, ...b }, i) => ({ ...b, id: `copy-${stamp}${i}` }))
-  const day = ensureDay(d, to)
-  day.blocks = sortByStart(blocks)
-  day.statuses = {}
-  delete day.minutes
-  day.custom = true
-  day.updatedAt = Date.now()
-}
-
-/** Start this day from scratch: no blocks, then add your own. */
-export function clearDayBlocks(d: AppData, date: string) {
-  const day = ensureDay(d, date)
-  day.blocks = []
-  day.statuses = {}
-  day.custom = true
-  day.updatedAt = Date.now()
-}
-
-/** Throw away this day's edits and go back to the routine for its mode. */
+/** Drops this day's edits and ticks; habits stay. */
 export function resetDayToRoutine(d: AppData, date: string) {
-  const day = ensureDay(d, date)
+  const day = touchDay(d, date)
   delete day.custom
   delete day.minutes
   day.blocks = []
   day.statuses = {}
-  day.template = undefined
   ensureSnapshot(d, date)
-  day.updatedAt = Date.now()
 }
 
-/** Repeat yesterday's meals (plan choices only, not one-off extras). */
-export function copyMeals(d: AppData, from: string, to: string) {
-  const src = d.days[from]?.meals
-  if (!src) return
-  const day = ensureDay(d, to)
-  day.meals = { ...structuredClone(src), ...(day.meals ?? {}) }
-  day.updatedAt = Date.now()
+export function setDayOff(d: AppData, date: string, off: boolean) {
+  const day = touchDay(d, date)
+  if (off) day.off = 'off'
+  else {
+    delete day.off
+    if (day.pass === 'light' || day.pass === 'break') delete day.pass
+  }
 }
 
+/** Your own verdict (undefined = back to the automatic one). */
+export function setDayResult(d: AppData, date: string, result: DayResult | undefined) {
+  const day = touchDay(d, date)
+  if (result) day.result = result
+  else delete day.result
+}

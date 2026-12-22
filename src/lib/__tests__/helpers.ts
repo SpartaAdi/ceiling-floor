@@ -1,42 +1,20 @@
-import type { AppData, BlockStatus } from '../../types'
+import type { AppData } from '../../types'
 import { createDefaultData } from '../../data/defaults'
-import { ensureDay, ensureSnapshot, setDayResult } from '../dayLogic'
+import { closeDay, setMinutes } from '../dayLogic'
 
 export const fresh = (): AppData => createDefaultData()
 
-/** How a test day goes: your usual routine ('light' is a legacy alias), or a day you mark as missed. */
-export type Kind = 'usual' | 'light' | 'miss'
-
-/**
- * Log a day the way a user would: pick the routine, tick the blocks (all ✓ unless
- * `untick`), then any per-block overrides (by title) and habits.
- */
-export function logDay(
-  d: AppData,
-  date: string,
-  kind: Kind,
-  opts: { set?: Record<string, BlockStatus>; habits?: string[]; energy?: number; win?: string; reason?: string; untick?: boolean } = {},
-) {
-  ensureSnapshot(d, date)
-  if (kind === 'miss') setDayResult(d, date, 'missed')
-  const day = d.days[date]
-  if (kind !== 'miss' && !opts.untick) for (const b of day.blocks) day.statuses[b.id] = 'completed'
-  for (const [title, st] of Object.entries(opts.set ?? {})) {
-    const b = day.blocks.find((x) => x.title === title)
+/** Close a day with everything done except the blocks named here (title → minutes, 0 = missed). */
+export function logDay(d: AppData, date: string, except: Record<string, number> = {}, habits: string[] = d.habits.map((h) => h.id)) {
+  closeDay(d, date, { minutes: {}, habits })
+  for (const [title, minutes] of Object.entries(except)) {
+    const b = d.days[date].blocks.find((x) => x.title === title)
     if (!b) throw new Error(`No block "${title}" on ${date}`)
-    day.statuses[b.id] = st
+    setMinutes(d, date, b.id, minutes || null)
   }
-  for (const h of opts.habits ?? []) day.habits[h] = true
-  if (opts.energy) day.energy = opts.energy
-  if (opts.win) day.reflection = { win: opts.win }
-  if (opts.reason) day.missReason = opts.reason
-  return day
+  return d.days[date]
 }
-
-export const habitsOnly = (d: AppData, date: string, habits: string[]) => {
-  const day = ensureDay(d, date)
-  for (const h of habits) day.habits[h] = true
-}
+export const idOf = (d: AppData, date: string, title: string) => d.days[date].blocks.find((b) => b.title === title)!.id
 
 // Fixed calendar anchors (Nov 2026): 16 = Monday, 21 = Saturday, 22 = Sunday
 export const MON = '2026-11-16'
