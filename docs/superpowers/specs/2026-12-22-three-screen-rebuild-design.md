@@ -1,6 +1,6 @@
 # Three-screen rebuild: design
 
-Status: waiting for approval. Items marked **(my call)** were not decided by the owner.
+Status: approved by the owner on 22 December 2026. Items marked **(my call)** were not decided by the owner.
 
 ## Why
 The app has grown to 6 pages with diet, XP, levels, passes, goals and widgets, and it now feels overwhelming.
@@ -50,10 +50,13 @@ A column that stops below the floor or goes through the ceiling shows the imbala
 - 25% or less is **Balanced**, shown as "Balanced, 80%" (100 minus percent). More is **Unbalanced by 45%**.
 - Always name the cause: "Body & Mind 1h 15m over, Family & Rest 30m under". Never a bare number.
 - Past day: uses time done. Future day: uses the plan.
-- Today: uses time done plus planned blocks that have not ended, worded "Heading for". There is still time to fix it.
-  Ended blocks with no tick are left out and shown in the "not ticked yet" line.
+- Today: uses everything except blocks marked missed, worded "Heading for". There is still time to fix it.
+  Ended blocks with no tick count as expected, the same as Close the day does, and show faintly in the room and in the "not ticked yet" line.
+  Reason: the owner rarely ticks during work, so leaving them out would show a false imbalance (and send false nudges) every afternoon.
+- A day with no blocks has no balance: "Nothing planned yet" with Copy a day. The owner's weekend routine is empty, so this is common.
+- A finished day with no time done has no balance either.
 - Missed days and days off have no balance.
-- Each day keeps the ranges it was judged by, so changing a floor or ceiling never rewrites earlier days. Older days use the first ranges set.
+- Changing a floor or ceiling applies from that day on and never rewrites earlier days: settings keep a dated list of ranges (`rangeLog`). Days before the first change use the starting ranges.
 
 **Week:** aim for 5 productive and 5 balanced days of 7. Both fixed **(my call)**.
 
@@ -123,7 +126,8 @@ Principle: send one only when it can change what happens next, and always say so
 
 - Habit times the owner sets (such as meds) always come unless ticked. They don't count toward the cap.
 - **Cap:** four a day. If more qualify, balance nudge wins, then close the day, blocks, morning plan. None from 10 pm to 5 am.
-- **No repeats:** the same kind with the same cause is not sent two days running, and wording varies.
+- **No repeats:** the same morning message is not sent again within six days; the same nudge or block is not sent two days running. Close the day may come daily, because it is the main way of logging, but it goes silent once the day is closed and its wording follows the day.
+- An evening time set after 9:55 pm is sent at 9:55 pm.
 - **It gives up:** after three nudges for a block with no tick, that block goes quiet for two weeks and Week suggests moving, shortening or dropping it.
 - Ticking on the Mac syncs first, so the phone stays quiet about finished things.
 - Each kind has a switch. Each device can be removed, so the Mac can stay silent. Days off send nothing.
@@ -147,13 +151,13 @@ Diet (meals, food log, water, food database), XP, levels, streak rewards, passes
 - Removed features' data (`mealPlan`, `myFoods`, `goals`, `weeks`, meals, water, energy, reflections, area weights, passes) passes through untouched, so nothing is lost and the current version can be restored.
 - New: `range` on each life area (`{ weekday: {floor, ceiling}, weekend: {…} }`, minutes) and `areasVersion: 3`.
   With no customised areas, the new defaults apply. With customised areas, names, colours and order stay; ranges are added by area id; `health` and `care` move out of `fitness`; Office and Routine & Chores merge into Everything else.
-  Each day also stores the ranges it was judged by.
+  `rangeLog` holds the dated ranges, so no old day has to be rewritten.
 - Past light and break passes count as days off. Past days that only have meals logged count as Not productive, not Missed.
 - Past days are recalculated with the new rules **(my call)**, so some verdicts may change. Ticks do not.
 - Life area names, categories and colours a block already uses keep working. Picking an area for a block stores that area's own category; Everything else uses a neutral `other`.
 
 ## Server change needed at launch
-The notification rules above replace the current Supabase function and need the new table. The current connection cannot see the project, so the owner reconnects Supabase, or runs the steps in SETUP-SYNC.md. Until then the old notifications keep coming, including check-in and review wording.
+The notification rules above replace the current Supabase function and need the new table. The project is now reachable, so this is one step at launch, done together with the release and only with the owner's go-ahead. Until then the old notifications keep coming, including check-in and review wording.
 The old choice of which areas get block reminders is retired; the app now works that out.
 
 ## Approaches considered
