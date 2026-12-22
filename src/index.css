@@ -152,6 +152,41 @@ main.wrap { padding-block: 28px 56px; }
 .row small { display: block; font-size: 14px; color: var(--soft); }
 a.btn { display: grid; place-items: center; }
 
+/* Plan */
+.plan-head { margin-bottom: 20px; }
+.plain .left { position: static; gap: 36px; }
+.range { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 18px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.range small, .unjudged small { color: var(--soft); font-size: 14px; }
+.range .name { display: flex; align-items: center; gap: 12px; min-height: 48px; text-align: left; font-weight: 600; }
+.range .name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.range .bar { margin-block: 8px; }
+.unjudged { grid-column: 2 / -1; display: flex; align-items: center; gap: 12px; }
+button.row { width: 100%; text-align: left; }
+button.row:hover span { text-decoration: underline; text-underline-offset: 3px; }
+button.row small { text-align: right; }
+input.time { width: auto; height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: var(--fill); font-size: 15px; font-weight: 600; }
+.note { margin-top: 8px; padding: 12px 16px; border-radius: 18px; background: var(--fill); }
+.colors { display: flex; gap: 8px; margin-top: 16px; }
+.colors label { position: relative; margin: 0; }
+.colors input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.colors span { display: block; width: 44px; height: 44px; border-radius: 50%; border: 5px solid var(--bg); background: light-dark(var(--c), var(--cd)); }
+.colors input:checked + span { outline: 3px solid var(--ink); }
+.colors input:focus-visible + span { outline: 3px solid var(--focus); }
+.days-pick { gap: 4px; }
+.days-pick button { padding: 0 11px; }
+.time-row { display: flex; align-items: end; gap: 8px; }
+.time-row label { flex: 1; }
+.settings h3 { margin: 24px 0 8px; font-size: 16px; }
+.settings h2 { margin-top: 14px; font-size: 24px; font-weight: 800; }
+.settings section { margin: 0; }
+.settings .row { flex-wrap: wrap; padding-block: 8px; }
+.settings .row > :first-child:not(button) { flex: 1 1 200px; overflow-wrap: anywhere; }
+.row.last { border: 0; }
+.hint.strong { color: var(--ink); font-weight: 600; }
+dialog label.pick-file { display: inline-grid; place-items: center; position: relative; margin-top: 12px; font-size: 16px; color: var(--ink); cursor: pointer; }
+.pick-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pick-file:focus-within { outline: 3px solid var(--focus); }
+
 /* Windows */
 dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 24px; border: 0; border-radius: 24px; background: var(--bg); color: var(--ink); overscroll-behavior: contain; }
 dialog:focus { outline: 0; }
@@ -223,6 +258,11 @@ dialog .choice label, .choice label { margin: 0; position: relative; font-size: 
   .week-days { grid-template-columns: repeat(7, minmax(112px, 1fr)); overflow-x: auto; scroll-snap-type: x proximity; margin-inline: -16px; padding-inline: 16px; scroll-padding: 16px; }
   .week-days a { scroll-snap-align: start; }
   .areas p { min-height: 28px; }
+  .plain .right { order: 1; }
+  .plain .left > :last-child { order: 2; }
+  .range { grid-template-columns: 1fr 1fr; }
+  .range > .name { grid-column: 1 / -1; min-height: 44px; }
+  .unjudged { grid-column: 1 / -1; }
   .trend table { font-size: 14px; }
   .trend thead th:not(:first-child) { word-spacing: 100vw; line-height: 1.2; }
   .toast-area { bottom: calc(92px + env(safe-area-inset-bottom) / 2); }

@@ -29,6 +29,8 @@ export interface NoteState extends RState {
   settings?: RState['settings'] & { reminders?: { morning?: string; evening?: string; mute?: string[] } }
 }
 
+/** Used until you set your own */
+export const DEFAULT_TIMES = { morning: '06:00', evening: '21:30' }
 export const DAY_CAP = 4
 const QUIET_FROM = 22 * 60
 const QUIET_TO = 5 * 60
@@ -181,7 +183,7 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
     const n = nudge(state, e, clock)
     if (n && !since('nudge', n.cause, 2)) smart.push(n)
   }
-  if (on('close') && !did('close') && due(Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(r?.evening, 1290))))) {
+  if (on('close') && !did('close') && due(Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(r?.evening ?? DEFAULT_TIMES.evening, 1290))))) {
     const n = closeNote(state, e)
     if (n) smart.push(n)
   }
@@ -201,7 +203,7 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
       const n = slipNote(state, b, date)
       if (n && !since('slip', n.cause, 2) && !gaveUp(state, sent, n.cause, date) && !smart.some((x) => x.cause === n.cause)) smart.push(n)
     }
-  if (on('morning') && !did('morning') && room() && due(Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(r?.morning, 360))))) {
+  if (on('morning') && !did('morning') && room() && due(Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(r?.morning ?? DEFAULT_TIMES.morning, 360))))) {
     const n = mornings(state, e).find((x) => !since('morning', x.cause, 6))
     if (n) smart.push(n)
   }

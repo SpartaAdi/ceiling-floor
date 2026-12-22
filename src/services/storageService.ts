@@ -272,6 +272,9 @@ function exportJSON(data: AppData) {
 }
 
 export async function importJSON(file: File): Promise<AppData> {
-  const text = await file.text()
-  return normalize(JSON.parse(text))
+  const d = JSON.parse(await file.text())
+  // Anything else would load as an empty app and replace everything
+  const isObject = (x: unknown) => !!x && typeof x === 'object' && !Array.isArray(x)
+  if (!isObject(d) || !isObject(d.days) || !isObject(d.templates) || !Array.isArray(d.habits)) throw new Error('Not a backup from this app')
+  return normalize(d)
 }
