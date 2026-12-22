@@ -49,3 +49,16 @@ create policy "push: read own"   on public.push_subscriptions for select using (
 create policy "push: insert own" on public.push_subscriptions for insert with check (auth.uid() = user_id);
 create policy "push: update own" on public.push_subscriptions for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "push: delete own" on public.push_subscriptions for delete using (auth.uid() = user_id);
+
+-- 3) What each person was already sent, so nothing is sent twice or repeated too soon.
+--    Written only by the server function: row-level security is on and has no policies.
+create table if not exists public.reminder_log (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  date    date not null,
+  kind    text not null,
+  cause   text not null,
+  sent_at timestamptz not null default now(),
+  primary key (user_id, date, kind, cause)
+);
+alter table public.reminder_log enable row level security;
+revoke all on public.reminder_log from anon, authenticated;

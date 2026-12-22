@@ -1,53 +1,11 @@
 import type { AppData, Habit } from '../types'
-import { addDays, evaluate, type Clock, type DayEval } from '../../supabase/functions/_shared/rules.ts'
+import { addDays, evaluate, weekSummary, type Clock, type WeekSummary } from '../../supabase/functions/_shared/rules.ts'
 import { habitTally } from './habits'
 
-export interface AreaWeek {
-  /** Minutes on an average logged day, and that average day's range */
-  avg: number
-  floor: number
-  ceiling: number
-  /** Minutes over (+) or under (−) the range */
-  gap: number
-}
-export interface WeekSummary {
-  start: string
-  days: DayEval[]
-  /** Days that are over and count: logged or missed */
-  counted: number
-  logged: number
-  productive: number
-  balanced: number
-  /** Only areas judged on at least one logged day */
-  areas: Record<string, AreaWeek>
-}
+export { oneThing, weekSummary } from '../../supabase/functions/_shared/rules.ts'
+
 export type AreaState = 'on target' | 'improving' | 'steady' | 'slipping'
 export type Overall = 'improving' | 'steady' | 'slipping'
-
-/** A week's finished days. An open today is left out, so a part week compares fairly. */
-export function weekSummary(data: AppData, start: string, clock: Clock): WeekSummary {
-  const days = Array.from({ length: 7 }, (_, i) => evaluate(data, addDays(start, i), clock))
-  const over = days.filter((e) => !e.off && (e.closed || (e.phase === 'past' && e.result !== 'none')))
-  const logged = over.filter((e) => e.logged)
-  const areas: Record<string, AreaWeek> = {}
-  for (const id of new Set(logged.flatMap((e) => Object.keys(e.ranges)))) {
-    const on = logged.filter((e) => e.ranges[id])
-    const mean = (f: (e: DayEval) => number) => Math.round(on.reduce((a, e) => a + f(e), 0) / on.length)
-    const avg = mean((e) => e.done[id] ?? 0)
-    const floor = mean((e) => e.ranges[id].floor)
-    const ceiling = mean((e) => e.ranges[id].ceiling)
-    areas[id] = { avg, floor, ceiling, gap: avg > ceiling ? avg - ceiling : avg < floor ? avg - floor : 0 }
-  }
-  return {
-    start,
-    days,
-    counted: over.length,
-    logged: logged.length,
-    productive: over.filter((e) => e.result === 'productive').length,
-    balanced: logged.filter((e) => e.balance?.ok).length,
-    areas,
-  }
-}
 
 const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length
 
@@ -75,12 +33,6 @@ export function trend(data: AppData, start: string, clock: Clock) {
     return { id, now: a, state }
   })
   return { weeks, overall, areas }
-}
-
-/** The area furthest outside its range on an average day. */
-export function oneThing(w: WeekSummary): { id: string; gap: number } | null {
-  const [id, a] = Object.entries(w.areas).sort((x, y) => Math.abs(y[1].gap) - Math.abs(x[1].gap))[0] ?? []
-  return a?.gap ? { id: id!, gap: a.gap } : null
 }
 
 /** Up to three habits done less than 60% of the time this week. Times-a-week habits count once the week is over. */

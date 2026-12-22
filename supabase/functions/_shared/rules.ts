@@ -379,3 +379,54 @@ export function keepRate(state: RState, title: string, before: string, n = 10): 
   }
   return { kept, of }
 }
+
+// ---------- weeks ----------
+export interface AreaWeek {
+  /** Minutes on an average logged day, and that average day's range */
+  avg: number
+  floor: number
+  ceiling: number
+  /** Minutes over (+) or under (−) the range */
+  gap: number
+}
+export interface WeekSummary {
+  start: string
+  days: DayEval[]
+  /** Days that are over and count: logged or missed */
+  counted: number
+  logged: number
+  productive: number
+  balanced: number
+  /** Only areas judged on at least one logged day */
+  areas: Record<string, AreaWeek>
+}
+/** A week's finished days. An open today is left out, so a part week compares fairly. */
+export function weekSummary(state: RState, start: string, clock: Clock): WeekSummary {
+  const days = Array.from({ length: 7 }, (_, i) => evaluate(state, addDays(start, i), clock))
+  const over = days.filter((e) => !e.off && (e.closed || (e.phase === 'past' && e.result !== 'none')))
+  const logged = over.filter((e) => e.logged)
+  const areas: Record<string, AreaWeek> = {}
+  for (const id of new Set(logged.flatMap((e) => Object.keys(e.ranges)))) {
+    const on = logged.filter((e) => e.ranges[id])
+    const avgOf = (f: (e: DayEval) => number) => Math.round(on.reduce((a, e) => a + f(e), 0) / on.length)
+    const avg = avgOf((e) => e.done[id] ?? 0)
+    const floor = avgOf((e) => e.ranges[id].floor)
+    const ceiling = avgOf((e) => e.ranges[id].ceiling)
+    areas[id] = { avg, floor, ceiling, gap: avg > ceiling ? avg - ceiling : avg < floor ? avg - floor : 0 }
+  }
+  return {
+    start,
+    days,
+    counted: over.length,
+    logged: logged.length,
+    productive: over.filter((e) => e.result === 'productive').length,
+    balanced: logged.filter((e) => e.balance?.ok).length,
+    areas,
+  }
+}
+
+/** The area furthest outside its range on an average day. */
+export function oneThing(w: WeekSummary): { id: string; gap: number } | null {
+  const [id, a] = Object.entries(w.areas).sort((x, y) => Math.abs(y[1].gap) - Math.abs(x[1].gap))[0] ?? []
+  return a?.gap ? { id: id!, gap: a.gap } : null
+}
