@@ -220,12 +220,13 @@ dialog.wide[open] { display: flex; flex-direction: column; }
 .choice { display: inline-flex; padding: 4px; border-radius: 12px; background: var(--fill); }
 dialog .choice label, .choice label { margin: 0; position: relative; font-size: 15px; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.choice span { display: grid; place-items: center; min-height: 40px; padding: 0 16px; border-radius: 9px; font-weight: 600; color: var(--soft); white-space: nowrap; }
+.choice span { display: grid; place-items: center; min-height: 44px; padding: 0 16px; border-radius: 9px; font-weight: 600; color: var(--soft); white-space: nowrap; }
 .choice input:checked + span { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px #0002; }
 .choice input:focus-visible + span { outline: 3px solid var(--focus); }
-.switch { position: relative; width: 52px; height: 32px; flex: none; border-radius: 16px; background: var(--edge); }
-.switch::after { content: ''; position: absolute; inset: 4px auto 4px 4px; width: 24px; border-radius: 50%; background: var(--bg); transition: left 0.15s; }
-.switch[aria-checked='true'] { background: var(--ink); }
+.switch { position: relative; width: 52px; height: 44px; flex: none; border-radius: 16px; }
+.switch::before { content: ''; position: absolute; inset: 6px 0; border-radius: 16px; background: var(--edge); }
+.switch::after { content: ''; position: absolute; inset: 10px auto 10px 4px; width: 24px; border-radius: 50%; background: var(--bg); transition: left 0.15s; }
+.switch[aria-checked='true']::before { background: var(--ink); }
 .switch[aria-checked='true']::after { left: 24px; }
 
 .toast-area { position: fixed; inset: auto 0 28px; z-index: 9; display: grid; place-items: center; pointer-events: none; }

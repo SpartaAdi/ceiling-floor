@@ -3,7 +3,7 @@ import { CEILING, FLOOR, heightOf } from '../components/Room'
 import { colorVars, Mark } from '../components/ui'
 import { areaLabel } from '../lib/areas'
 import { dur, RESULT_TEXT, shortDate, stripDate } from '../lib/format'
-import { habitsSlipping, oneThing, trend, type AreaState } from '../lib/week'
+import { blockSlipping, habitsSlipping, oneThing, trend, type AreaState } from '../lib/week'
 import { linkTo } from '../lib/view'
 import { useStore } from '../store/AppStore'
 
@@ -23,6 +23,7 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
   const one = oneThing(now)
   const slipping = habitsSlipping(data, start, clock)
   const short = one && one.gap < 0
+  const skipped = isNow ? blockSlipping(data, clock) : null
 
   return (
     <>
@@ -117,6 +118,9 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
               </p>
               {one && <a className="btn" href="#/plan">Adjust routine</a>}
             </div>
+            {skipped && (
+              <p className="hint">You kept {skipped.title} {skipped.kept} of the last {skipped.of} times. Move it, shorten it or drop it.</p>
+            )}
           </section>
           {slipping.length > 0 && (
             <section>

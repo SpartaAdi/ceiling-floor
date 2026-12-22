@@ -85,7 +85,7 @@ export function fakeSupabase() {
     if (url.pathname === '/rest/v1/push_subscriptions') {
       if (!u) return reply(route, 401, { message: 'JWT required' })
       if (method === 'POST') pushes.push(body)
-      return reply(route, method === 'POST' ? 201 : 204)
+      return method === 'GET' ? reply(route, 200, []) : reply(route, method === 'POST' ? 201 : 204)
     }
     return reply(route, 404, { message: `fake supabase: no route for ${method} ${url.pathname}` })
   }
@@ -98,7 +98,7 @@ export function fakeSupabase() {
     },
     row: (email: string) => {
       const u = [...users.values()].find((x) => x.email === email)
-      return (u ? rows.get(u.id)?.data : undefined) as { days: Record<string, { off?: string; statuses: Record<string, string>; blocks: { id: string; title: string }[]; foodLog?: { food?: string; name: string; qty: number; time: string }[] }>; settings: { theme: string }; myFoods?: { id: string; name: string; ai?: boolean }[] } | undefined
+      return (u ? rows.get(u.id)?.data : undefined) as { days: Record<string, { confirmed?: boolean; statuses: Record<string, string>; blocks: { id: string; title: string }[] }>; settings: { theme: string } } | undefined
     },
     get writes() {
       return writes

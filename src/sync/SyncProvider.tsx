@@ -127,11 +127,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       cloud,
       syncNow,
       signIn: async (email, password) => {
-        if (!cloud) throw new Error('Sync is still loading • Try again')
+        if (!cloud) throw new Error('Sync is still loading. Try again in a moment.')
         await cloud.signIn(email, password)
       },
       signUp: async (email, password) => {
-        if (!cloud) throw new Error('Sync is still loading • Try again')
+        if (!cloud) throw new Error('Sync is still loading. Try again in a moment.')
         return cloud.signUp(email, password)
       },
       signOut: async () => {

@@ -1,11 +1,12 @@
-# Sync your Mac + iPhone, and turn on daily reminders
+# Sync your Mac and iPhone, and turn on notifications
 
 Until you finish these steps the app keeps working exactly as before, and your data stays on each device.
 About 20 minutes, once.
 
-> **Privacy:** after setup, your routine data (including habit ticks and check-in reflections) is stored in
+> **Privacy:** after setup, your routine data (including habit ticks) is stored in
 > *your own* Supabase project: encrypted at rest, region of your choice, and locked by row-level security so
-> only your login can read it. Notification text is kept generic because it shows on your lock screen.
+> only your login can read it. Notifications name your blocks, areas and habits, and they show on your lock screen:
+> hide previews in the phone's settings if you want that private.
 
 ---
 
@@ -23,15 +24,15 @@ About 20 minutes, once.
    - `VITE_SUPABASE_URL` = the Project URL
    - `VITE_SUPABASE_ANON_KEY` = the anon key
 3. **Deployments → ⋯ → Redeploy**.
-4. On your Mac, open the app → **Settings → Sync & Reminders** → **Create account** (email + a password you choose).
+4. On your Mac, open the app → **Plan → Settings** → **Create account** (email + a password you choose).
    Your existing history uploads automatically.
 
 ## 3. Install on iPhone + sign in (3 min)
 1. On the iPhone, open your app link in **Safari** → **Share** → **Add to Home Screen** → open it **from the Home Screen icon**.
-2. **Menu (☰) → Settings → Sync & Reminders** → **Sign in** with the same email and password.
+2. **Plan → Settings** → **Sign in** with the same email and password.
    Your Mac data appears within seconds; from now on both devices stay in sync (live, plus on every open).
 
-## 4. Daily reminders at 9:30 AM and 9:00 PM (7 min)
+## 4. Phone notifications (7 min)
 Run these in Terminal on your Mac (they handle the secret keys locally; nothing secret is shown or committed):
 
 ```bash
@@ -49,15 +50,21 @@ Then:
 1. Supabase → **Integrations** → enable **Cron** and **pg_net**.
 2. **SQL Editor** → paste `supabase/cron.local.sql` (created by the script) → **Run** → delete that file.
 3. Vercel → add `VITE_VAPID_PUBLIC_KEY` (printed by the script) → **Redeploy**.
-4. On the **iPhone Home Screen app**: **Settings → Sync & Reminders → Turn on reminders for this device** → **Allow** → **Send test**.
-   Do the same on the Mac in Chrome if you want reminders there too.
+4. On the **iPhone Home Screen app**: **Plan → Settings → Turn on for this device** → **Allow** → **Send a test**.
+   Do the same on the Mac in Chrome if you want notifications there too.
 
-You'll get **two notifications a day** (not per task): morning ("Pick today's mode • Tick your morning blocks")
-and evening ("Update what you did today"). Change the times anytime in Settings; they follow your phone's time zone.
+You get at most four a day, none after 10 pm, plus the habit times you set yourself. Each one has a reason: what is
+different about today, a block you tend to skip, a day that is losing its balance, a day not closed yet, the week in one
+line. The same thing is not sent again the next day. Switches and times are in **Plan → Phone notifications**.
+
+## Updating from the previous version
+In this order, because the function needs the new table:
+1. **SQL Editor** → run [`supabase/schema.sql`](supabase/schema.sql) again (safe to repeat; it adds `reminder_log`).
+2. Deploy the function: `npx supabase functions deploy send-reminders --no-verify-jwt`. Keys, schedule and devices stay as they are.
 
 ---
 
 ### Troubleshooting
-- **"Add to Home Screen first"** on iPhone: reminders only work in the Home Screen app (iOS 16.4+), not a Safari tab.
-- **No test notification:** iPhone **Settings → Notifications → Ceiling • Floor** → Allow; also check Focus mode.
+- **"Add to Home Screen"** on iPhone: notifications only work in the Home Screen app (iOS 16.4+), not a Safari tab.
+- **No test notification:** iPhone **Settings → Notifications → Ceiling Floor** → Allow; also check Focus mode.
 - **Sync error:** confirm both `VITE_SUPABASE_*` variables are set on Vercel and you redeployed; check that you ran `schema.sql`.

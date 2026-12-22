@@ -1,0 +1,79 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { h1, noSideScroll, open, row, sample, saved, TODAY } from './fixtures.ts'
+
+/** A real finger: touch events through the browser, in steps. */
+async function swipe(page: Page, on: Locator, dx: number, dy = 0) {
+  await on.scrollIntoViewIfNeeded()
+  const b = (await on.boundingBox())!
+  const x = b.x + b.width / 2
+  const y = b.y + b.height / 2
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] })
+    await page.waitForTimeout(16)
+  }
+  await page.waitForTimeout(100) // a resting finger, so the browser sees no fling (it swallows the next tap)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+test('swipe a block right for done, left for missed, and undo', async ({ page }) => {
+  const errors = await open(page)
+  const text = (t: string) => row(page, t).getByRole('button', { name: new RegExp(`^${t}, `) })
+  await swipe(page, text('Bunny Time'), 150)
+  await expect(row(page, 'Bunny Time').getByRole('button', { name: 'Bunny Time done' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('dialog')).toHaveCount(0) // a swipe is not a tap
+  await swipe(page, text('Reading'), -150)
+  await expect(row(page, 'Reading')).toContainText('Missed')
+  await page.getByRole('button', { name: 'Undo' }).tap()
+  await expect(row(page, 'Reading')).not.toContainText('Missed')
+  // A short drag, or scrolling the page, marks nothing
+  await swipe(page, text('Reading'), 40)
+  await swipe(page, text('Night Care'), 20, -200)
+  const d = (await saved(page)).days[TODAY]
+  expect(Object.values(d.statuses)).toEqual(['completed'])
+  expect(errors).toEqual([])
+})
+
+test('the strip: swipe for another week, tabs at the bottom', async ({ page }) => {
+  await open(page)
+  const strip = page.getByRole('navigation', { name: 'Days' })
+  await swipe(page, strip, 180)
+  await expect(page.getByRole('link', { name: /Friday 11/ })).toBeVisible()
+  await swipe(page, strip, -180)
+  await expect(page.getByRole('link', { name: /Friday 18/ })).toBeVisible()
+  const tabs = page.getByRole('navigation', { name: 'Views' })
+  await tabs.getByRole('link', { name: 'Week' }).tap()
+  await expect(h1(page)).toHaveText('Not enough days yet')
+  await tabs.getByRole('link', { name: 'Plan' }).tap()
+  await expect(h1(page)).toContainText('If you do all of it')
+  await tabs.getByRole('link', { name: 'Today' }).tap()
+  await expect(tabs.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
+  const b = (await tabs.boundingBox())!
+  expect(b.y + b.height).toBeGreaterThan(780)
+})
+
+test('closing the day on a phone from the notification', async ({ page }) => {
+  await open(page, sample(), '/?close=today', `${TODAY}T21:35:00+05:30`)
+  const dlg = page.getByRole('dialog', { name: /Close/ })
+  await dlg.getByRole('button', { name: 'Save the day' }).tap()
+  await expect(dlg).toHaveCount(0)
+  await expect.poll(async () => (await saved(page)).days[TODAY]?.confirmed).toBe(true)
+  expect(page.url()).not.toContain('close=')
+})
+
+for (const path of ['/', '/#/week', '/#/plan']) {
+  test(`everything you tap is at least 44px and nothing runs off the side: ${path}`, async ({ page }) => {
+    await open(page, sample(), path)
+    await noSideScroll(page)
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('button, a[href], input, select')]
+        .map((el) => {
+          const box = (el.matches('input[type=radio], input[type=file]') ? el.closest('label')! : el).getBoundingClientRect()
+          return { name: (el.getAttribute('aria-label') || el.textContent || el.id).trim().slice(0, 40), w: Math.round(box.width), h: Math.round(box.height) }
+        })
+        .filter((r) => r.w && r.h && (r.h < 44 || r.w < 40)),
+    )
+    expect(small).toEqual([])
+  })
+}

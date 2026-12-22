@@ -44,3 +44,10 @@ test('an empty week is calm', async ({ page }) => {
   await expect(h1(page)).toHaveText('Not enough days yet')
   await expect(page.getByText('NaN')).toHaveCount(0)
 })
+
+test('a block you keep skipping gets a suggestion', async ({ page }) => {
+  const d = fiveWeeks()
+  for (const n of [-7, -8, -9, -10, -11, -4, -3, -2]) setMinutes(d, day(n), blockId(d, day(n), 'Reading'), null)
+  await open(page, d, '/#/week')
+  await expect(page.getByText('You kept Reading 2 of the last 10 times. Move it, shorten it or drop it.')).toBeVisible()
+})

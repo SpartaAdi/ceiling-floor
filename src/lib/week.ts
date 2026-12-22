@@ -1,5 +1,5 @@
 import type { AppData, Habit } from '../types'
-import { addDays, evaluate, weekSummary, type Clock, type WeekSummary } from '../../supabase/functions/_shared/rules.ts'
+import { addDays, evaluate, keepRate, weekSummary, type Clock, type WeekSummary } from '../../supabase/functions/_shared/rules.ts'
 import { habitTally } from './habits'
 
 export { oneThing, weekSummary } from '../../supabase/functions/_shared/rules.ts'
@@ -47,4 +47,15 @@ export function habitsSlipping(data: AppData, start: string, clock: Clock): { ha
     .filter((x) => x.of > 0 && x.done / x.of < 0.6)
     .sort((a, b) => a.done / a.of - b.done / b.of)
     .slice(0, 3)
+}
+
+/** The routine block kept least: under 40% of its last ten planned days, once there are five to go by. */
+export function blockSlipping(data: AppData, clock: Clock): { title: string; kept: number; of: number } | null {
+  const titles = new Set([...data.templates.weekday, ...data.templates.weekend].map((b) => b.title))
+  return (
+    [...titles]
+      .map((title) => ({ title, ...keepRate(data, title, clock.date) }))
+      .filter((x) => x.of >= 5 && x.kept / x.of < 0.4)
+      .sort((a, b) => a.kept / a.of - b.kept / b.of)[0] ?? null
+  )
 }

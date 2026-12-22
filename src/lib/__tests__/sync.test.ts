@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppData, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
-import { setDayOff, setDayResult } from '../dayLogic'
+import { setDayOff, setDayResult, touchDay } from '../dayLogic'
 import { applyUndo, undoPatch } from '../undo'
 import { normalize } from '../../services/storageService'
 import { MON, TUE, WED, fresh, logDay } from './helpers'
@@ -242,5 +242,40 @@ describe('undo', () => {
     mac.edit((d) => applyUndo(d, patch))
     expect(mac.data.templates).toEqual(prev.templates)
     expect(mac.data.habits).toEqual(prev.habits)
+  })
+})
+
+describe('device clocks that disagree', () => {
+  const DAY = '2026-11-20'
+  const BLANK = structuredClone(touchDay(fresh(), DAY))
+  const at = (d: AppData, t: number, edit: (d: AppData) => void) => {
+    const next = structuredClone(d)
+    edit(next)
+    return stampChanges(d, next, t)
+  }
+  it('an edit made after seeing the other device’s change wins, even from a slow clock', () => {
+    const base = at(fresh(), 1000, (d) => void (d.days[DAY] = { ...BLANK, updatedAt: 1000 }))
+    const mac = at(base, 90_000, (d) => {
+      d.days[DAY] = { ...d.days[DAY], off: 'off', updatedAt: 90_000 }
+      d.habits = []
+      d.weeks['2026-11-16'] = { statuses: { a: true } } as never
+    })
+    const seen = mergeData(base, mac)
+    const phone = at(seen, 60_000, (d) => {
+      d.days[DAY] = { ...d.days[DAY], off: undefined, updatedAt: 60_000 }
+      d.habits = base.habits
+      d.weeks['2026-11-16'] = { statuses: { a: false } } as never
+    })
+    const merged = mergeData(mac, phone)
+    expect(merged.days[DAY].off).toBeUndefined()
+    expect(merged.habits).toHaveLength(base.habits.length)
+    expect(merged.weeks['2026-11-16']).toMatchObject({ statuses: { a: false } })
+  })
+  it('a day deleted on a slow clock stays deleted, and can be started again', () => {
+    const mac = at(fresh(), 90_000, (d) => void (d.days[DAY] = { ...BLANK, updatedAt: 90_000 }))
+    const phone = at(mergeData(fresh(), mac), 60_000, (d) => void delete d.days[DAY])
+    expect(mergeData(mac, phone).days[DAY]).toBeUndefined()
+    const again = at(phone, 61_000, (d) => void (d.days[DAY] = { ...BLANK, updatedAt: 61_000 }))
+    expect(mergeData(mac, again).days[DAY]).toBeDefined()
   })
 })

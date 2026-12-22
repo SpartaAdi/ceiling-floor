@@ -10,22 +10,21 @@ export default defineConfig({
       injectRegister: 'auto',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Ceiling Floor Miss',
-        short_name: 'Routine',
-        description: 'Daily Ceiling • Floor • Miss routine tracker',
-        theme_color: '#0A2540',
-        background_color: '#0A2540',
+        name: 'Ceiling Floor',
+        short_name: 'Ceiling Floor',
+        description: 'Plan your day, keep it balanced',
+        theme_color: '#12382f',
+        background_color: '#ffffff',
         display: 'standalone',
-        orientation: 'portrait',
         start_url: '/',
         scope: '/',
-        // Long-press / right-click the app icon (Android, Chrome & Edge on Mac/Windows)
+        // Long-press or right-click the app icon
         shortcuts: [
-          { name: 'Today', short_name: 'Today', url: '/?tab=today', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
-          { name: 'Search', short_name: 'Search', url: '/?search=1', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
-          { name: 'Dashboard', short_name: 'Dashboard', url: '/?tab=dashboard', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
-          { name: 'Weekly Review', short_name: 'Review', url: '/?tab=review', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
-        ],
+          ['Today', '/'],
+          ['Close the day', '/?close=today'],
+          ['Week', '/#/week'],
+          ['Plan', '/#/plan'],
+        ].map(([name, url]) => ({ name, short_name: name, url, icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] })),
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
@@ -33,8 +32,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
-        // Daily reminder notifications (Web Push)
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest}'],
+        // Notifications (Web Push)
         importScripts: ['push-sw.js'],
       },
     }),

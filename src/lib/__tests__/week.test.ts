@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '../../../supabase/functions/_shared/rules.ts'
 import { closeDay } from '../dayLogic'
-import { habitsSlipping, oneThing, trend, weekSummary } from '../week'
+import { blockSlipping, habitsSlipping, oneThing, trend, weekSummary } from '../week'
 import { FRI, MON, SUN, THU, TUE, WED, fresh, idOf, logDay } from './helpers'
 import type { AppData } from '../../types'
 
@@ -112,5 +112,26 @@ describe('days with nothing planned', () => {
     const w = weekSummary(d, MON, { date: addDays(MON, 7), minutes: 0 })
     expect(w.days.slice(5).map((e) => e.result)).toEqual(['none', 'none'])
     expect(w.counted).toBe(5)
+  })
+})
+
+describe('a block you keep skipping', () => {
+  const skips = (missedOf: number, total: number) => {
+    const d = fresh()
+    for (let i = 0; i < total; i++) logDay(d, addDays(MON, -7 + i), i < missedOf ? { Reading: 0 } : undefined)
+    return d
+  }
+  it('is named with how often you kept it, so you can move, shorten or drop it', () => {
+    expect(blockSlipping(skips(4, 5), now)).toMatchObject({ title: 'Reading', kept: 1, of: 5 })
+  })
+  it('is not raised on little history, or when you keep it often enough', () => {
+    expect(blockSlipping(skips(4, 4), now)).toBeNull()
+    expect(blockSlipping(skips(2, 5), now)).toBeNull()
+  })
+  it('is not raised once it has left the routine', () => {
+    const d = skips(4, 5)
+    d.templates.weekday = d.templates.weekday.filter((b) => b.title !== 'Reading')
+    d.templates.weekend = d.templates.weekend.filter((b) => b.title !== 'Reading')
+    expect(blockSlipping(d, now)).toBeNull()
   })
 })

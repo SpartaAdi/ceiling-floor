@@ -18,7 +18,7 @@ export function pushBlocker(): 'needs-home-screen' | 'unsupported' | 'denied' | 
 const withTimeout = <T,>(p: Promise<T>, ms: number, msg: string) =>
   Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(msg)), ms))])
 
-const readyRegistration = () => withTimeout(navigator.serviceWorker.ready, 8000, 'Service worker not active • Reload the app and try again')
+const readyRegistration = () => withTimeout(navigator.serviceWorker.ready, 8000, 'Service worker is not active. Reload the app and try again')
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4)
@@ -26,12 +26,12 @@ function urlBase64ToUint8Array(base64: string) {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)))
 }
 
-/** "iPhone • Home Screen app", "Mac • Chrome" … from a saved user agent. */
+/** "iPhone, Home Screen app", "Mac, Chrome" and so on, from a saved user agent. */
 export function deviceName(ua: string | null | undefined) {
   if (!ua) return 'Unknown device'
   const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : 'Device'
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? (device === 'iPhone' || device === 'iPad' ? 'Home Screen app' : 'Safari') : 'Browser'
-  return `${device} • ${browser}`
+  return `${device}, ${browser}`
 }
 
 export async function currentPushSubscription() {

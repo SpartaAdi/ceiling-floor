@@ -34,28 +34,30 @@ const emptyMeta = (): SyncMeta => ({ sections: {}, tombstones: {} })
 
 /**
  * Record what changed between two versions of local data: stamps changed
- * days/weeks/sections with `now` and tombstones anything deleted. Mutates
- * and returns `next`.
+ * days/weeks/sections and tombstones anything deleted. A stamp is `now`, or just
+ * after the version it replaces, so an edit made on top of what you see always
+ * wins even if this device's clock runs behind. Mutates and returns `next`.
  */
 export function stampChanges(prev: AppData, next: AppData, now: number): AppData {
   const meta: SyncMeta = {
     sections: { ...prev.meta?.sections, ...next.meta?.sections },
     tombstones: { ...prev.meta?.tombstones, ...next.meta?.tombstones },
   }
+  const after = (...seen: (number | undefined)[]) => Math.max(now, ...seen.map((t) => (t ?? 0) + 1))
   for (const k of SECTIONS) {
-    if (stableStringify(sectionValue(prev, k)) !== stableStringify(sectionValue(next, k))) meta.sections[k] = now
+    if (stableStringify(sectionValue(prev, k)) !== stableStringify(sectionValue(next, k))) meta.sections[k] = after(prev.meta?.sections[k])
   }
   for (const [key, day] of Object.entries(next.days)) {
     const p = prev.days[key]
-    if (!p || p.updatedAt !== day.updatedAt) day.updatedAt = now
+    if (!p || p.updatedAt !== day.updatedAt) day.updatedAt = after(p?.updatedAt, meta.tombstones[`day:${key}`])
   }
-  for (const key of Object.keys(prev.days)) if (!next.days[key]) meta.tombstones[`day:${key}`] = now
+  for (const [key, p] of Object.entries(prev.days)) if (!next.days[key]) meta.tombstones[`day:${key}`] = after(p.updatedAt)
   for (const [key, week] of Object.entries(next.weeks)) {
     const p = prev.weeks[key]
     const strip = (w?: WeekLog) => (w ? stableStringify({ ...w, updatedAt: undefined }) : '')
-    if (!p || strip(p) !== strip(week)) week.updatedAt = now
+    if (!p || strip(p) !== strip(week)) week.updatedAt = after(p?.updatedAt, meta.tombstones[`week:${key}`])
   }
-  for (const key of Object.keys(prev.weeks)) if (!next.weeks[key]) meta.tombstones[`week:${key}`] = now
+  for (const [key, p] of Object.entries(prev.weeks)) if (!next.weeks[key]) meta.tombstones[`week:${key}`] = after(p.updatedAt)
   next.meta = meta
   return next
 }
