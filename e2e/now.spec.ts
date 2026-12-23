@@ -174,6 +174,10 @@ test('tapped after midnight it still counts for its own day; twice changes nothi
 
 test('? lists the keys', async ({ page }) => {
   await open(page)
+  await page.getByRole('link', { name: 'Plan', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByText('Press ? on any screen')).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.keyboard.press('?')
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toContainText('Add a block')
   await page.keyboard.press('Escape')

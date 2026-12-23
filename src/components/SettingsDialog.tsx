@@ -36,6 +36,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <section>
           <h3>Look</h3>
           <Choice name="Theme" value={data.settings.theme} onChange={setTheme} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]} />
+          <p className="hint with-keys">Press ? on any screen to see the keyboard shortcuts.</p>
         </section>
         <section>
           <h3>Your data</h3>
