@@ -1,24 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { AppData, Block, DayResult } from '../types'
 import { addDays, blocksOf, endMin, evaluate, habitState, PRODUCTIVE_AT, routineOf, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel } from '../lib/areas'
-import { addDayBlock, applyMove, copyBlocks, editDayBlock, newId, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, switchRoutine, tickEarlier, toggleHabit } from '../lib/dayLogic'
-import { dayTitle, dur, headline, RESULT_TEXT } from '../lib/format'
+import { addDayBlock, applyMove, copyBlocks, editDayBlock, hhmm, newId, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, switchRoutine, tickEarlier, toggleHabit } from '../lib/dayLogic'
+import { dayTitle, dur, headline, RESULT_TEXT, spanLabel } from '../lib/format'
 import { habitStreak } from '../lib/habits'
-import { freeSlot, nowCard } from '../lib/now'
+import { firstClash, freeSlot, gaps, nowCard } from '../lib/now'
+import type { Span } from '../lib/slide'
 import { linkTo } from '../lib/view'
+import { useMouse } from '../hooks/useMouse'
 import { useStore } from '../store/AppStore'
 import { BlockDialog } from '../components/BlockDialog'
 import { BlockRow } from '../components/BlockRow'
 import { CopyDay } from '../components/CopyDay'
+import { DayLine } from '../components/DayLine'
 import { NowCard } from '../components/NowCard'
 import { Cause, Room } from '../components/Room'
 import { Menu, Sheet } from '../components/ui'
 
-export type DayDialog = { kind: 'block'; id?: string } | { kind: 'copy' } | { kind: 'verdict' } | null
+export type DayDialog = { kind: 'block'; id?: string; at?: Span } | { kind: 'copy' } | { kind: 'verdict' } | null
 
 export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date: string; clock: Clock; dialog: DayDialog; setDialog: (d: DayDialog) => void; onCloseDay: (date: string) => void }) {
-  const { data, change } = useStore()
+  const { data, change, notify } = useStore()
+  const asLine = useMouse()
+  // A block being slid on the timeline: counted already, saved when you let go
+  const [sliding, setSliding] = useState<Block | null>(null)
   const [showAll, setShowAll] = useState(false)
   const over = () => (date === clock.date ? (blocksOf(data, date) as Block[]) : []).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
   // Decided when the day opens or you come back to it, so a row never vanishes under your finger
@@ -34,14 +40,23 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
-  const e = evaluate(data, date, clock)
   const day = data.days[date]
+  /** The data as it would be */
+  const tryOut = (fn: (d: AppData) => void) => {
+    const d = { ...data, days: { ...data.days } }
+    if (day) d.days[date] = structuredClone(day)
+    fn(d)
+    return d
+  }
+  const seen = sliding ? tryOut((d) => editDayBlock(d, date, sliding)) : data
+  const e = evaluate(seen, date, clock)
   const { title, small } = headline(e)
   const isToday = e.phase === 'today'
   const markable = e.phase !== 'future' && !e.off
   const live = isToday && !e.closed
 
-  const blocks = [...(blocksOf(data, date) as Block[])].sort((a, b) => startMin(a) - startMin(b))
+  const byStart = (d: AppData) => [...(blocksOf(d, date) as Block[])].sort((a, b) => startMin(a) - startMin(b))
+  const blocks = byStart(data)
   const earlier = live ? blocks.filter((b) => folded.includes(b.id) && endMin(b) <= clock.minutes) : []
   const unticked = earlier.filter((b) => !day?.statuses[b.id]).length
   const shown = showAll ? blocks : blocks.filter((b) => !earlier.includes(b))
@@ -76,9 +91,14 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
     for (const m of moved) editDayBlock(d, date, m)
     if (editing && markable) setMinutes(d, date, b.id, minutes)
   }
+  const quarter = isToday ? Math.ceil(clock.minutes / 15) * 15 : undefined
+  const free = e.phase === 'past' || e.off ? [] : gaps(byStart(seen), quarter)
+  const fixed = Object.keys(day?.statuses ?? {})
+  const clash = asLine && !sliding && !e.off ? firstClash(blocks, fixed) : null
+  const add = (at: Span) => setDialog({ kind: 'block', at })
   const editing = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
   /** A new block starts in the first free time, from now on or from the first block of another day. */
-  const blank = (): Block => ({ id: newId(), ...freeSlot(blocks, isToday ? Math.ceil(clock.minutes / 15) * 15 : blocks.length ? startMin(blocks[0]) : 540), title: '', details: '', category: 'other' })
+  const blank = (): Block => ({ id: newId(), ...(dialog?.kind === 'block' && dialog.at ? { start: hhmm(dialog.at.start), end: hhmm(dialog.at.end) } : freeSlot(blocks, quarter ?? (blocks.length ? startMin(blocks[0]) : 540))), title: '', details: '', category: 'other' })
   const scoreText = e.changed
     ? `${RESULT_TEXT[e.result]}, your call`
     : e.result === 'open'
@@ -184,18 +204,58 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             {canSwitch && !data.templates[routineOf(undefined, date)].length && <a className="link" href={linkTo('plan', date, clock.date)}>Set up a {routineOf(undefined, date)} routine</a>}
           </div>
         )}
-        <ul>
-          {shown.map((b) => (
-            <BlockRow
-              key={b.id}
-              data={data}
-              block={b}
-              onOpen={() => setDialog({ kind: 'block', id: b.id })}
-              mark={markable ? { ...markOf(b), set: setMark(b) } : undefined}
-              now={live && startMin(b) <= clock.minutes && endMin(b) > clock.minutes}
-            />
-          ))}
-        </ul>
+        {asLine && shown.length > 0 && (
+          <DayLine
+            key={`${showAll}${folded.join()}`}
+            data={data}
+            blocks={byStart(seen)}
+            hidden={showAll ? [] : earlier}
+            now={isToday ? clock.minutes : undefined}
+            free={free}
+            sliding={sliding?.id}
+            onSlide={setSliding}
+            onDrop={(b) => change((d) => editDayBlock(d, date, b), `${b.title} ${spanLabel(b.start, b.end)}`)}
+            onOpen={(id) => setDialog({ kind: 'block', id })}
+            onAdd={add}
+            onLocked={(b) => notify(`${day?.statuses[b.id] === 'missed' ? 'Unmark' : 'Untick'} ${b.title} to move it`)}
+            mark={markable ? (b) => ({ ...markOf(b), set: setMark(b) }) : undefined}
+          />
+        )}
+        {clash && (
+          <div className="clash-bar">
+            <p>{clash.second.title} overlaps {clash.first.title}</p>
+            {clash.moved.length > 0 && (
+              <button type="button" className="btn" onClick={() => change((d) => clash.moved.forEach((b) => editDayBlock(d, date, b)), `${clash.moved.length} ${clash.moved.length === 1 ? 'block' : 'blocks'} moved later`)}>
+                Push the rest later
+              </button>
+            )}
+          </div>
+        )}
+        {!asLine && (
+          <ul>
+            {shown.map((b) => {
+              const gap = free.find((g) => g.end === startMin(b))
+              return (
+                <Fragment key={b.id}>
+                  {gap && (
+                    <li className="gap">
+                      <button type="button" className="free" aria-label={`${dur(gap.end - gap.start)} free, ${spanLabel(hhmm(gap.start), hhmm(gap.end))}`} onClick={() => add({ start: gap.start, end: Math.min(gap.end, gap.start + 60) })}>
+                        {dur(gap.end - gap.start)} free
+                      </button>
+                    </li>
+                  )}
+                  <BlockRow
+                    data={data}
+                    block={b}
+                    onOpen={() => setDialog({ kind: 'block', id: b.id })}
+                    mark={markable ? { ...markOf(b), set: setMark(b) } : undefined}
+                    now={live && startMin(b) <= clock.minutes && endMin(b) > clock.minutes}
+                  />
+                </Fragment>
+              )
+            })}
+          </ul>
+        )}
         {markable && blocks.length > 0 &&
           (e.closed ? (
             <p className="hint">Day closed <button type="button" className="link" onClick={() => onCloseDay(date)}>Change it</button></p>
@@ -217,14 +277,11 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
           data={data}
           block={editing ?? blank()}
           others={blocks}
-          fixed={Object.keys(day?.statuses ?? {})}
+          fixed={fixed}
           isNew={!editing}
           balance={e.balance}
           preview={(...block) => {
-            const d = { ...data, days: { ...data.days } }
-            if (day) d.days[date] = structuredClone(day)
-            saveBlock(d, ...block)
-            return evaluate(d, date, clock).balance
+            return evaluate(tryOut((d) => saveBlock(d, ...block)), date, clock).balance
           }}
           mark={markable ? (editing ? markOf(editing) : {}) : undefined}
           onClose={() => setDialog(null)}

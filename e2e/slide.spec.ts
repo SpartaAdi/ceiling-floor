@@ -106,7 +106,7 @@ test('running into the next block moves nothing until you push the rest later', 
   expect(blocks.find((b) => b.title === 'Night Care')).toMatchObject({ start: '21:45', end: '22:15' })
   expect(blocks.find((b) => b.title === 'Reading')).toMatchObject({ start: '22:15', end: '22:45' })
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(row(page, 'Reading')).toContainText('9:30 pm')
+  await expect(row(page, 'Reading')).toContainText('9:30 to 10:00 pm')
 })
 
 test('a new block drops into the gap you tap', async ({ page }) => {
@@ -122,7 +122,7 @@ test('a new block drops into the gap you tap', async ({ page }) => {
   await page.mouse.click((await line.boundingBox())!.x + 150, top + y)
   await times(page, '20:30', '21:00') // no longer than the gap
   await dlg(page).getByRole('button', { name: 'Save' }).click()
-  await expect(row(page, 'Call home')).toContainText('8:30 pm')
+  await expect(row(page, 'Call home')).toContainText('8:30 to 9:00 pm')
 })
 
 test('the routine is arranged the same way', async ({ page }) => {

@@ -24,10 +24,10 @@ test('running late: the rest of the day moves in two taps, with undo', async ({ 
   await expect(page.getByRole('menuitem')).toHaveText(['Start it now', '15m more', '30m more', '1h more'])
   await page.getByRole('menuitem', { name: '30m more' }).click()
   await expect(nowCard(page)).toContainText('Now, 50m left')
-  await expect(row(page, 'Bunny Time')).toContainText('6:30 pm')
+  await expect(row(page, 'Bunny Time')).toContainText('6:30 to 8:00 pm')
   await expect(page.getByRole('status')).toContainText('The rest of today moved')
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(row(page, 'Bunny Time')).toContainText('6:00 pm')
+  await expect(row(page, 'Bunny Time')).toContainText('6:00 to 7:30 pm')
 })
 
 test('late in the evening it offers only what still fits before midnight', async ({ page }) => {

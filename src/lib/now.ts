@@ -3,6 +3,7 @@ import { eveningAt } from '../../supabase/functions/_shared/reminders.ts'
 import { addDays, blocksOf, endMin, evaluate, startMin, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { ensureSnapshot, hhmm, overlap } from './dayLogic'
 import { clockLabel, dur } from './format'
+import type { Span } from './slide'
 
 /** What matters this minute. One message at a time. */
 export type NowCard =
@@ -113,6 +114,50 @@ export function freeSlot(blocks: Block[], from: number): { start: string; end: s
   }
   if (at > 1410) at = now
   return { start: hhmm(at), end: hhmm(Math.min(at + 60, 1440)) }
+}
+
+/** Free time between blocks, from `since` on: a quarter of an hour or more. */
+export function gaps(blocks: Block[], since = 0): Span[] {
+  const out: Span[] = []
+  let free = Infinity
+  for (const b of byStart(blocks)) {
+    const start = Math.max(free, since)
+    if (startMin(b) - start >= 15) out.push({ start, end: startMin(b) })
+    free = Math.max(free === Infinity ? 0 : free, endMin(b))
+  }
+  return out
+}
+
+/** The first two blocks at the same time, and what would move to make room; nothing when the second is marked or there is no room. */
+export function firstClash(blocks: Block[], fixed: string[] = []): { first: Block; second: Block; moved: Block[] } | null {
+  const sorted = byStart(blocks)
+  for (const first of sorted) {
+    const second = sorted.slice(sorted.indexOf(first) + 1).find((b) => overlap(b, first))
+    if (second) return { first, second, moved: (!fixed.includes(second.id) && pushLater(blocks, first, fixed)) || [] }
+  }
+  return null
+}
+
+/** Blocks at the same time stand side by side: which column, of how many. */
+export function columns(blocks: Block[]): Map<string, { at: number; of: number }> {
+  const out = new Map<string, { at: number; of: number }>()
+  let group: Block[] = []
+  let ends: number[] = []
+  const close = () => {
+    for (const b of group) out.get(b.id)!.of = ends.length
+    group = []
+    ends = []
+  }
+  for (const b of byStart(blocks)) {
+    if (ends.every((e) => e <= startMin(b))) close()
+    const free = ends.findIndex((e) => e <= startMin(b))
+    const at = free < 0 ? ends.length : free
+    ends[at] = endMin(b)
+    group.push(b)
+    out.set(b.id, { at, of: 1 })
+  }
+  close()
+  return out
 }
 
 export const overlapping = (blocks: Block[], block: Block): Block | undefined => blocks.find((b) => b.id !== block.id && overlap(b, block))

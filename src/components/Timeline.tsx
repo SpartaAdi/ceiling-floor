@@ -12,7 +12,7 @@ export const spanOf = (b: Pick<Block, 'start' | 'end'>): Span => ({ start: start
 const EDGE = 8
 const REACH = 48
 const REST = 200
-const hour = (h: number) => `${h % 12 || 12} ${h % 24 < 12 ? 'am' : 'pm'}`
+export const hour = (h: number) => `${h % 12 || 12} ${h % 24 < 12 ? 'am' : 'pm'}`
 
 /** Part of a day, one pixel a minute: slide the block to move it, pull an edge to change its length. */
 export function Timeline({ data, title, area, span, others, clash, snap, onChange, onTap }: {

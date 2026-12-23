@@ -75,6 +75,18 @@ test('closing the day on a phone from the notification', async ({ page }) => {
   expect(page.url()).not.toContain('close=')
 })
 
+test('the phone keeps the list, with the free time in it', async ({ page }) => {
+  const d = sample()
+  Object.assign(d.templates.weekday.find((b) => b.title === 'Bunny Time')!, { end: '18:30' })
+  await open(page, d)
+  await expect(page.getByRole('group', { name: 'Timeline' })).toHaveCount(0)
+  const free = page.getByRole('button', { name: '1h free, 6:30 to 7:30 pm' })
+  expect((await free.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await free.tap()
+  await expect(page.getByRole('dialog').getByLabel('Start')).toHaveValue('18:30')
+  await expect(page.getByRole('dialog').getByLabel('End')).toHaveValue('19:30')
+})
+
 for (const path of ['/', '/#/week', '/#/plan']) {
   test(`everything you tap is at least 44px and nothing runs off the side: ${path}`, async ({ page }) => {
     await open(page, sample(), path)

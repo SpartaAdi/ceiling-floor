@@ -11,13 +11,13 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /** The nearest quarter of an hour, or a neighbour's edge when that is closer */
 const near = (v: number, edges: number[]) => [Math.round(v / STEP) * STEP, ...edges].reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a))
 
-/** Where the block goes when the held part is pulled to `at`: the middle moves it, an edge changes its length. */
-export function slide(grip: Grip, at: number, { start, end }: Span, others: Span[]): Span {
+/** Where the block goes when the held part is pulled to `at`: the middle moves it, an edge changes its length. It stays between `lo` and `hi`. */
+export function slide(grip: Grip, at: number, { start, end }: Span, others: Span[], lo = 0, hi = LAST): Span {
   const [starts, ends] = [others.map((o) => o.start), others.map((o) => o.end)]
-  if (grip === 'start') return { start: clamp(near(at, ends), Math.max(0, end - DAY + STEP), Math.min(end, DAY) - STEP), end }
-  if (grip === 'end') return { start, end: clamp(near(at, starts), start + STEP, Math.min(LAST, start + DAY - STEP)) }
+  if (grip === 'start') return { start: clamp(near(at, ends), Math.max(lo, end - DAY + STEP), Math.min(end, DAY) - STEP), end }
+  if (grip === 'end') return { start, end: clamp(near(at, starts), start + STEP, Math.min(hi, start + DAY - STEP)) }
   const len = end - start
-  const to = clamp(near(at, [...ends, ...starts.map((s) => s - len)]), 0, Math.min(DAY - STEP, LAST - len))
+  const to = clamp(near(at, [...ends, ...starts.map((s) => s - len)]), lo, Math.min(DAY - STEP, hi - len))
   return { start: to, end: to + len }
 }
 

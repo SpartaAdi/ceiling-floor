@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Block } from '../../types'
-import { pushLater } from '../now'
+import { columns, firstClash, gaps, pushLater } from '../now'
 import { dropIn, LAST, slide, type Span } from '../slide'
 
 const s = (a: string, b: string): Span => {
@@ -37,6 +37,39 @@ describe('sliding a block', () => {
     expect(slide('end', 5000, s('22:00', '23:00'), [])).toEqual({ start: 1320, end: LAST })
     expect(slide('end', 5000, s('06:00', '07:00'), []).end).toBe(360 + 1425)
     expect(slide('start', 0, { start: 1320, end: 1740 }, []).start).toBe(1740 - 1425)
+  })
+})
+
+describe('the day as a timeline', () => {
+  const day = [block('lunch', '13:30', '14:00'), block('office', '14:00', '17:00'), block('party', '17:00', '20:00'), block('deep', '21:00', '22:00'), block('read', '22:10', '22:30')]
+  it('free time between blocks, a quarter of an hour or more', () => {
+    expect(gaps(day)).toEqual([s('20:00', '21:00')])
+    expect(gaps([block('long', '09:00', '12:00'), block('in', '10:00', '10:30'), block('b', '13:00', '14:00')])).toEqual([s('12:00', '13:00')])
+    expect(gaps([])).toEqual([])
+    // Time that has passed is not free any more
+    expect(gaps(day, 1215)).toEqual([s('20:15', '21:00')])
+    expect(gaps(day, 1250)).toEqual([])
+  })
+  it('an overlap names the block that is in the way and what would move', () => {
+    expect(firstClash(day)).toBeNull()
+    const longer = day.map((b) => (b.id === 'party' ? { ...b, end: '21:30' } : b))
+    expect(firstClash(longer)).toMatchObject({ first: { id: 'party' }, second: { id: 'deep' }, moved: [{ id: 'deep', start: '21:30', end: '22:30' }, { id: 'read', start: '22:30', end: '22:50' }] })
+    // Dropped into the middle of a long one: it goes after that one
+    expect(firstClash([...day.slice(0, 3), block('call', '15:00', '15:30')])).toMatchObject({ first: { id: 'office' }, second: { id: 'call' }, moved: [{ id: 'call', start: '17:00' }, { id: 'party', start: '17:30' }] })
+    // Nothing to offer when it is ticked, or there is no room before midnight
+    expect(firstClash(longer, ['deep'])).toMatchObject({ second: { id: 'deep' }, moved: [] })
+    expect(firstClash([block('a', '20:00', '23:00'), block('b', '22:00', '23:45')])).toMatchObject({ second: { id: 'b' }, moved: [] })
+  })
+  it('blocks at the same time stand side by side', () => {
+    const c = columns([block('a', '09:00', '12:00'), block('b', '10:00', '11:00'), block('c', '11:00', '12:30'), block('d', '12:30', '13:00')])
+    expect([...c]).toEqual([['a', { at: 0, of: 2 }], ['b', { at: 1, of: 2 }], ['c', { at: 1, of: 2 }], ['d', { at: 0, of: 1 }]])
+  })
+  it('never slides above the first hour shown', () => {
+    expect(slide('move', 700, s('14:00', '15:00'), [], 780)).toEqual(s('13:00', '14:00'))
+    expect(slide('start', 700, s('14:00', '15:00'), [], 780)).toEqual(s('13:00', '15:00'))
+    // nor past midnight, when the timeline ends there
+    expect(slide('move', 1435, s('14:00', '15:00'), [], 0, 1440)).toEqual({ start: 1380, end: 1440 })
+    expect(slide('end', 1500, s('22:00', '23:00'), [], 0, 1440)).toEqual({ start: 1320, end: 1440 })
   })
 })
 
