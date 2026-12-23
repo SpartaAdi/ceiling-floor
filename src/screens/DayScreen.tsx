@@ -154,7 +154,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
         </div>
         {earlier.length > 0 && (
           <div className="fold">
-            <span>{earlier.length} earlier {earlier.length === 1 ? 'block' : 'blocks'}, {unticked ? `${unticked} not ticked` : 'all marked'}</span>
+            <span>{earlier.length} earlier, {unticked ? `${unticked} not ticked` : 'all marked'}</span>
             {unticked > 0 && (
               <button
                 type="button"

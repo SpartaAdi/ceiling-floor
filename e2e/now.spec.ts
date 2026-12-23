@@ -44,14 +44,14 @@ test('late in the evening it offers only what still fits before midnight', async
 
 test('earlier blocks fold into one line; one tap ticks them', async ({ page }) => {
   await open(page)
-  await expect(page.getByText('8 earlier blocks, 8 not ticked')).toBeVisible()
+  await expect(page.getByText('8 earlier, 8 not ticked')).toBeVisible()
   await expect(row(page, 'Office')).toHaveCount(0)
   await unfold(page)
   await row(page, 'Gym').getByRole('button', { name: /^Gym, / }).click()
   await page.getByRole('dialog').getByRole('radio', { name: 'Missed' }).check()
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
   await expect(row(page, 'Gym')).toBeVisible() // stays put while you tick
-  await expect(page.getByText('8 earlier blocks, 7 not ticked')).toBeVisible()
+  await expect(page.getByText('8 earlier, 7 not ticked')).toBeVisible()
   await page.getByRole('button', { name: 'All done' }).click()
   await expect(page.getByRole('status')).toContainText('7 blocks done')
   await expect(page.getByRole('button', { name: 'All done' })).toHaveCount(0)
@@ -70,7 +70,7 @@ test('coming back to the page folds what is over by then', async ({ page }) => {
   await expect(row(page, 'Cardio & Dinner')).toBeVisible() // not while you are looking
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(row(page, 'Cardio & Dinner')).toHaveCount(0)
-  await expect(page.getByText('9 earlier blocks, 9 not ticked')).toBeVisible()
+  await expect(page.getByText('9 earlier, 9 not ticked')).toBeVisible()
 })
 
 test('in the evening closing the day comes first; afterwards it shows tomorrow', async ({ page }) => {
