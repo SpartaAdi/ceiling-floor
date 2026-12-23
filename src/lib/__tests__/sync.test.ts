@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AppData, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
-import { setDayOff, setDayResult, touchDay } from '../dayLogic'
+import { addDays } from '../../../supabase/functions/_shared/rules.ts'
+import { closeDay, removeDayBlock, setDayOff, setDayResult, setMinutes, toggleHabit, touchDay } from '../dayLogic'
 import { applyUndo, undoPatch } from '../undo'
 import { normalize } from '../../services/storageService'
 import { MON, TUE, WED, fresh, logDay } from './helpers'
@@ -123,6 +124,67 @@ describe('mergeData', () => {
     const ab = mergeData(mac.data, phone.data)
     expect(sameSynced(mergeData(ab, phone.data), ab)).toBe(true)
     expect(sameSynced(ab, mergeData(phone.data, mac.data))).toBe(true)
+  })
+})
+
+describe('the same day on two devices, before they caught up with each other', () => {
+  const pair = (setup: (d: AppData) => void = () => {}) => {
+    const mac = device()
+    mac.edit(setup, 100)
+    const phone = device(structuredClone(mac.data))
+    /** Both ways round, and they agree */
+    const both = () => {
+      const m = mergeData(mac.data, phone.data)
+      expect(sameSynced(m, mergeData(phone.data, mac.data))).toBe(true)
+      expect(sameSynced(mergeData(phone.data, m), m)).toBe(true)
+      return m.days[MON]
+    }
+    return { mac, phone, both }
+  }
+  const id = (title: string) => fresh().templates.weekday.find((b) => b.title === title)!.id
+
+  it('ticks from both are kept', () => {
+    const { mac, phone, both } = pair()
+    mac.edit((d) => setMinutes(d, MON, id('Gym'), 60), 200)
+    phone.edit((d) => toggleHabit(d, MON, 'meds'), 300) // has not seen the Mac's tick
+    phone.edit((d) => setMinutes(d, MON, id('Reading'), null), 310)
+    expect(both()).toMatchObject({ statuses: { [id('Gym')]: 'completed', [id('Reading')]: 'missed' }, minutes: { [id('Gym')]: 60 }, habits: { meds: true } })
+  })
+  it('a habit ticked on the phone never reopens a day closed on the Mac', () => {
+    for (const setup of [() => {}, (d: AppData) => toggleHabit(d, MON, 'brush')]) {
+      const { mac, phone, both } = pair(setup)
+      mac.edit((d) => closeDay(d, MON, { minutes: { [id('Gym')]: 0 }, habits: ['brush'] }), 200)
+      phone.edit((d) => toggleHabit(d, MON, 'meds'), 300)
+      phone.edit((d) => setMinutes(d, MON, id('Reading'), 15), 310)
+      const day = both()
+      expect(day).toMatchObject({ confirmed: true, habits: { brush: true, meds: true }, minutes: { [id('Reading')]: 15 } })
+      expect(day.draft).toBeUndefined()
+      expect(day.statuses[id('Gym')]).toBe('missed')
+      expect(Object.keys(day.statuses)).toHaveLength(13)
+    }
+  })
+  it('a plan changed on one and a tick on the other both count', () => {
+    const { mac, phone, both } = pair((d) => setMinutes(d, MON, id('Gym'), 60))
+    mac.edit((d) => removeDayBlock(d, MON, id('Reading')), 200)
+    phone.edit((d) => setMinutes(d, MON, id('Reading'), 30), 300)
+    phone.edit((d) => setMinutes(d, MON, id('Gym'), undefined), 310) // taken back
+    const day = both()
+    expect(day.blocks.map((b) => b.title)).not.toContain('Reading')
+    expect(day.statuses).toEqual({})
+    expect(day.minutes).toBeUndefined()
+  })
+  it('the same block marked on both: the newest wins', () => {
+    const { mac, phone, both } = pair()
+    phone.edit((d) => setMinutes(d, MON, id('Gym'), null), 200)
+    mac.edit((d) => setMinutes(d, MON, id('Gym'), 60), 300)
+    expect(both().statuses[id('Gym')]).toBe('completed')
+  })
+  it('remembers this only for the last two weeks of days, so the data stays small', () => {
+    const mac = device()
+    for (let i = 0; i < 20; i++) mac.edit((d) => toggleHabit(d, addDays(MON, i), 'meds'))
+    expect(Object.values(mac.data.days).filter((d) => d.edits)).toHaveLength(14)
+    expect(mac.data.days[MON].edits).toBeUndefined()
+    expect(mac.data.days[MON].habits.meds).toBe(true)
   })
 })
 

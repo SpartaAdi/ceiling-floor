@@ -1,5 +1,5 @@
-import type { AppData, Habit } from '../types'
-import { addDays, evaluate, keepRate, weekSummary, type Clock, type WeekSummary } from '../../supabase/functions/_shared/rules.ts'
+import type { AppData, Block, Habit } from '../types'
+import { addDays, areaOf, blocksOf, doneMinutes, evaluate, keepRate, weekSummary, type Clock, type WeekSummary } from '../../supabase/functions/_shared/rules.ts'
 import { habitTally } from './habits'
 
 export { oneThing, weekSummary } from '../../supabase/functions/_shared/rules.ts'
@@ -58,4 +58,34 @@ export function blockSlipping(data: AppData, clock: Clock): { title: string; kep
       .filter((x) => x.of >= 5 && x.kept / x.of < 0.4)
       .sort((a, b) => a.kept / a.of - b.kept / b.of)[0] ?? null
   )
+}
+
+export interface TimePart {
+  area: string | null
+  /** The largest block outside your areas, such as Office */
+  title?: string
+  minutes: number
+}
+
+/** Where the time went on an average closed day of this week. */
+export function timeSplit(data: AppData, start: string, clock: Clock): TimePart[] {
+  const days = weekSummary(data, start, clock).days.filter((e) => e.closed && e.balance)
+  const areas: Record<string, number> = {}
+  const others: Record<string, number> = {}
+  for (const e of days)
+    for (const b of blocksOf(data, e.date) as Block[]) {
+      const m = doneMinutes(data.days[e.date], b)
+      const id = areaOf(data.settings, b.category, e.date)
+      if (id) areas[id] = (areas[id] ?? 0) + m
+      else others[b.title] = (others[b.title] ?? 0) + m
+    }
+  const [big] = Object.entries(others).sort((a, b) => b[1] - a[1])
+  const rest = Object.values(others).reduce((a, m) => a + m, 0) - (big?.[1] ?? 0)
+  return [
+    ...(data.settings.lifeAreas ?? []).map((a) => ({ area: a.id, minutes: areas[a.id] ?? 0 })),
+    ...(big ? [{ area: null, title: big[0], minutes: big[1] }] : []),
+    { area: null, minutes: rest },
+  ]
+    .map((p) => ({ ...p, minutes: Math.round(p.minutes / days.length) }))
+    .filter((p) => p.minutes > 0)
 }

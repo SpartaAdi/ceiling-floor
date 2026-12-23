@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '../../../supabase/functions/_shared/rules.ts'
 import { closeDay, toggleHabit } from '../dayLogic'
-import { blockSlipping, habitsSlipping, oneThing, trend, weekSummary } from '../week'
+import { blockSlipping, habitsSlipping, oneThing, timeSplit, trend, weekSummary } from '../week'
 import { FRI, MON, SUN, THU, TUE, WED, fresh, idOf, logDay } from './helpers'
 import type { AppData } from '../../types'
 
@@ -160,5 +160,31 @@ describe('a block you keep skipping', () => {
     d.templates.weekday = d.templates.weekday.filter((b) => b.title !== 'Reading')
     d.templates.weekend = d.templates.weekend.filter((b) => b.title !== 'Reading')
     expect(blockSlipping(d, now)).toBeNull()
+  })
+})
+
+describe('where the time went', () => {
+  it('an average closed day, areas first, then the biggest other block by name', () => {
+    const d = fresh()
+    familyDay(d, MON, 90)
+    familyDay(d, TUE, 150)
+    logDay(d, WED, {}, [])
+    d.days[WED].confirmed = undefined // still open: not counted
+    d.days[WED].draft = true
+    const split = timeSplit(d, MON, now)
+    expect(split.slice(0, 3).map((p) => p.area)).toEqual(d.settings.lifeAreas!.slice(0, 3).map((a) => a.id))
+    expect(split.find((p) => p.area === 'family')).toEqual({ area: 'family', minutes: 120 })
+    expect(split[3]).toEqual({ area: null, title: 'Office', minutes: 360 })
+    expect(split[4]).toMatchObject({ area: null, minutes: expect.any(Number) })
+    expect(split[4].title).toBeUndefined()
+    expect(split).toHaveLength(5)
+  })
+  it('leaves out what got no time, and is empty without a closed day', () => {
+    const d = fresh()
+    logDay(d, MON, { 'Bunny Time': 0, Office: 0 })
+    const split = timeSplit(d, MON, now)
+    expect(split.map((p) => p.area)).not.toContain('family')
+    expect(split.map((p) => p.title)).not.toContain('Office')
+    expect(timeSplit(fresh(), MON, now)).toEqual([])
   })
 })

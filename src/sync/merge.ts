@@ -3,6 +3,8 @@ import type { AppData, DayLog, Settings, SyncMeta, WeekLog } from '../types'
 /**
  * Cross-device merge, last-write-wins:
  *  • days and weeks merge one by one (newest `updatedAt` wins)
+ *  • within a recent day, each tick and the plan merge on their own, so a phone
+ *    that has not caught up yet never wipes what the Mac logged
  *  • templates, habits, goals and settings merge as whole sections
  *  • deletions are remembered as tombstones so they don't come back
  *  • theme stays per device
@@ -30,6 +32,75 @@ export function stableStringify(v: unknown): string {
     .join(',')}}`
 }
 
+/** Days that remember their edits one by one; older ones are settled on every device. */
+const RECENT_DAYS = 14
+type Marks = Pick<DayLog, 'statuses' | 'minutes' | 'habits'>
+
+const markKeys = (d?: Marks) => (d ? [...Object.keys(d.statuses ?? {}).map((id) => `m:${id}`), ...Object.keys(d.habits ?? {}).map((id) => `h:${id}`)] : [])
+const markOf = (d: Marks | undefined, key: string) => {
+  const id = key.slice(2)
+  return key[0] === 'h' ? !!d?.habits?.[id] : `${d?.statuses?.[id]} ${d?.minutes?.[id]}`
+}
+function copyMark(from: DayLog, to: DayLog, key: string) {
+  const id = key.slice(2)
+  for (const k of key[0] === 'h' ? (['habits'] as const) : (['statuses', 'minutes'] as const)) {
+    const v = from[k]?.[id]
+    if (v === undefined) delete to[k]?.[id]
+    else Object.assign((to[k] ??= {}), { [id]: v })
+  }
+}
+
+/** Everything about a day except its ticks: blocks, day off, verdict, closed. */
+function planOf({ statuses: _s, minutes: _m, habits: _h, updatedAt: _u, edits: _e, ...plan }: DayLog) {
+  return plan
+}
+/** Taking over the usual routine is not a choice of yours; anything else about the plan is. */
+function planChanged(p: DayLog | undefined, day: DayLog) {
+  const bare = (d: DayLog) => {
+    const { date: _date, draft: _draft, ...plan } = planOf(d)
+    return !day.custom && !p?.blocks.length ? { ...plan, blocks: undefined, template: undefined } : plan
+  }
+  return stableStringify(p ? bare(p) : {}) !== stableStringify(bare(day))
+}
+
+function stampDay(p: DayLog | undefined, day: DayLog) {
+  const edits = { ...(p ?? day).edits }
+  for (const key of new Set([...markKeys(p), ...markKeys(day)])) if (markOf(p, key) !== markOf(day, key)) edits[key] = day.updatedAt
+  if (planChanged(p, day)) edits.plan = day.updatedAt
+  day.edits = edits
+}
+
+function mergeDay(newer: DayLog, older: DayLog): DayLog {
+  if (!newer.edits || !older.edits) return newer
+  const edits = { ...newer.edits }
+  let out = structuredClone(newer)
+  for (const [key, t] of Object.entries(older.edits)) {
+    if (t <= (edits[key] ?? 0)) continue
+    edits[key] = t
+    if (key === 'plan') out = { ...structuredClone(planOf(older)), statuses: out.statuses, habits: out.habits, updatedAt: out.updatedAt, ...(out.minutes ? { minutes: out.minutes } : {}) }
+    else copyMark(older, out, key)
+  }
+  // A day with only habits ticked has no blocks of its own yet
+  if (!out.blocks.length && !out.custom) {
+    const full = [newer, older].find((d) => d.blocks.length)
+    if (full) Object.assign(out, { blocks: structuredClone(full.blocks), template: full.template })
+  }
+  if (out.blocks.length || out.custom)
+    for (const key of Object.keys(edits)) if (key.startsWith('m:') && !out.blocks.some((b) => b.id === key.slice(2))) copyMark({ ...out, statuses: {}, minutes: {} }, out, key)
+  if (out.minutes && !Object.keys(out.minutes).length) delete out.minutes
+  return { ...out, edits }
+}
+
+/** Only the latest days keep their edit times. Depends on the data alone, so every device agrees. */
+function trimEdits(days: AppData['days']) {
+  for (const key of Object.keys(days).sort().reverse().slice(RECENT_DAYS)) {
+    if (!days[key].edits) continue
+    const { edits: _edits, ...day } = days[key]
+    days[key] = day
+  }
+  return days
+}
+
 const emptyMeta = (): SyncMeta => ({ sections: {}, tombstones: {} })
 
 /**
@@ -49,8 +120,11 @@ export function stampChanges(prev: AppData, next: AppData, now: number): AppData
   }
   for (const [key, day] of Object.entries(next.days)) {
     const p = prev.days[key]
-    if (!p || p.updatedAt !== day.updatedAt) day.updatedAt = after(p?.updatedAt, meta.tombstones[`day:${key}`])
+    if (p && p.updatedAt === day.updatedAt) continue
+    day.updatedAt = after(p?.updatedAt, meta.tombstones[`day:${key}`])
+    stampDay(p, day)
   }
+  trimEdits(next.days)
   for (const [key, p] of Object.entries(prev.days)) if (!next.days[key]) meta.tombstones[`day:${key}`] = after(p.updatedAt)
   for (const [key, week] of Object.entries(next.weeks)) {
     const p = prev.weeks[key]
@@ -67,12 +141,13 @@ function mergeMap<T extends { updatedAt?: number }>(
   b: Record<string, T>,
   prefix: string,
   tomb: Record<string, number>,
+  both: (newer: T, older: T) => T = (newer) => newer,
 ): Record<string, T> {
   const out: Record<string, T> = {}
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     const x = a[key]
     const y = b[key]
-    const pick = !x ? y : !y ? x : (y.updatedAt ?? 0) > (x.updatedAt ?? 0) ? y : x
+    const pick = !x ? y : !y ? x : (y.updatedAt ?? 0) > (x.updatedAt ?? 0) ? both(y, x) : both(x, y)
     const dead = tomb[`${prefix}:${key}`]
     if (dead !== undefined && dead >= (pick.updatedAt ?? 0)) continue
     out[key] = pick
@@ -106,7 +181,7 @@ export function mergeData(local: AppData, remote: AppData): AppData {
     mealPlan: pickSection('mealPlan'),
     myFoods: pickSection('myFoods'),
     settings: { ...settings, theme: local.settings.theme, demoLoaded: local.settings.demoLoaded },
-    days: mergeMap<DayLog>(local.days, remote.days, 'day', tombstones),
+    days: trimEdits(mergeMap<DayLog>(local.days, remote.days, 'day', tombstones, mergeDay)),
     weeks: mergeMap<WeekLog>(local.weeks, remote.weeks, 'week', tombstones),
     meta: { sections, tombstones },
   }
