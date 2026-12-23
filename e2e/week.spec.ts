@@ -33,8 +33,13 @@ test('the week answers: how is it going, better or worse, and where', async ({ p
   expect(errors).toEqual([])
 })
 
-test('with one week of data it says so instead of inventing a trend', async ({ page }) => {
+test('with one week of data it says so instead of inventing a trend, and shows where the time went', async ({ page }) => {
   await open(page, sample(), '/#/week')
+  await expect(page.getByRole('navigation', { name: 'Week', exact: true })).toContainText('14 to 20 December')
+  await expect(page.getByRole('link', { name: /^Sat 19/ })).toContainText('Planned')
+  const went = page.getByRole('region', { name: 'Where your time went' })
+  await expect(went).toContainText('An average closed day')
+  await expect(went.getByRole('listitem').filter({ hasText: 'Office' })).toContainText('6h')
   await expect(h1(page)).toHaveText('Not enough days yet')
   await expect(page.getByText(/Slipping|Improving/)).toHaveCount(0)
 })
@@ -43,6 +48,11 @@ test('an empty week is calm', async ({ page }) => {
   await open(page, createDefaultData(), '/#/week')
   await expect(h1(page)).toHaveText('Not enough days yet')
   await expect(page.getByText('NaN')).toHaveCount(0)
+  await expect(page.getByText('Where your time went')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Earlier week' }).click()
+  await expect(page.getByRole('navigation', { name: 'Week', exact: true })).toContainText('7 to 13 December')
+  await page.getByRole('link', { name: 'This week' }).click()
+  await expect(page.getByRole('navigation', { name: 'Week', exact: true })).toContainText('14 to 20 December')
 })
 
 test('a block you keep skipping gets a suggestion', async ({ page }) => {

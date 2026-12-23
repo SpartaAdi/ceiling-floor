@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Block, DayResult } from '../types'
-import { addDays, blocksOf, endMin, evaluate, habitState, PRODUCTIVE_AT, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
+import { addDays, blocksOf, endMin, evaluate, habitState, PRODUCTIVE_AT, routineOf, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel } from '../lib/areas'
-import { addDayBlock, applyMove, copyBlocks, editDayBlock, newId, hhmm, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit } from '../lib/dayLogic'
+import { addDayBlock, applyMove, copyBlocks, editDayBlock, newId, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, switchRoutine, tickEarlier, toggleHabit } from '../lib/dayLogic'
 import { dayTitle, dur, headline, RESULT_TEXT } from '../lib/format'
 import { habitStreak } from '../lib/habits'
+import { freeSlot, nowCard } from '../lib/now'
+import { linkTo } from '../lib/view'
 import { useStore } from '../store/AppStore'
 import { BlockDialog } from '../components/BlockDialog'
 import { BlockRow } from '../components/BlockRow'
 import { CopyDay } from '../components/CopyDay'
+import { NowCard } from '../components/NowCard'
 import { Cause, Room } from '../components/Room'
 import { Menu, Sheet } from '../components/ui'
 
@@ -17,8 +20,19 @@ export type DayDialog = { kind: 'block'; id?: string } | { kind: 'copy' } | { ki
 export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date: string; clock: Clock; dialog: DayDialog; setDialog: (d: DayDialog) => void; onCloseDay: (date: string) => void }) {
   const { data, change } = useStore()
   const [showAll, setShowAll] = useState(false)
-  // Decided when the day opens, so a row never vanishes under your finger
-  const [folded] = useState(() => (blocksOf(data, date) as Block[]).filter((b) => endMin(b) <= clock.minutes && data.days[date]?.statuses[b.id]).map((b) => b.id))
+  const over = () => (blocksOf(data, date) as Block[]).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
+  // Decided when the day opens or you come back to it, so a row never vanishes under your finger
+  const [folded, setFolded] = useState(over)
+  const refold = useRef(() => {})
+  refold.current = () => {
+    setFolded(over())
+    setShowAll(false)
+  }
+  useEffect(() => {
+    const on = () => document.visibilityState === 'visible' && refold.current()
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
   const e = evaluate(data, date, clock)
   const day = data.days[date]
   const { title, small } = headline(e)
@@ -27,11 +41,25 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const live = isToday && !e.closed
 
   const blocks = [...(blocksOf(data, date) as Block[])].sort((a, b) => startMin(a) - startMin(b))
-  const earlier = live && !showAll ? blocks.filter((b) => folded.includes(b.id) && day?.statuses[b.id]) : []
-  const shown = blocks.filter((b) => !earlier.includes(b))
-  const move = e.off ? null : suggestMove(data, date, clock)
+  const earlier = live ? blocks.filter((b) => folded.includes(b.id)) : []
+  const unticked = earlier.filter((b) => !day?.statuses[b.id]).length
+  const shown = showAll ? blocks : blocks.filter((b) => !earlier.includes(b))
+  const move = e.off || e.balance?.ok ? null : suggestMove(data, date, clock)
+  const card = isToday ? nowCard(data, clock) : null
+  const other = routineOf(day, date) === 'weekday' ? 'weekend' : 'weekday'
+  const canSwitch = e.phase !== 'past' && !e.closed && data.templates[other].length > 0
   const habits = data.habits.map((h) => ({ h, state: habitState(data, h, date), on: !!day?.habits[h.id] })).filter((x) => x.state !== 'rest' || x.on)
   const due = habits.filter((x) => x.state === 'due')
+  const anyDay = habits.filter((x) => x.state !== 'due')
+  const chip = ({ h, on }: (typeof habits)[number]) => {
+    const run = habitStreak(data, h, date)
+    return (
+      <button key={h.id} type="button" aria-pressed={on} onClick={() => change((d) => toggleHabit(d, date, h.id))}>
+        {h.label}
+        {run.n > 1 && <small title={`${run.n} ${run.unit}s in a row`}>{run.n}</small>}
+      </button>
+    )
+  }
 
   const yesterday = addDays(clock.date, -1)
   const y = evaluate(data, yesterday, clock)
@@ -42,25 +70,33 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const markOf = (b: Block) => ({ status: day?.statuses[b.id], minutes: day?.minutes?.[b.id] })
 
   const editing = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
-  /** A new block starts after the current hour, or right after the last block on another day. */
-  const blank = (): Block => {
-    const from = isToday ? Math.min(Math.ceil(clock.minutes / 15) * 15, 1380) : Math.min(blocks.length ? endMin(blocks[blocks.length - 1]) : 540, 1380)
-    return { id: newId(), start: hhmm(from), end: hhmm(Math.min(from + 60, 1440)), title: '', details: '', category: 'other' }
-  }
+  /** A new block starts in the first free time, from now on or from the first block of another day. */
+  const blank = (): Block => ({ id: newId(), ...freeSlot(blocks, isToday ? Math.ceil(clock.minutes / 15) * 15 : blocks.length ? startMin(blocks[0]) : 540), title: '', details: '', category: 'other' })
   const scoreText = e.changed
     ? `${RESULT_TEXT[e.result]}, your call`
     : e.result === 'open'
-      ? `${e.score} of 100, productive at ${PRODUCTIVE_AT}`
+      ? e.score ? `${e.score} of ${PRODUCTIVE_AT} to a productive day` : 'Nothing ticked yet'
       : `${RESULT_TEXT[e.result]}, ${e.score} of 100`
 
   return (
-    <div className="two">
+    <div className="two day">
+      {(forgotten || card) && (
+        <div className="first">
+          {forgotten && (
+            <div className="late">
+              <span>Yesterday is still open</span>
+              <button type="button" className="btn quiet" onClick={() => onCloseDay(yesterday)}>Close yesterday</button>
+            </div>
+          )}
+          {card && <NowCard card={card} clock={clock} onCloseDay={() => onCloseDay(date)} />}
+        </div>
+      )}
       <div className="left">
         <Room
           data={data}
           title={title}
           small={small}
-          {...(e.balance && e.result !== 'missed' ? { ranges: e.ranges, use: e.use, done: e.phase === 'future' ? e.use : e.done } : {})}
+          {...(e.balance && e.result !== 'missed' ? { ranges: e.ranges, use: e.use, done: e.phase === 'future' ? {} : e.done } : {})}
           footer={
             e.off ? (
               <>
@@ -77,7 +113,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
         >
           {!e.off && (
             <>
-              {e.result === 'missed' ? <p>Nothing was marked as done</p> : e.balance ? <p><Cause data={data} balance={e.balance} /></p> : !blocks.length && <p>Copy an earlier day, or add your first block</p>}
+              {e.result === 'missed' ? <p>Nothing was marked as done</p> : e.balance ? <p><Cause data={data} balance={e.balance} /></p> : !blocks.length && <p>Fill it in one tap, or leave it free</p>}
               {e.phase === 'future' ? e.balance && <p>This is the plan</p> : e.result !== 'none' && (
                 <button type="button" className="verdict" onClick={() => setDialog({ kind: 'verdict' })}>{scoreText}</button>
               )}
@@ -90,28 +126,18 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
               <h2>Habits</h2>
               <span>{due.filter((x) => x.on).length} of {due.length}</span>
             </div>
-            <div className="chips">
-              {habits.map(({ h, on }) => {
-                const run = habitStreak(data, h, date)
-                return (
-                  <button key={h.id} type="button" aria-pressed={on} onClick={() => change((d) => toggleHabit(d, date, h.id))}>
-                    {h.label}
-                    {run.n > 1 && <small title={`${run.n} ${run.unit}s in a row`}>{run.n}</small>}
-                  </button>
-                )
-              })}
-            </div>
+            <div className="chips" role="group" aria-label={isToday ? 'Today’s habits' : 'Habits'}>{due.map(chip)}</div>
+            {anyDay.length > 0 && (
+              <>
+                <h3>Any day this week</h3>
+                <div className="chips" role="group" aria-label="Any day this week">{anyDay.map(chip)}</div>
+              </>
+            )}
           </section>
         )}
       </div>
 
       <section className="timeline">
-        {forgotten && (
-          <div className="late">
-            <span>Yesterday is still open</span>
-            <button type="button" className="btn quiet" onClick={() => onCloseDay(yesterday)}>Close yesterday</button>
-          </div>
-        )}
         <div className="head">
           <h2>{dayTitle(date, clock.date)}</h2>
           <div className="tools">
@@ -119,13 +145,37 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             <button type="button" className="btn quiet" onClick={() => setDialog({ kind: 'block' })}>Add a block</button>
             <Menu
               items={[
+                ...(canSwitch ? [[`Use the ${other} routine`, () => change((d) => switchRoutine(d, date), `This day uses the ${other} routine`)] as [string, () => void]] : []),
                 ...(day?.blocks.length || day?.custom ? [['Back to routine', () => change((d) => resetDayToRoutine(d, date), 'Back to your routine')] as [string, () => void]] : []),
                 e.off ? ['Count this day', () => change((d) => setDayOff(d, date, false))] : ['Day off', () => change((d) => setDayOff(d, date, true), 'Marked as a day off')],
               ]}
             />
           </div>
         </div>
-        {earlier.length > 0 && <button type="button" className="fold" onClick={() => setShowAll(true)}>{earlier.length} earlier {earlier.length === 1 ? 'block' : 'blocks'} marked. Show</button>}
+        {earlier.length > 0 && (
+          <div className="fold">
+            <span>{earlier.length} earlier {earlier.length === 1 ? 'block' : 'blocks'}, {unticked ? `${unticked} not ticked` : 'all marked'}</span>
+            {unticked > 0 && (
+              <button
+                type="button"
+                className="btn quiet"
+                onClick={() => {
+                  const n = e.open.length
+                  change((d) => void tickEarlier(d, date, clock), `${n} ${n === 1 ? 'block' : 'blocks'} done`)
+                }}
+              >
+                All done
+              </button>
+            )}
+            <button type="button" className="link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide' : 'Show'}</button>
+          </div>
+        )}
+        {!blocks.length && !e.off && e.phase !== 'past' && (
+          <div className="empty">
+            {canSwitch && <button type="button" className="btn big" onClick={() => change((d) => switchRoutine(d, date), `This day uses the ${other} routine`)}>Use my {other} routine</button>}
+            {canSwitch && !data.templates[routineOf(undefined, date)].length && <a className="link" href={linkTo('plan', date, clock.date)}>Set up a {routineOf(undefined, date)} routine</a>}
+          </div>
+        )}
         <ul>
           {shown.map((b) => (
             <BlockRow
@@ -134,7 +184,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
               block={b}
               onOpen={() => setDialog({ kind: 'block', id: b.id })}
               mark={markable ? { ...markOf(b), set: setMark(b) } : undefined}
-              now={live && startMin(b) <= clock.minutes && endMin(b) > clock.minutes ? clock.minutes : undefined}
+              now={live && startMin(b) <= clock.minutes && endMin(b) > clock.minutes}
             />
           ))}
         </ul>
@@ -143,8 +193,12 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             <p className="hint">Day closed <button type="button" className="link" onClick={() => onCloseDay(date)}>Change it</button></p>
           ) : (
             <>
-              <button type="button" className="btn big" onClick={() => onCloseDay(date)}>Close the day</button>
-              <p className="hint">{e.open.length > 0 && `${e.open.length} not ticked yet. `}Everything starts as done. Change only what was different.</p>
+              {card?.kind !== 'close' && (
+                <>
+                  <button type="button" className={`btn big ${isToday ? 'quiet' : ''}`} onClick={() => onCloseDay(date)}>Close the day</button>
+                  <p className="hint">Everything starts as done. Change only what was different.</p>
+                </>
+              )}
             </>
           ))}
       </section>
@@ -154,6 +208,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
           key={dialog.id ?? 'new'}
           data={data}
           block={editing ?? blank()}
+          others={blocks}
           isNew={!editing}
           mark={markable ? (editing ? markOf(editing) : {}) : undefined}
           onClose={() => setDialog(null)}

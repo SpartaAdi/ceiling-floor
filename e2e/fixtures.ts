@@ -48,3 +48,6 @@ export const row = (page: Page, title: string) => page.getByRole('listitem').fil
 export const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 export const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+/** Earlier blocks are folded when the day opens. */
+export const unfold = (page: Page) => page.getByRole('button', { name: 'Show', exact: true }).click()
+export const nowCard = (page: Page) => page.getByRole('region', { name: 'Right now' })

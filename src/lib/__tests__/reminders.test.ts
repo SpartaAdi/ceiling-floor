@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { eveningAt, localNow, planNotes, previewNote, type Note, type Sent } from '../../../supabase/functions/_shared/reminders.ts'
-import { addDays, blocksOf } from '../../../supabase/functions/_shared/rules.ts'
+import { addDays, blocksOf, evaluate } from '../../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../../types'
 import { closeDay, setDayOff, setMinutes, toggleHabit } from '../dayLogic'
 import { FRI, MON, SUN, THU, TUE, WED, fresh, idOf, logDay } from './helpers'
@@ -172,6 +172,14 @@ describe('balance nudge', () => {
     const notes = run(d, MON, [], 8 * 60 + 30)
     expect(notes).toHaveLength(1)
     expect(notes[0]).toMatchObject({ title: 'Body & Mind passed its ceiling', body: 'Move 30m from Cardio & Dinner to Family & Rest to fix the day.', url: '/' })
+  })
+  it('silent while the day is still balanced: then there is nothing to fix', () => {
+    const d = only(base(), 'nudge')
+    setMinutes(d, MON, blocksOf(d, MON).find((b) => b.title === 'Gym')!.id, 120)
+    setMinutes(d, MON, idOf(d, MON, 'Yoga & Mind'), 75)
+    expect(evaluate(d, MON, at(MON, '09:00')).balance!.ok).toBe(true)
+    expect(evaluate(d, MON, at(MON, '09:00')).done.fitness).toBeGreaterThan(evaluate(d, MON, at(MON, '09:00')).ranges.fitness.ceiling)
+    expect(run(d, MON, [], 540)).toEqual([])
   })
   it('silent when nothing left today can fix it, and not two days running', () => {
     const over = (d: AppData, date: string) => setMinutes(d, date, blocksOf(d, date).find((b) => b.title === 'Gym')!.id, 240)

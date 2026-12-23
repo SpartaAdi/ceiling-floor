@@ -1,5 +1,5 @@
 import type { AppData, Block } from '../types'
-import { areaOf, blockLen, endMin } from '../../supabase/functions/_shared/rules.ts'
+import { areaOf, blockLen } from '../../supabase/functions/_shared/rules.ts'
 import { clockLabel, detailText, dur } from '../lib/format'
 import { colorVars, useSwipe } from './ui'
 
@@ -9,8 +9,8 @@ interface Props {
   onOpen: () => void
   /** Only for days you can mark */
   mark?: { status?: 'completed' | 'missed'; minutes?: number; set: (minutes: number | null | undefined, swiped?: boolean) => void }
-  /** Minutes since midnight when this is the current block */
-  now?: number
+  /** The block going on right now */
+  now?: boolean
 }
 
 /** One block. Tap the circle for done, tap the name for more; on a phone swipe right for done, left for missed. */
@@ -19,9 +19,9 @@ export function BlockRow({ data, block, onOpen, mark, now }: Props) {
   const status = mark?.status
   const swipe = useSwipe((dir) => mark?.set(dir === 'right' ? len : null, true), true)
   const part = status === 'completed' && mark?.minutes !== undefined ? `${dur(mark.minutes)} of ${dur(len)}` : dur(len)
-  const note = now !== undefined && !status ? `Now, ${dur(endMin(block) - now)} left` : [status === 'missed' ? 'Missed' : part, detailText(block.details)].filter(Boolean).join(', ')
+  const note = [status === 'missed' ? 'Missed' : part, detailText(block.details)].filter(Boolean).join(', ')
   return (
-    <li className={`block ${status ?? ''} ${now !== undefined ? 'now' : ''}`}>
+    <li className={`block ${status ?? ''} ${now ? 'now' : ''}`} aria-current={now ? 'time' : undefined}>
       <div {...(mark ? swipe.props : {})} style={swipe.dx ? { transform: `translateX(${swipe.dx}px)`, transition: 'none' } : undefined}>
         <time>{clockLabel(block.start)}</time>
         <i className="bar" style={colorVars(data, areaOf(data.settings, block.category))} />

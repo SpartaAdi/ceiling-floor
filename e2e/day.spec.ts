@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { TODAY, day, h1, noSideScroll, open, row, sample, saved } from './fixtures.ts'
+import { TODAY, day, h1, noSideScroll, open, row, sample, saved, unfold } from './fixtures.ts'
 
 test('today says where it is heading, and ticking a block counts', async ({ page }) => {
   const errors = await open(page)
   await expect(h1(page)).toHaveText('Heading forBalanced, 80%')
   await expect(page.getByText('Body & Mind 1h 15m over, Family & Rest 30m under')).toBeVisible()
-  await expect(page.getByText('0 of 100, productive at 70')).toBeVisible()
+  await expect(page.getByText('Move 30m')).toHaveCount(0) // balanced: nothing to fix today
+  await unfold(page)
   const tick = page.getByRole('button', { name: 'Gym done' })
   await tick.click()
   await expect(tick).toHaveAttribute('aria-pressed', 'true')
@@ -18,17 +19,6 @@ test('today says where it is heading, and ticking a block counts', async ({ page
   await expect(page.getByRole('button', { name: 'Meds', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await noSideScroll(page)
   expect(errors).toEqual([])
-})
-
-test('earlier marked blocks fold away; the current one says how long is left', async ({ page }) => {
-  await open(page)
-  await expect(row(page, 'Cardio & Dinner')).toContainText('Now, 20m left')
-  for (const t of ['Morning Reset', 'Yoga & Mind']) await page.getByRole('button', { name: `${t} done` }).click()
-  await expect(row(page, 'Yoga & Mind')).toBeVisible() // stays put while you tick
-  await page.reload()
-  const fold = page.getByRole('button', { name: '2 earlier blocks marked. Show' })
-  await fold.click()
-  await expect(row(page, 'Yoga & Mind')).toBeVisible()
 })
 
 test('a block can be part done, missed, moved, and deleted', async ({ page }) => {
@@ -79,13 +69,16 @@ test('add a block', async ({ page }) => {
 })
 
 test('rebalance moves time in one click, with undo', async ({ page }) => {
-  await open(page)
-  await expect(page.getByText('Move 30m from Evening Sitting to Family & Rest?')).toBeVisible()
+  const d = sample()
+  Object.assign(d.templates.weekday.find((b) => b.title === 'Bunny Time')!, { start: '18:30' })
+  await open(page, d)
+  await expect(h1(page)).toHaveText('Heading forUnbalanced by 27%')
+  await expect(page.getByText('Move 1h from Evening Sitting to Family & Rest?')).toBeVisible()
   await page.getByRole('button', { name: 'Rebalance' }).click()
   await expect(row(page, 'Bunny Time')).toContainText('2h')
-  await expect(page.getByText('Move 30m')).toHaveCount(0)
+  await expect(page.getByText('Move 1h')).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(row(page, 'Bunny Time')).toContainText('1h 30m')
+  await expect(row(page, 'Bunny Time')).toContainText('1h')
 })
 
 test('day off, back to routine, and changing the verdict', async ({ page }) => {
@@ -98,6 +91,7 @@ test('day off, back to routine, and changing the verdict', async ({ page }) => {
   await expect(h1(page)).toHaveText('Day off')
   await page.getByRole('button', { name: 'Count this day' }).click()
   await expect(h1(page)).toContainText('Balanced')
+  await unfold(page)
   await page.getByRole('button', { name: 'Gym done' }).click()
   await menu('Back to routine')
   await expect(page.getByRole('button', { name: 'Gym done' })).toHaveAttribute('aria-pressed', 'false')

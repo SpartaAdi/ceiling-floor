@@ -3,7 +3,7 @@ import { CEILING, FLOOR, heightOf } from '../components/Room'
 import { colorVars, Mark } from '../components/ui'
 import { areaLabel } from '../lib/areas'
 import { dur, RESULT_TEXT, shortDate, stripDate } from '../lib/format'
-import { blockSlipping, habitsSlipping, oneThing, trend, type AreaState } from '../lib/week'
+import { blockSlipping, habitsSlipping, oneThing, timeSplit, trend, type AreaState } from '../lib/week'
 import { linkTo } from '../lib/view'
 import { useStore } from '../store/AppStore'
 
@@ -24,24 +24,53 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
   const slipping = habitsSlipping(data, start, clock)
   const short = one && one.gap < 0
   const skipped = isNow ? blockSlipping(data, clock) : null
+  const went = timeSplit(data, start, clock)
 
   return (
     <>
       <nav className="week-days" aria-label="Days of this week">
         {now.days.map((e) => {
-          const plan = e.phase === 'future' || (e.phase === 'today' && !e.closed)
           const b = e.balance
           const blank = e.off || e.result === 'missed' || e.result === 'none'
+          if (e.phase === 'future' && !e.off)
+            return (
+              <a key={e.date} className="ahead" href={linkTo('day', e.date, clock.date)}>
+                <span>{stripDate(e.date)}</span>
+                <Mark e={e} />
+                <span className="word">{e.hasPlan ? 'Planned' : 'Empty'}</span>
+              </a>
+            )
           return (
             <a key={e.date} href={linkTo('day', e.date, clock.date)}>
               <span>{stripDate(e.date)}</span>
-              <Mark result={e.result} future={e.phase === 'future' && !e.off} />
-              <strong>{blank ? RESULT_TEXT[e.result] : b ? `${b.ok ? 100 - b.pct : b.pct}%` : 'Open'}</strong>
-              <span>{blank ? (e.result === 'missed' ? 'Nothing ticked' : '') : b ? `${plan ? 'heading ' : ''}${b.ok ? 'balanced' : 'off balance'}` : 'Nothing planned'}</span>
+              <Mark e={e} />
+              <strong className={e.result === 'none' ? 'word' : ''}>{blank ? RESULT_TEXT[e.result] : b ? `${b.ok ? 100 - b.pct : b.pct}%` : 'Open'}</strong>
+              <span>{blank ? (e.result === 'missed' ? 'Nothing ticked' : '') : b ? `${e.phase === 'today' && !e.closed ? 'heading ' : ''}${b.ok ? 'balanced' : 'off balance'}` : 'Nothing planned'}</span>
             </a>
           )
         })}
       </nav>
+
+      {went.length > 0 && (
+        <section className="went" aria-label="Where your time went">
+          <div className="head">
+            <h2>Where your time went</h2>
+            <span>An average closed day</span>
+          </div>
+          <div className="stack" aria-hidden>
+            {went.map((p, i) => <i key={i} className={p.area || p.title ? '' : 'other'} style={{ ...colorVars(data, p.area), flexGrow: p.minutes }} />)}
+          </div>
+          <ul>
+            {went.map((p, i) => (
+              <li key={i}>
+                <i className={p.area || p.title ? '' : 'other'} style={colorVars(data, p.area)} />
+                {p.title ?? areaLabel(data, p.area)}
+                <strong>{dur(p.minutes)}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="room trend">
         <h1>{t.overall ? HEADLINE[t.overall] : 'Not enough days yet'}</h1>

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { AppData, Block, Habit, LifeArea, TemplateKey } from '../types'
-import { addDays, dayTypeOf, endMin, evaluate, startMin, type Clock } from '../../supabase/functions/_shared/rules.ts'
-import { AREA_COLORS, areaList, MAX_AREAS } from '../lib/areas'
-import { hhmm, newId } from '../lib/dayLogic'
+import { addDays, dayTypeOf, evaluate, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
+import { AREA_COLORS, areaLabel, areaList, MAX_AREAS } from '../lib/areas'
+import { applyRoutineMove, newId } from '../lib/dayLogic'
+import { freeSlot } from '../lib/now'
 import { balanceText, clockLabel, dur } from '../lib/format'
 import { freqLabel } from '../lib/habits'
 import { useStore } from '../store/AppStore'
@@ -23,18 +24,19 @@ type Dialog = { kind: 'area'; id?: string } | { kind: 'block'; id?: string } | {
 function preview(data: AppData, type: TemplateKey, today: string) {
   let date = addDays(today, 1)
   while (dayTypeOf(date) !== type) date = addDays(date, 1)
-  return evaluate({ ...data, days: {} }, date, { date: today, minutes: 0 })
+  const args = [{ ...data, days: {} }, date, { date: today, minutes: 0 }] as const
+  return { e: evaluate(...args), move: suggestMove(...args) }
 }
 
 const sorted = (blocks: Block[]) => [...blocks].sort((a, b) => startMin(a) - startMin(b))
 
-export function PlanScreen({ clock }: { clock: Clock }) {
+export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
   const { data, change } = useStore()
-  const [type, setType] = useState<TemplateKey>(dayTypeOf(clock.date))
+  const [type, setType] = useState<TemplateKey>(dayTypeOf(date))
   const [dialog, setDialog] = useState<Dialog>(null)
   const close = () => setDialog(null)
   const blocks = sorted(data.templates[type])
-  const e = preview(data, type, clock.date)
+  const { e, move } = preview(data, type, clock.date)
   const areas = areaList(data)
 
   const setRange = (id: string, side: 'floor' | 'ceiling', by: number) =>
@@ -47,10 +49,7 @@ export function PlanScreen({ clock }: { clock: Clock }) {
   const freeColor = AREA_COLORS.find((c) => !areas.some((a) => a.color.toLowerCase() === c.light)) ?? AREA_COLORS[0]
   const blankArea: LifeArea = { id: '', label: '', categories: [], color: freeColor.light }
   const block = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
-  const blankBlock = (): Block => {
-    const from = Math.min(blocks.length ? endMin(blocks[blocks.length - 1]) : 540, 1380)
-    return { id: newId(), start: hhmm(from), end: hhmm(Math.min(from + 60, 1440)), title: '', details: '', category: 'other' }
-  }
+  const blankBlock = (): Block => ({ id: newId(), ...freeSlot(blocks, blocks.length ? startMin(blocks[0]) : 540), title: '', details: '', category: 'other' })
   const habit = dialog?.kind === 'habit' ? data.habits.find((h) => h.id === dialog.id) : undefined
   const blankHabit: Habit = { id: '', label: '', kind: 'daily' }
 
@@ -62,7 +61,20 @@ export function PlanScreen({ clock }: { clock: Clock }) {
       </div>
       <div className="two plain">
         <div className="left">
-          <Room data={data} title={e.balance ? balanceText(e.balance) : 'Nothing planned yet'} small={e.balance ? 'If you do all of it' : undefined} {...(e.balance ? { ranges: e.ranges, use: e.use } : {})}>
+          <Room
+            data={data}
+            title={e.balance ? balanceText(e.balance) : 'Nothing planned yet'}
+            small={e.balance ? 'If you do all of it' : undefined}
+            {...(e.balance ? { ranges: e.ranges, use: e.use } : {})}
+            footer={
+              move && (
+                <>
+                  <p>Move {dur(move.minutes)} from {move.from.title} to {areaLabel(data, move.to)} on every {type === 'weekday' ? 'weekday' : 'weekend day'}?</p>
+                  <button type="button" className="btn" onClick={() => change((d) => applyRoutineMove(d, type, move), 'Routine changed')}>Change the routine</button>
+                </>
+              )
+            }
+          >
             <p>{e.balance ? <Cause data={data} balance={e.balance} /> : `Your ${type} routine is empty`}</p>
           </Room>
           <section>
@@ -162,6 +174,7 @@ export function PlanScreen({ clock }: { clock: Clock }) {
         <BlockDialog
           data={data}
           block={block ?? blankBlock()}
+          others={blocks}
           isNew={!block}
           onClose={close}
           onDelete={() => {

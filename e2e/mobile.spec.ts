@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { h1, noSideScroll, open, row, sample, saved, TODAY } from './fixtures.ts'
+import { day, h1, noSideScroll, nowCard, open, row, sample, saved, TODAY } from './fixtures.ts'
 
 /** A real finger: touch events through the browser, in steps. */
 async function swipe(page: Page, on: Locator, dx: number, dy = 0) {
@@ -51,6 +51,19 @@ test('the strip: swipe for another week, tabs at the bottom', async ({ page }) =
   await expect(tabs.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
   const b = (await tabs.boundingBox())!
   expect(b.y + b.height).toBeGreaterThan(780)
+})
+
+test('what to do now is the first thing on the screen, and a long date never pushes the buttons off', async ({ page }) => {
+  await open(page)
+  const card = (await nowCard(page).boundingBox())!
+  const room = (await h1(page).boundingBox())!
+  expect(card.y).toBeLessThan(room.y)
+  await expect(nowCard(page).getByRole('button', { name: 'Done', exact: true })).toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeInViewport() // the list starts on the first screen
+  await page.goto(`/#/day/${day(5)}`)
+  await expect(page.getByRole('heading', { name: 'Wednesday 23 December' })).toBeVisible()
+  const more = (await page.getByRole('button', { name: 'More', exact: true }).boundingBox())!
+  expect(more.x + more.width).toBeLessThanOrEqual(393)
 })
 
 test('closing the day on a phone from the notification', async ({ page }) => {

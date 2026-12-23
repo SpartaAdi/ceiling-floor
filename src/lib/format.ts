@@ -24,6 +24,12 @@ export const detailText = (details?: string) => detailItems(details).join(', ')
 export const longDate = (key: string) => `${DAYS[dow(key)]} ${fromKey(key).getDate()} ${MONTHS[fromKey(key).getMonth()]}`
 /** "14 Dec" */
 export const shortDate = (key: string) => `${fromKey(key).getDate()} ${MONTHS[fromKey(key).getMonth()].slice(0, 3)}`
+/** "14 to 20 December" */
+export function weekLabel(start: string) {
+  const month = (key: string) => MONTHS[fromKey(key).getMonth()]
+  const end = addDays(start, 6)
+  return `${fromKey(start).getDate()}${month(start) === month(end) ? '' : ` ${month(start)}`} to ${fromKey(end).getDate()} ${month(end)}`
+}
 /** "Fri 18" */
 export const stripDate = (key: string) => `${DAYS[dow(key)].slice(0, 3)} ${fromKey(key).getDate()}`
 export function dayTitle(key: string, today: string) {

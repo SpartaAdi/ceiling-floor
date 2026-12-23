@@ -121,10 +121,11 @@ test('habits: chosen days, times a week, reminder times, delete', async ({ page 
 
 test('phone notifications: switches, times and honest previews', async ({ page }) => {
   await open(page, sample(), '/#/plan')
-  await expect(page.getByText('Close today in one tap')).toBeVisible()
+  const note = page.getByText(/^Did .+ happen\?$/)
+  await expect(note).toBeVisible()
   const sw = page.getByRole('switch', { name: 'Close the day' })
   await sw.click()
-  await expect(page.getByText('Close today in one tap')).toHaveCount(0)
+  await expect(note).toHaveCount(0)
   await page.getByLabel('Morning time').fill('07:00')
   await page.reload()
   await expect(sw).toHaveAttribute('aria-checked', 'false')
@@ -169,4 +170,15 @@ test('an evening time in the quiet hours says when it really comes', async ({ pa
   await expect(hint).toHaveCount(0)
   await page.getByLabel('Evening time').fill('00:30')
   await expect(hint).toBeVisible()
+})
+
+test('one move fixes the routine for every day, with undo', async ({ page }) => {
+  await open(page, sample(), '/#/plan')
+  await expect(page.getByText('Move 30m from Cardio & Dinner to Family & Rest on every weekday?')).toBeVisible()
+  await page.getByRole('button', { name: 'Change the routine' }).click()
+  await expect(h1(page)).toHaveText(/Balanced, (8[1-9]|9\d)%/)
+  const block = async (t: string) => (await saved(page)).templates.weekday.find((b) => b.title === t)
+  await expect.poll(async () => (await block('Bunny Time'))?.start).toBe('17:30')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => (await block('Bunny Time'))?.start).toBe('18:00')
 })

@@ -35,7 +35,7 @@ export function Room({ data, title, small, children, ranges, use, done, footer }
   title: string
   small?: string
   children?: ReactNode
-  /** Leave out to show the words only */
+  /** Leave out to show the words only. Planned time is an outline; what is done fills it. */
   ranges?: Record<string, Range>
   use?: Record<string, number>
   done?: Record<string, number>
@@ -57,11 +57,12 @@ export function Room({ data, title, small, children, ranges, use, done, footer }
             <div className="line" style={{ bottom: `${FLOOR}%` }}>Floor</div>
             {ids.map((id) => {
               const h = heightOf(use[id], ranges[id])
-              const d = Math.min(h, heightOf(done?.[id] ?? use[id], ranges[id]))
+              const did = done ? (done[id] ?? 0) : use[id]
+              const d = Math.min(h, heightOf(did, ranges[id]))
               return (
                 <div key={id} className="col" style={colorVars(data, id)}>
-                  <i className="soft" style={{ height: `${Math.min(h, CEILING)}%` }} />
-                  {(done?.[id] ?? use[id]) > 0 && <i style={{ height: `${Math.min(d, CEILING)}%` }} />}
+                  {use[id] > 0 && <i className="soft" style={{ height: `${Math.min(h, CEILING)}%` }} />}
+                  {did > 0 && <i style={{ height: `${Math.min(d, CEILING)}%` }} />}
                   {h > CEILING && <i className="over" style={{ bottom: `${CEILING}%`, height: `${h - CEILING}%` }} />}
                   {h < FLOOR && <i className="under" style={{ bottom: `${h}%`, height: `${FLOOR - h}%` }} />}
                 </div>

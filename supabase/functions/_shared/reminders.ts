@@ -119,7 +119,7 @@ function gaveUp(s: NoteState, sent: Sent[], cause: string, date: string) {
 /** Only when the day left its plan, and one move can still fix it. */
 function nudge(s: NoteState, e: DayEval, clock: Clock): Note | null {
   if (!Object.keys(s.days?.[e.date]?.statuses ?? {}).length) return null
-  const move = suggestMove(s, e.date, clock)
+  const move = e.balance?.ok ? null : suggestMove(s, e.date, clock)
   if (!move) return null
   const passed = Object.keys(e.ranges).find((id) => e.done[id] > e.ranges[id].ceiling)
   const lost = e.use[move.to] < e.plan[move.to]

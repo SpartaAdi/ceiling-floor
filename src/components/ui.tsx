@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { Result } from '../../supabase/functions/_shared/rules.ts'
+import { PRODUCTIVE_AT, type DayEval } from '../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../types'
 import { areaById, areaColor, REST_COLOR } from '../lib/areas'
 
@@ -10,8 +10,13 @@ export const colorVars = (data: AppData, id: string | null): CSSProperties => {
   return { '--c': c.light, '--cd': c.dark } as CSSProperties
 }
 
-/** A day's verdict as a shape: filled, half, empty, dash. */
-export const Mark = ({ result, future }: { result: Result; future?: boolean }) => <span aria-hidden className={`mark ${future ? 'open' : result}`} />
+/** A day's verdict as a shape: filled, half, empty, dash. Today is a ring that closes as you get there; no verdict yet is a dot. */
+export const Mark = ({ e }: { e: DayEval }) =>
+  e.phase === 'today' && e.result === 'open' ? (
+    <span aria-hidden className="mark ring-mark" style={{ '--p': `${Math.min(100, (e.score / PRODUCTIVE_AT) * 100)}%` } as CSSProperties} />
+  ) : (
+    <span aria-hidden className={`mark ${e.phase === 'future' && !e.off ? 'open' : e.result}`} />
+  )
 
 /** A modal window. Closes on Escape, on the backdrop, and through onClose. */
 export function Sheet({ label, wide, onClose, children }: { label: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
@@ -79,8 +84,8 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className="switch" onClick={() => onChange(!on)} />
 }
 
-/** The "…" menu. */
-export function Menu({ items }: { items: [string, () => void][] }) {
+/** A button that opens a short list; "…" unless it has a label. */
+export function Menu({ items, label }: { items: [string, () => void][]; label?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const close = () => {
@@ -104,7 +109,7 @@ export function Menu({ items }: { items: [string, () => void][] }) {
   }, [open])
   return (
     <div className="menu" ref={ref}>
-      <button type="button" className="btn quiet dots" aria-label="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>…</button>
+      <button type="button" className={`btn quiet ${label ? '' : 'dots'}`} aria-label={label ?? 'More'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label ?? '…'}</button>
       {open && (
         <div role="menu">
           {items.map(([text, run]) => (

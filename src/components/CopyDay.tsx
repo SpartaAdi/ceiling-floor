@@ -29,7 +29,7 @@ export function CopyDay({ data, date, clock, onUse, onClose }: { data: AppData; 
               return (
                 <div className="check" key={key}>
                   <button type="button" className="text" disabled={!n} onClick={() => setFrom(key)}>
-                    <Mark result={e.result} />
+                    <Mark e={e} />
                     <span>
                       <b>{name(key)}</b>
                       <small>{n ? `${n} blocks` : 'No blocks planned'}, {RESULT_TEXT[e.result].toLowerCase()}</small>

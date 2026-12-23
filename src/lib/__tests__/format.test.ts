@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceText, causeParts, clockLabel, dayTitle, detailText, dur, headline } from '../format'
+import { balanceText, causeParts, clockLabel, dayTitle, detailText, dur, headline, weekLabel } from '../format'
 import { evaluate } from '../../../supabase/functions/_shared/rules.ts'
 import { FRI, MON, SAT, TUE, fresh, logDay } from './helpers'
 
@@ -36,4 +36,9 @@ describe('words on screen', () => {
     expect(headline(evaluate(d, FRI, at)).title).toBe('Day off')
     expect(headline(evaluate(fresh(), MON, at)).title).toBe('Nothing logged')
   })
+})
+
+it('a week by its dates', () => {
+  expect(weekLabel('2026-12-14')).toBe('14 to 20 December')
+  expect(weekLabel('2026-11-30')).toBe('30 November to 6 December')
 })

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { TODAY, blockId, closed, day, h1, open, row, sample, saved } from './fixtures.ts'
+import { TODAY, blockId, closed, day, h1, open, row, sample, saved, unfold } from './fixtures.ts'
 
 test('close the day: everything starts as done, change the exceptions, save once', async ({ page }) => {
   await open(page)
@@ -39,6 +39,7 @@ test('close the day: everything starts as done, change the exceptions, save once
 
 test('what was already marked keeps its value', async ({ page }) => {
   await open(page)
+  await unfold(page)
   await page.getByRole('button', { name: /^Gym,/ }).click()
   await page.getByRole('dialog').getByRole('radio', { name: 'Missed' }).check()
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
@@ -71,6 +72,7 @@ test('copy a day: last seven days, leave some out, marked blocks stay', async ({
   const d = sample()
   closed(d, day(-1))
   await open(page, d)
+  await unfold(page)
   await page.getByRole('button', { name: 'Gym done' }).click()
   await page.getByRole('button', { name: 'Copy a day' }).click()
   const dlg = page.getByRole('dialog', { name: 'Copy a day' })

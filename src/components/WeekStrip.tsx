@@ -1,6 +1,6 @@
 import { addDays, evaluate, weekStartOf, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../types'
-import { longDate, RESULT_TEXT, stripDate } from '../lib/format'
+import { longDate, RESULT_TEXT, stripDate, weekLabel } from '../lib/format'
 import { linkTo, type View } from '../lib/view'
 import { Mark, useSwipe } from './ui'
 
@@ -12,6 +12,15 @@ export function WeekStrip({ data, clock, view, go }: { data: AppData; clock: Clo
   const arrow = (n: number, label: string, text: string) => (
     <a className="arrow" href={linkTo(name, addDays(view.date, n), clock.date)} aria-label={label}>{text}</a>
   )
+  if (view.name === 'week')
+    return (
+      <nav className="days span" aria-label="Week" {...swipe.props}>
+        {arrow(-7, 'Earlier week', '‹')}
+        <strong>{weekLabel(ws)}</strong>
+        {arrow(7, 'Later week', '›')}
+        {ws !== weekStartOf(clock.date) && <a className="back" href={linkTo('week', clock.date, clock.date)}>This week</a>}
+      </nav>
+    )
   return (
     <nav className="days" aria-label="Days" {...swipe.props}>
       {arrow(-7, 'Earlier week', '‹')}
@@ -28,7 +37,7 @@ export function WeekStrip({ data, clock, view, go }: { data: AppData; clock: Clo
             aria-label={`${longDate(date)}, ${state}`}
           >
             <span>{stripDate(date)}</span>
-            <Mark result={e.result} future={e.phase === 'future' && !e.off} />
+            <Mark e={e} />
           </a>
         )
       })}

@@ -3,14 +3,19 @@ import type { Block, Theme } from './types'
 import { addDays, blockLen, blocksOf, evaluate, type Clock } from '../supabase/functions/_shared/rules.ts'
 import { CloseDay } from './components/CloseDay'
 import { WeekStrip } from './components/WeekStrip'
+import { Sheet } from './components/ui'
+import { useAutoUpdate } from './hooks/useAutoUpdate'
 import { useNow } from './hooks/useNow'
-import { closeDay, closeMarks, setMinutes } from './lib/dayLogic'
+import { closeDay, closeMarks, setMinutes, toggleHabit } from './lib/dayLogic'
+import { dayTitle } from './lib/format'
+import { tabTitle } from './lib/now'
 import { nowMin, toKey } from './lib/time'
 import { linkTo, useView } from './lib/view'
 import { currentBlock, DayScreen, type DayDialog } from './screens/DayScreen'
 import { PlanScreen } from './screens/PlanScreen'
 import { WeekScreen } from './screens/WeekScreen'
 import { useStore } from './store/AppStore'
+import { useSync } from './sync/SyncProvider'
 
 function useTheme(theme: Theme) {
   useEffect(() => {
@@ -26,17 +31,27 @@ function useTheme(theme: Theme) {
   }, [theme])
 }
 
-/** "/?close=2026-12-18" from the evening notification: opens Close the day for that day, once. */
-function takeCloseLink(clock: Clock): string | null {
-  const v = new URLSearchParams(window.location.search).get('close')
-  if (!v) return null
+const KEYS = [['←  →', 'Day before, day after'], ['Space', 'Tick the current block'], ['N', 'Add a block'], ['T', 'Today'], ['W', 'Week'], ['P', 'Plan']]
+
+/**
+ * What a tapped notification asks for, once. "/?close=2026-12-18" opens Close the day
+ * for that day; "/?did=meds&on=2026-12-18" ticks a habit on that day.
+ */
+function takeLink(clock: Clock): { close?: string; did?: { id: string; on: string } } {
+  const q = new URLSearchParams(window.location.search)
+  const [close, id, on] = ['close', 'did', 'on'].map((k) => q.get(k))
+  if (!close && !id) return {}
   window.history.replaceState(null, '', `/${window.location.hash}`)
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v <= clock.date ? v : null
-  return clock.minutes < 240 ? addDays(clock.date, -1) : clock.date // just after midnight you mean the day before
+  const past = (v: string | null): v is string => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '') && v! <= clock.date
+  if (id) return past(on) ? { did: { id, on } } : {}
+  if (past(close)) return { close }
+  if (close !== 'today') return {}
+  return { close: clock.minutes < 240 ? addDays(clock.date, -1) : clock.date } // just after midnight you mean the day before
 }
 
 export default function App() {
-  const { data, ready, change, toast, undo } = useStore()
+  const { data, ready, change, notify, toast, undo } = useStore()
+  const { settled } = useSync()
   const now = useNow()
   const clock = useMemo<Clock>(() => ({ date: toKey(now), minutes: nowMin(now) }), [now])
   const [dialog, setDialog] = useState<DayDialog>(null)
@@ -45,14 +60,33 @@ export default function App() {
   if (!dialog && today !== clock.date) setToday(clock.date)
   const { view, go } = useView(today)
   const [closing, setClosing] = useState<string | null>(null)
+  const [did, setDid] = useState<{ id: string; on: string } | null>(null)
+  const [keys, setKeys] = useState(false)
   useTheme(data.settings.theme)
+  useAutoUpdate()
 
   useEffect(() => {
     if (!ready) return
-    const date = takeCloseLink(clock)
-    if (date) setClosing(date)
+    const link = takeLink(clock)
+    if (link.close) setClosing(link.close)
+    if (link.did) setDid(link.did)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
+
+  // Waits for the latest from your other device, so an older copy never answers for it
+  useEffect(() => {
+    if (!ready || !settled || !did) return
+    setDid(null)
+    const habit = data.habits.find((h) => h.id === did.id)
+    if (!habit) return
+    const when = did.on === clock.date ? '' : `, ${dayTitle(did.on, clock.date)}`
+    if (data.days[did.on]?.habits[did.id]) notify(`${habit.label} is already ticked${when}`)
+    else change((d) => toggleHabit(d, did.on, did.id), `${habit.label} done${when}`)
+  }, [ready, settled, did, data, clock, notify, change])
+
+  useEffect(() => {
+    if (ready) document.title = tabTitle(data, clock)
+  }, [ready, data, clock])
 
   useEffect(() => setDialog(null), [view])
 
@@ -66,6 +100,7 @@ export default function App() {
       else if (e.key === 't') go('day')
       else if (e.key === 'w') go('week')
       else if (e.key === 'p') go('plan')
+      else if (e.key === '?') setKeys(true)
       else if (e.key === 'n' && view.name === 'day') setDialog({ kind: 'block' })
       else if (e.key === ' ' && view.name === 'day' && !t.closest('button, a')) {
         const b = currentBlock(blocksOf(data, clock.date) as Block[], clock)
@@ -97,7 +132,7 @@ export default function App() {
       <main className="wrap" tabIndex={-1}>
         {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} />}
         {view.name === 'week' && <WeekScreen date={view.date} clock={clock} />}
-        {view.name === 'plan' && <PlanScreen clock={clock} />}
+        {view.name === 'plan' && <PlanScreen date={view.date} clock={clock} />}
       </main>
       {closing && (
         <CloseDay
@@ -110,6 +145,19 @@ export default function App() {
             setClosing(null)
           }}
         />
+      )}
+      {keys && (
+        <Sheet label="Keyboard shortcuts" onClose={() => setKeys(false)}>
+          <h2>Keyboard shortcuts</h2>
+          <dl className="keys">
+            {KEYS.map(([key, what]) => (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </Sheet>
       )}
       <div role="status" className="toast-area">
         {toast && (
