@@ -20,7 +20,7 @@ export function undoPatch(prev: AppData, next: AppData): UndoPatch {
 /** Puts it back on a draft; anything else that changed since stays. */
 export function applyUndo(d: AppData, patch: UndoPatch) {
   for (const [key, day] of Object.entries(patch.days)) {
-    if (day) d.days[key] = { ...structuredClone(day), updatedAt: Date.now() }
+    if (day) d.days[key] = { ...structuredClone(day), updatedAt: Math.max(Date.now(), (d.days[key]?.updatedAt ?? 0) + 1) }
     else delete d.days[key]
   }
   Object.assign(d, structuredClone(patch.sections))

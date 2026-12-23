@@ -45,7 +45,7 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
               <span>{stripDate(e.date)}</span>
               <Mark e={e} />
               <strong className={e.result === 'none' ? 'word' : ''}>{blank ? RESULT_TEXT[e.result] : b ? `${b.ok ? 100 - b.pct : b.pct}%` : 'Open'}</strong>
-              <span>{blank ? (e.result === 'missed' ? 'Nothing ticked' : '') : b ? `${e.phase === 'today' && !e.closed ? 'heading ' : ''}${b.ok ? 'balanced' : 'off balance'}` : 'Nothing planned'}</span>
+              <span>{blank ? (e.result === 'missed' ? 'Nothing ticked' : '') : b ? e.phase === 'today' && !e.closed ? (b.ok ? 'on course' : 'off course') : b.ok ? 'balanced' : 'off balance' : 'Nothing planned'}</span>
             </a>
           )
         })}

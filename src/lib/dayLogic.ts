@@ -23,7 +23,7 @@ const byStart = (blocks: Block[]) => [...blocks].sort((a, b) => startMin(a) - st
 export function touchDay(d: AppData, date: string): DayLog {
   const day = (d.days[date] ??= { date, blocks: [], statuses: {}, habits: {}, updatedAt: 0 })
   if (!isLogged(day)) day.draft = true
-  day.updatedAt = Date.now()
+  day.updatedAt = Math.max(Date.now(), day.updatedAt + 1) // two edits in one instant are still two
   return day
 }
 

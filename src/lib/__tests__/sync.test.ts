@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AppData, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
@@ -308,6 +308,21 @@ describe('undo', () => {
 })
 
 describe('device clocks that disagree', () => {
+  it('two edits in the same instant both count, and so does taking the second one back', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(5_000)
+    const mac = device()
+    mac.edit((d) => toggleHabit(d, MON, 'meds'), 5_000)
+    const before = mac.data
+    mac.edit((d) => toggleHabit(d, MON, 'brush'), 5_000)
+    expect(Object.keys(mac.data.days[MON].edits!)).toEqual(expect.arrayContaining(['h:meds', 'h:brush']))
+    const undo = undoPatch(before, mac.data)
+    const at = mac.data.days[MON].edits!['h:brush']
+    mac.edit((d) => applyUndo(d, undo), 5_000)
+    expect(mac.data.days[MON].habits.brush).toBeFalsy()
+    expect(mac.data.days[MON].edits!['h:brush']).toBeGreaterThan(at)
+    vi.restoreAllMocks()
+  })
+
   const DAY = '2026-11-20'
   const BLANK = structuredClone(touchDay(fresh(), DAY))
   const at = (d: AppData, t: number, edit: (d: AppData) => void) => {

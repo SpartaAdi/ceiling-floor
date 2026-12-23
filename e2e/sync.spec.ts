@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { IPHONE_15_PRO } from '../playwright.config.ts'
 import { fakeSupabase } from './fakeSupabase.ts'
-import { h1, NOW, open, row, sample, saved, TODAY } from './fixtures.ts'
+import { h1, NOW, open, row, sample, saved, TODAY, unfold } from './fixtures.ts'
 
 // Runs in the "sync" project: the app built with sync on, against an in-memory Supabase.
 const EMAIL = 'me@example.com'
@@ -92,6 +92,7 @@ test('closing from the notification waits for the Mac’s marks and keeps them',
   // Later, on the Mac: Gym missed, and one more block
   await mac.goto('/')
   await mac.reload()
+  await unfold(mac)
   await mac.getByRole('button', { name: /^Gym, / }).click()
   await mac.getByRole('dialog').getByRole('radio', { name: 'Missed' }).check()
   await mac.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
@@ -150,5 +151,37 @@ test('starting fresh on the Mac clears the phone too, and it stays cleared', asy
     expect(d.habits.some((h) => h.id === 'old')).toBe(false)
     expect(d.templates.weekend.length).toBeGreaterThan(0)
   }
+  expect(errors).toEqual([])
+})
+
+test('ticks made on both devices at the same time all survive, and a tapped habit waits for the latest', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  await expect((await signIn(mac, 'Create account')).getByRole('status')).toContainText('Synced')
+  const phone = await device(browser, cloud, errors, IPHONE_15_PRO, null)
+  await expect((await signIn(phone, 'Sign in')).getByRole('status')).toContainText('Synced')
+  await phone.goto('/')
+  await expect(phone.getByRole('button', { name: 'Bunny Time done' })).toBeVisible()
+
+  // The phone loses its connection and is ticked anyway; the Mac carries on
+  await phone.context().setOffline(true)
+  await phone.getByRole('button', { name: 'Bunny Time done' }).tap()
+  await mac.goto('/')
+  await mac.getByRole('button', { name: 'Reading done' }).click()
+  await mac.getByRole('button', { name: 'Meds', exact: true }).click()
+  await expect.poll(() => cloud.row(EMAIL)?.days[TODAY]?.habits.meds, { timeout: 10_000 }).toBe(true)
+  await phone.context().setOffline(false)
+
+  // Tapping the reminder on the phone: Meds is already ticked on the Mac, so nothing flips
+  await phone.goto(`/?did=meds&on=${TODAY}`)
+  await expect(phone.getByRole('status').filter({ hasText: 'Meds is already ticked' })).toBeVisible()
+  const ticked = () => {
+    const d = cloud.row(EMAIL)!.days[TODAY]
+    return ['Bunny Time', 'Reading'].map((t) => d.statuses[d.blocks.find((b) => b.title === t)!.id])
+  }
+  await expect.poll(ticked, { timeout: 10_000 }).toEqual(['completed', 'completed'])
+  await expect(mac.getByRole('button', { name: 'Bunny Time done' })).toHaveAttribute('aria-pressed', 'true')
+  expect(cloud.row(EMAIL)!.days[TODAY].habits.meds).toBe(true)
   expect(errors).toEqual([])
 })
