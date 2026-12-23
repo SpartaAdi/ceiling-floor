@@ -117,6 +117,7 @@ test('sleep past midnight is cut short on the page, and keeps its end', async ({
 test('letting go beside the timeline still saves, and the next click counts', async ({ page }) => {
   await open(page)
   await pull(page, 'Reading', 'middle', 60, false)
+  await expect(row(page, 'Reading')).toContainText('10:30 to 11:00 pm')
   await page.mouse.move(200, (await box(page, 'Reading')).y + 15)
   await page.mouse.up()
   expect(await today(page, 'Reading')).toMatchObject({ start: '22:30' })
@@ -181,4 +182,66 @@ test('in a narrow window the panel above keeps its height, so the block stays un
   expect([...heights]).toEqual([height])
   expect([...off]).toEqual([0])
   await page.mouse.up()
+})
+
+test('a small slide stays small when the overlap bar is up and the page is scrolled down', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 620 })
+  await open(page)
+  await pull(page, 'Evening Sitting', 'bottom', 15)
+  expect(await today(page, 'Evening Sitting')).toMatchObject({ end: '21:15' }) // also right at the bottom of the window
+  await expect(page.getByRole('button', { name: 'Push the rest later' })).toBeVisible()
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+  const b = await box(page, 'Reading')
+  await page.mouse.move(b.x + 60, b.y + 15)
+  await page.mouse.down()
+  await page.mouse.move(b.x + 60, b.y + 30, { steps: 3 })
+  await page.waitForTimeout(100)
+  await page.mouse.up()
+  expect(await today(page, 'Reading')).toMatchObject({ start: '21:45' })
+})
+
+test('keys do nothing while a block is held', async ({ page }) => {
+  await open(page)
+  await pull(page, 'Reading', 'middle', 60, false)
+  for (const key of ['Space', 'Enter', 'ArrowLeft', 'w', 'n']) await page.keyboard.press(key)
+  await page.mouse.up()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(h1(page)).toBeVisible()
+  expect(page.url()).not.toContain('week')
+  await expect(row(page, 'Reading')).toContainText('10:30 to 11:00 pm')
+  expect(await today(page, 'Reading')).toMatchObject({ start: '22:30', end: '23:00' })
+  // Let go for good: scrolling does not move it
+  await page.mouse.wheel(0, 200)
+  await page.waitForTimeout(100)
+  await expect(row(page, 'Reading')).toContainText('10:30 to 11:00 pm')
+})
+
+test('after letting go beside the timeline, Enter still opens the block', async ({ page }) => {
+  await open(page)
+  await pull(page, 'Reading', 'middle', 60, false)
+  await page.mouse.move(200, (await box(page, 'Reading')).y + 15)
+  await page.mouse.up()
+  await page.getByRole('button', { name: /^Reading, / }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('a block back where it was is not a change, and very short ones stay readable', async ({ page }) => {
+  const d = sample()
+  const b = (id: string, start: string, end: string) => ({ id, start, end, title: id, details: '', category: 'other' })
+  d.templates.weekday = [b('Tea', '18:10', '18:40'), b('Pills', '19:00', '19:05'), b('Post', '19:05', '19:10')]
+  await open(page, d)
+  await expect(line(page).getByText('4 pm', { exact: true })).toHaveCount(0) // no empty morning, also with nothing folded
+  const t = await box(page, 'Tea')
+  await page.mouse.move(t.x + 60, t.y + 15)
+  await page.mouse.down()
+  await page.mouse.move(t.x + 60, t.y + 75, { steps: 3 })
+  await expect(row(page, 'Tea')).not.toContainText('6:10 to 6:40 pm')
+  await page.mouse.move(t.x + 60, t.y + 16, { steps: 3 })
+  await expect(row(page, 'Tea')).toContainText('6:10 to 6:40 pm')
+  await page.mouse.up()
+  expect((await saved(page)).days[TODAY]).toBeUndefined()
+  const [p, q] = [await box(page, 'Pills'), await box(page, 'Post')]
+  expect(Math.min(p.height, q.height)).toBeGreaterThanOrEqual(15)
+  expect(p.x + p.width <= q.x + 1 || p.y + p.height <= q.y + 1).toBe(true)
 })

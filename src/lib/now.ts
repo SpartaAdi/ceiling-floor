@@ -128,14 +128,23 @@ export function gaps(blocks: Block[], since = 0): Span[] {
   return out
 }
 
-/** The first two blocks at the same time, and what would move to make room; nothing when the second is marked or there is no room. */
-export function firstClash(blocks: Block[], fixed: string[] = []): { first: Block; second: Block; moved: Block[] } | null {
+/**
+ * Two blocks at the same time, from `now` on, and what would move to make room. The first that can be solved,
+ * or else the first there is. Marked blocks (`fixed`) and those that are over stay; two that stay are no question any more.
+ */
+export function firstClash(blocks: Block[], fixed: string[] = [], now = 0): { first: Block; second: Block; moved: Block[] } | null {
   const sorted = byStart(blocks)
-  for (const first of sorted) {
-    const second = sorted.slice(sorted.indexOf(first) + 1).find((b) => overlap(b, first))
-    if (second) return { first, second, moved: (!fixed.includes(second.id) && pushLater(blocks, first, fixed)) || [] }
+  const stays = [...fixed, ...sorted.filter((b) => endMin(b) <= now).map((b) => b.id)]
+  let found: ReturnType<typeof firstClash> = null
+  for (const [i, first] of sorted.entries()) {
+    for (const second of sorted.slice(i + 1).filter((b) => overlap(b, first) && Math.min(endMin(b), endMin(first)) > now)) {
+      if (stays.includes(first.id) && stays.includes(second.id)) continue
+      const moved = (!stays.includes(second.id) && pushLater(blocks, first, stays)) || []
+      if (moved.length) return { first, second, moved }
+      found ??= { first, second, moved }
+    }
   }
-  return null
+  return found
 }
 
 /** Blocks at the same time stand side by side: which column, of how many. */

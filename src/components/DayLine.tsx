@@ -8,15 +8,19 @@ import { dropIn, LAST, slide, type Grip, type Span } from '../lib/slide'
 import { hour, spanOf } from './Timeline'
 import { colorVars } from './ui'
 
-/** How close to the top or bottom of the window a held block scrolls the page */
+/** Resting this close to the top or bottom of the window scrolls the page, faster the closer; a quick pull does not */
 const NEAR = 48
+const REST = 250
 /** The header stays on top */
 const HEAD = 76
 
 interface Mark { status?: 'completed' | 'missed'; minutes?: number; set: (minutes: number | null | undefined) => void }
 
+/** Where a block goes */
+export interface Moved { id: string; start: string; end: string }
+
 /** The day at one pixel a minute: slide a block to move it, pull an edge to change its length, click it for the rest. */
-export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onDrop, onOpen, onAdd, onLocked, mark }: {
+export function DayLine({ data, blocks, hidden, now, free, full, sliding, onSlide, onDrop, onOpen, onAdd, onLocked, mark }: {
   data: AppData
   /** All of the day, with the block being slid where it is now */
   blocks: Block[]
@@ -25,9 +29,11 @@ export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onD
   /** Minutes, only today */
   now?: number
   free: Span[]
+  /** The whole day, not from now on */
+  full: boolean
   sliding?: string
-  onSlide: (block: Block | null) => void
-  onDrop: (block: Block) => void
+  onSlide: (to: Moved | null) => void
+  onDrop: (to: Moved) => void
   onOpen: (id: string) => void
   onAdd: (at: Span) => void
   onLocked: (block: Block) => void
@@ -35,13 +41,15 @@ export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onD
 }) {
   const box = useRef<HTMLDivElement>(null)
   const shown = blocks.filter((b) => !hidden.some((h) => h.id === b.id))
-  // Six to midnight, or the hour it is now; more when a block needs it
-  const first = Math.min(now !== undefined && hidden.length ? now : 360, ...shown.filter((b) => b.id !== sliding).map(startMin))
+  // Six to midnight, today from the hour it is now; more when a block needs it
+  const first = Math.min(full || now === undefined ? 360 : now, ...shown.filter((b) => b.id !== sliding).map(startMin))
   const from = Math.max(Math.floor(first / 60) * 60, ...hidden.map((b) => spanOf(b).end).filter((end) => end <= first))
-  // It never starts later while you look at it, so nothing jumps
+  // It never gets shorter while you look at it, so nothing jumps
   const [top, setTop] = useState(from)
   if (from < top) setTop(from)
-  const until = Math.max(1440, Math.min(1500, Math.max(0, ...shown.map((b) => spanOf(b).end))))
+  const last = Math.max(1440, Math.min(1500, Math.max(0, ...shown.map((b) => spanOf(b).end))))
+  const [until, setUntil] = useState(last)
+  if (last > until) setUntil(last)
 
   const live = useRef({ blocks, top, onSlide, onDrop, onLocked })
   live.current = { blocks, top, onSlide, onDrop, onLocked }
@@ -54,50 +62,55 @@ export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onD
     if (e.button || e.ctrlKey || !e.isPrimary || e.pointerType === 'touch') return
     const grip: Grip = (e.target as HTMLElement).dataset.grip as Grip ?? 'move'
     const was = spanOf(b)
-    const snap = blocks.filter((o) => o.id !== b.id).map(spanOf)
+    // It also meets where it was itself, off the quarter hour too
+    const snap = [...blocks.filter((o) => o.id !== b.id).map(spanOf), { start: was.end, end: was.start }]
     const off = yOf(e.clientY) - (grip === 'end' ? was.end : was.start)
     const y0 = e.clientY
     let y = y0
     let at = was
     let frame = 0
+    let moved = false
     const follow = () => {
       const next = slide(grip, yOf(y) - off, was, snap, Math.min(live.current.top, was.start), was.end > 1440 ? LAST : 1440)
       if (next.start === at.start && next.end === at.end) return
       at = next
-      live.current.onSlide({ ...b, start: hhmm(at.start), end: hhmm(at.end) })
+      live.current.onSlide({ id: b.id, start: hhmm(at.start), end: hhmm(at.end) })
     }
     // Every frame, so the block also follows when the page scrolls under it
-    const run = () => {
+    const run = (last: number, since: number) => (t: number) => {
       const by = y < HEAD + NEAR && y < y0 ? y - HEAD - NEAR : y > innerHeight - NEAR && y > y0 ? y - innerHeight + NEAR : 0
-      if (by) scrollBy(0, Math.max(-NEAR, Math.min(NEAR, by)) / 4)
+      const from = by ? since : t
+      if (t - from > REST) scrollBy(0, (Math.max(-NEAR, Math.min(NEAR, by)) / NEAR) * 0.3 * Math.min(50, t - last))
       follow()
-      frame = requestAnimationFrame(run)
+      frame = requestAnimationFrame(run(t, from))
     }
     const end = (drop: boolean) => () => {
       stop.current()
-      if (!slid.current || locked) return
+      // The click that ends a slide comes right after; one later is a real one
+      setTimeout(() => (slid.current = false))
+      if (!moved || locked) return
       if (drop) follow()
       live.current.onSlide(null)
-      if (drop && (at.start !== was.start || at.end !== was.end)) live.current.onDrop({ ...b, start: hhmm(at.start), end: hhmm(at.end) })
+      if (drop && (at.start !== was.start || at.end !== was.end)) live.current.onDrop({ id: b.id, start: hhmm(at.start), end: hhmm(at.end) })
     }
     const [up, cancel] = [end(true), end(false)]
     const move = (e: globalThis.PointerEvent) => {
       if (!e.buttons) return up() // let go where the page could not see it
       y = e.clientY
-      if (slid.current || Math.abs(y - y0) <= 3) return
-      slid.current = true
-      if (locked) {
-        stop.current()
-        live.current.onLocked(b)
-      } else {
+      if (moved || Math.abs(y - y0) <= 3) return
+      moved = slid.current = true
+      if (locked) live.current.onLocked(b)
+      else {
         box.current!.classList.add('sliding')
-        run()
+        frame = requestAnimationFrame((t) => run(t, t)(t))
       }
     }
+    // Your hand is on the mouse: a key must not press the block or leave the page
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.metaKey || e.ctrlKey) return
+      e.preventDefault()
       e.stopPropagation()
-      cancel()
+      if (e.key === 'Escape') cancel()
     }
     stop.current()
     addEventListener('pointermove', move)
@@ -105,6 +118,7 @@ export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onD
     addEventListener('pointercancel', cancel)
     addEventListener('blur', cancel)
     addEventListener('keydown', key, true)
+    addEventListener('keyup', key, true)
     stop.current = () => {
       cancelAnimationFrame(frame)
       box.current?.classList.remove('sliding')
@@ -113,6 +127,7 @@ export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onD
       removeEventListener('pointercancel', cancel)
       removeEventListener('blur', cancel)
       removeEventListener('keydown', key, true)
+      removeEventListener('keyup', key, true)
       stop.current = () => {}
     }
   }
@@ -122,7 +137,9 @@ export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onD
     const at = yOf(e.clientY)
     if (at < 1440 && !spans.some((o) => o.start <= at && at < o.end)) onAdd(dropIn(at, { start: 0, end: 60 }, spans))
   }
-  const place = columns(shown.filter((b) => b.id !== sliding))
+  // Very short ones are drawn a quarter of an hour high, so they can be read
+  const drawn = (b: Block) => Math.max(15, Math.min(spanOf(b).end, until) - startMin(b))
+  const place = columns(shown.filter((b) => b.id !== sliding).map((b) => (blockLen(b) < 15 ? { ...b, end: hhmm(startMin(b) + 15) } : b)))
   const y = (m: number) => m - top
   return (
     <div
@@ -164,7 +181,7 @@ export function DayLine({ data, blocks, hidden, now, free, sliding, onSlide, onD
           const { status, minutes, set } = mark?.(b) ?? {}
           const len = blockLen(b)
           const col = place.get(b.id) ?? { at: 0, of: 1 }
-          const height = Math.min(span.end, until) - span.start
+          const height = drawn(b)
           const note = [status === 'missed' ? 'Missed' : status && minutes !== undefined ? `${dur(minutes)} of ${dur(len)}` : dur(len), detailText(b.details)].filter(Boolean).join(', ')
           return (
             <li

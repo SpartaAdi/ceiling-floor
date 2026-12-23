@@ -60,6 +60,16 @@ describe('the day as a timeline', () => {
     expect(firstClash(longer, ['deep'])).toMatchObject({ second: { id: 'deep' }, moved: [] })
     expect(firstClash([block('a', '20:00', '23:00'), block('b', '22:00', '23:45')])).toMatchObject({ second: { id: 'b' }, moved: [] })
   })
+  it('an overlap that is over or already marked does not hide the next one', () => {
+    const d = [block('gym', '07:00', '08:00'), block('call', '07:30', '08:30'), block('party', '17:00', '20:00'), block('deep', '19:30', '20:30')]
+    expect(firstClash(d)).toMatchObject({ second: { id: 'call' } })
+    expect(firstClash(d, ['gym', 'call'])).toMatchObject({ second: { id: 'deep' }, moved: [{ id: 'deep', start: '20:00' }] })
+    expect(firstClash(d, [], 1060)).toMatchObject({ second: { id: 'deep' }, moved: [{ id: 'deep', start: '20:00' }] })
+    expect(firstClash(d.slice(0, 2), ['gym', 'call'])).toBeNull()
+    // What is over stays where it was, also inside a long block that is still going
+    const long = [block('office', '14:00', '18:00'), block('chat', '15:00', '15:30'), block('walk', '17:30', '18:30')]
+    expect(firstClash(long, [], 1000)).toMatchObject({ second: { id: 'walk' }, moved: [{ id: 'walk', start: '18:00', end: '19:00' }] })
+  })
   it('blocks at the same time stand side by side', () => {
     const c = columns([block('a', '09:00', '12:00'), block('b', '10:00', '11:00'), block('c', '11:00', '12:30'), block('d', '12:30', '13:00')])
     expect([...c]).toEqual([['a', { at: 0, of: 2 }], ['b', { at: 1, of: 2 }], ['c', { at: 1, of: 2 }], ['d', { at: 0, of: 1 }]])
@@ -70,6 +80,9 @@ describe('the day as a timeline', () => {
     // nor past midnight, when the timeline ends there
     expect(slide('move', 1435, s('14:00', '15:00'), [], 0, 1440)).toEqual({ start: 1380, end: 1440 })
     expect(slide('end', 1500, s('22:00', '23:00'), [], 0, 1440)).toEqual({ start: 1320, end: 1440 })
+    // A block shorter than a quarter of an hour is never made longer by accident
+    expect(slide('end', 1450, { start: 1430, end: 1440 }, [], 0, 1440)).toEqual({ start: 1430, end: 1440 })
+    expect(slide('start', 1431, { start: 1430, end: 1440 }, [{ start: 1440, end: 1430 }], 0, 1440)).toEqual({ start: 1430, end: 1440 })
   })
 })
 

@@ -13,7 +13,7 @@ import { useStore } from '../store/AppStore'
 import { BlockDialog } from '../components/BlockDialog'
 import { BlockRow } from '../components/BlockRow'
 import { CopyDay } from '../components/CopyDay'
-import { DayLine } from '../components/DayLine'
+import { DayLine, type Moved } from '../components/DayLine'
 import { NowCard } from '../components/NowCard'
 import { Cause, Room } from '../components/Room'
 import { Menu, Sheet } from '../components/ui'
@@ -24,7 +24,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const { data, change, notify } = useStore()
   const asLine = useMouse()
   // A block being slid on the timeline: counted already, saved when you let go
-  const [sliding, setSliding] = useState<{ block: Block; panel: number } | null>(null)
+  const [sliding, setSliding] = useState<(Moved & { panel: number }) | null>(null)
   const room = useRef<HTMLElement>(null)
   const [showAll, setShowAll] = useState(false)
   const over = () => (date === clock.date ? (blocksOf(data, date) as Block[]) : []).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
@@ -49,7 +49,12 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
     fn(d)
     return d
   }
-  const seen = sliding ? tryOut((d) => editDayBlock(d, date, sliding.block)) : data
+  /** Only its times: the rest may have changed on another device meanwhile */
+  const slideBlock = (d: AppData, { id, start, end }: Moved) => {
+    const b = (blocksOf(d, date) as Block[]).find((x) => x.id === id)
+    if (b) editDayBlock(d, date, { ...b, start, end })
+  }
+  const seen = sliding ? tryOut((d) => slideBlock(d, sliding)) : data
   const e = evaluate(seen, date, clock)
   const { title, small } = headline(e)
   const isToday = e.phase === 'today'
@@ -97,7 +102,8 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const quarter = isToday ? Math.ceil(clock.minutes / 15) * 15 : undefined
   const free = e.phase === 'past' || e.off ? [] : gaps(byStart(seen), quarter)
   const fixed = Object.keys(day?.statuses ?? {})
-  const clash = asLine && !sliding && !e.off ? firstClash(blocks, fixed) : null
+  const clash = asLine && !e.off && e.phase !== 'past' ? firstClash(blocks, fixed, isToday ? clock.minutes : 0) : null
+  const locked = (b: Block) => notify(`${day?.statuses[b.id] === 'missed' ? 'Unmark' : 'Untick'} ${b.title} to move it`)
   const add = (at: Span) => setDialog({ kind: 'block', at })
   const editing = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
   /** A new block starts in the first free time, from now on or from the first block of another day. */
@@ -217,17 +223,22 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             hidden={showAll ? [] : earlier}
             now={isToday ? clock.minutes : undefined}
             free={free}
-            sliding={sliding?.block.id}
-            onSlide={(block) => setSliding(block && { block, panel: sliding?.panel ?? room.current!.getBoundingClientRect().height })}
-            onDrop={(b) => change((d) => editDayBlock(d, date, b), `${b.title} ${spanLabel(b.start, b.end)}`)}
+            full={showAll || !live}
+            sliding={sliding?.id}
+            onSlide={(to) => setSliding(to && { ...to, panel: sliding?.panel ?? room.current!.getBoundingClientRect().height })}
+            onDrop={(to) => {
+              const b = blocks.find((x) => x.id === to.id) // gone when another device deleted it meanwhile
+              if (b && fixed.includes(b.id)) locked(b)
+              else if (b) change((d) => slideBlock(d, to), `${b.title} ${spanLabel(to.start, to.end)}`)
+            }}
             onOpen={(id) => setDialog({ kind: 'block', id })}
             onAdd={add}
-            onLocked={(b) => notify(`${day?.statuses[b.id] === 'missed' ? 'Unmark' : 'Untick'} ${b.title} to move it`)}
+            onLocked={locked}
             mark={markable ? (b) => ({ ...markOf(b), set: setMark(b) }) : undefined}
           />
         )}
         {clash && (
-          <div className="clash-bar">
+          <div className="clash-bar" style={sliding ? { visibility: 'hidden' } : undefined}>
             <p>{clash.second.title} overlaps {clash.first.title}</p>
             {clash.moved.length > 0 && (
               <button type="button" className="btn" onClick={() => change((d) => clash.moved.forEach((b) => editDayBlock(d, date, b)), `${clash.moved.length} ${clash.moved.length === 1 ? 'block' : 'blocks'} moved later`)}>
@@ -238,8 +249,8 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
         )}
         {!asLine && (
           <ul>
-            {shown.map((b) => {
-              const gap = free.find((g) => g.end === startMin(b))
+            {shown.map((b, i) => {
+              const gap = !shown.slice(0, i).some((o) => o.start === b.start) && free.find((g) => g.end === startMin(b))
               return (
                 <Fragment key={b.id}>
                   {gap && (

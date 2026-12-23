@@ -123,6 +123,53 @@ test('closing from the notification waits for the Mac’s marks and keeps them',
   expect(errors).toEqual([])
 })
 
+test('a change from the phone while a block is held on the Mac is kept', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  await expect((await signIn(mac, 'Create account')).getByRole('status')).toContainText('Synced')
+  const phone = await device(browser, cloud, errors, IPHONE_15_PRO, null)
+  await expect((await signIn(phone, 'Sign in')).getByRole('status')).toContainText('Synced')
+  await phone.goto('/')
+  await phone.reload()
+  await mac.goto('/')
+  await mac.reload()
+  const hold = async (title: string) => {
+    const b = (await row(mac, title).boundingBox())!
+    await mac.mouse.move(b.x + 120, b.y + b.height / 2)
+    await mac.mouse.down()
+    await mac.mouse.move(b.x + 120, b.y + b.height / 2 + 60, { steps: 4 })
+  }
+  const onPhone = async (done: () => boolean | undefined) => {
+    await expect.poll(done, { timeout: 10_000 }).toBe(true)
+    await mac.evaluate(() => dispatchEvent(new Event('online')))
+  }
+  const block = (title: string) => cloud.row(EMAIL)?.days[TODAY]?.blocks.find((b) => b.title === title)
+
+  await expect(row(mac, 'Reading')).toBeVisible()
+  await hold('Reading')
+  await expect(row(mac, 'Reading')).toContainText('10:30 to 11:00 pm')
+  await phone.getByRole('button', { name: /^Reading, / }).tap()
+  await phone.getByRole('dialog').getByLabel('Name').fill('Novel')
+  await phone.getByRole('dialog').getByRole('button', { name: 'Save' }).tap()
+  await onPhone(() => !!block('Novel'))
+  await expect(row(mac, 'Novel')).toContainText('10:30 to 11:00 pm') // the new name, still in hand
+  await mac.mouse.up()
+  await expect.poll(() => block('Novel')?.start, { timeout: 10_000 }).toBe('22:30')
+
+  // Ticked on the phone meanwhile: it stays where it was done
+  await phone.reload()
+  await hold('Night Care')
+  await expect(row(mac, 'Night Care')).toContainText('10:00 to 10:30 pm')
+  await row(phone, 'Night Care').getByRole('button', { name: 'Night Care done' }).tap()
+  await onPhone(() => !!cloud.row(EMAIL)?.days[TODAY]?.statuses[block('Night Care')!.id])
+  await expect(row(mac, 'Night Care').getByRole('button', { name: 'Night Care done' })).toHaveAttribute('aria-pressed', 'true')
+  await mac.mouse.up()
+  await expect(mac.getByText('Untick Night Care to move it')).toBeVisible()
+  await expect(row(mac, 'Night Care')).toContainText('9:00 to 9:30 pm')
+  expect(errors).toEqual([])
+})
+
 test('starting fresh on the Mac clears the phone too, and it stays cleared', async ({ browser }) => {
   const cloud = fakeSupabase()
   const errors: string[] = []
