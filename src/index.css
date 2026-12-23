@@ -320,7 +320,7 @@ dialog.wide[open] { display: flex; flex-direction: column; }
 .scroll .chips { padding-top: 16px; }
 
 /* The day as a timeline: one pixel is one minute */
-.dayline { position: relative; margin: 14px 0 26px; user-select: none; -webkit-user-select: none; }
+.dayline { position: relative; isolation: isolate; margin: 14px 0 26px; user-select: none; -webkit-user-select: none; }
 .dayline > time { position: absolute; inset-inline: 0; padding-top: 4px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1; color: var(--soft); pointer-events: none; }
 .dayline > ul { position: absolute; inset: 0 0 0 64px; pointer-events: none; }
 .dayline li { position: absolute; inset-inline: 0; padding: 1px 0 1px; pointer-events: auto; }
