@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '../../../supabase/functions/_shared/rules.ts'
-import { closeDay, toggleHabit } from '../dayLogic'
+import { closeDay, ensureSnapshot, setMinutes, toggleHabit } from '../dayLogic'
 import { blockSlipping, habitsSlipping, oneThing, timeSplit, trend, weekSummary } from '../week'
 import { FRI, MON, SUN, THU, TUE, WED, fresh, idOf, logDay } from './helpers'
 import type { AppData } from '../../types'
@@ -168,9 +168,7 @@ describe('where the time went', () => {
     const d = fresh()
     familyDay(d, MON, 90)
     familyDay(d, TUE, 150)
-    logDay(d, WED, {}, [])
-    d.days[WED].confirmed = undefined // still open: not counted
-    d.days[WED].draft = true
+    setMinutes(d, WED, ensureSnapshot(d, WED).blocks[1].id, 60) // still open: not counted
     const split = timeSplit(d, MON, now)
     expect(split.slice(0, 3).map((p) => p.area)).toEqual(d.settings.lifeAreas!.slice(0, 3).map((a) => a.id))
     expect(split.find((p) => p.area === 'family')).toEqual({ area: 'family', minutes: 120 })
