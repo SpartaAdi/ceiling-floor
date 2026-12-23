@@ -24,7 +24,8 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const { data, change, notify } = useStore()
   const asLine = useMouse()
   // A block being slid on the timeline: counted already, saved when you let go
-  const [sliding, setSliding] = useState<Block | null>(null)
+  const [sliding, setSliding] = useState<{ block: Block; panel: number } | null>(null)
+  const room = useRef<HTMLElement>(null)
   const [showAll, setShowAll] = useState(false)
   const over = () => (date === clock.date ? (blocksOf(data, date) as Block[]) : []).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
   // Decided when the day opens or you come back to it, so a row never vanishes under your finger
@@ -48,7 +49,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
     fn(d)
     return d
   }
-  const seen = sliding ? tryOut((d) => editDayBlock(d, date, sliding)) : data
+  const seen = sliding ? tryOut((d) => editDayBlock(d, date, sliding.block)) : data
   const e = evaluate(seen, date, clock)
   const { title, small } = headline(e)
   const isToday = e.phase === 'today'
@@ -60,7 +61,9 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const earlier = live ? blocks.filter((b) => folded.includes(b.id) && endMin(b) <= clock.minutes) : []
   const unticked = earlier.filter((b) => !day?.statuses[b.id]).length
   const shown = showAll ? blocks : blocks.filter((b) => !earlier.includes(b))
-  const move = e.off || e.balance?.ok ? null : suggestMove(data, date, clock)
+  // The panel keeps its shape while you slide: in a narrow window it sits above the timeline
+  const still = sliding ? evaluate(data, date, clock) : e
+  const move = still.off || still.balance?.ok ? null : suggestMove(data, date, clock)
   const card = isToday ? nowCard(data, clock) : null
   const other = routineOf(day, date) === 'weekday' ? 'weekend' : 'weekday'
   const canSwitch = e.phase !== 'past' && !e.closed && data.templates[other].length > 0
@@ -120,6 +123,8 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
       )}
       <div className="left">
         <Room
+          ref={room}
+          height={sliding?.panel}
           data={data}
           title={title}
           small={small}
@@ -212,8 +217,8 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             hidden={showAll ? [] : earlier}
             now={isToday ? clock.minutes : undefined}
             free={free}
-            sliding={sliding?.id}
-            onSlide={setSliding}
+            sliding={sliding?.block.id}
+            onSlide={(block) => setSliding(block && { block, panel: sliding?.panel ?? room.current!.getBoundingClientRect().height })}
             onDrop={(b) => change((d) => editDayBlock(d, date, b), `${b.title} ${spanLabel(b.start, b.end)}`)}
             onOpen={(id) => setDialog({ kind: 'block', id })}
             onAdd={add}

@@ -157,3 +157,28 @@ test('right click and control click do not pick a block up', async ({ page }) =>
   await page.keyboard.up('Control')
   expect(await today(page, 'Reading')).toBeUndefined()
 })
+
+test('in a narrow window the panel above keeps its height, so the block stays under the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 1100 })
+  await open(page)
+  await row(page, 'Bunny Time').scrollIntoViewIfNeeded()
+  const room = page.locator('.room')
+  const b = await box(page, 'Bunny Time')
+  const height = (await room.boundingBox())!.height
+  const [x, y] = [b.x + 120, b.y + b.height - 2]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  const heights = new Set<number>()
+  const off = new Set<number>()
+  for (let dy = -5; dy >= -75; dy -= 5) {
+    await page.mouse.move(x, y + dy)
+    await page.waitForTimeout(40)
+    heights.add((await room.boundingBox())!.height)
+    const now = await box(page, 'Bunny Time')
+    off.add(Math.abs(now.y + now.height - 2 - (y + dy)) <= 9 ? 0 : dy)
+  }
+  await expect(h1(page)).toHaveText(/Unbalanced by/)
+  expect([...heights]).toEqual([height])
+  expect([...off]).toEqual([0])
+  await page.mouse.up()
+})

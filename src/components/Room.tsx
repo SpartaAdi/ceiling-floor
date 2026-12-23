@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { Balance, Range } from '../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../types'
 import { areaLabel } from '../lib/areas'
@@ -30,7 +30,7 @@ export function Cause({ data, balance }: { data: AppData; balance: Balance }) {
 export const judged = (data: AppData, ranges: Record<string, Range>) => (data.settings.lifeAreas ?? []).map((a) => a.id).filter((id) => ranges[id])
 
 /** The green panel: one column per area between its floor and its ceiling. */
-export function Room({ data, title, small, children, ranges, use, done, footer }: {
+export function Room({ data, title, small, children, ranges, use, done, footer, ref, height }: {
   data: AppData
   title: string
   small?: string
@@ -40,11 +40,14 @@ export function Room({ data, title, small, children, ranges, use, done, footer }
   use?: Record<string, number>
   done?: Record<string, number>
   footer?: ReactNode
+  ref?: Ref<HTMLElement>
+  /** Held at this height; the columns take up the difference */
+  height?: number
 }) {
   const ids = ranges ? judged(data, ranges) : []
   const cols = { gridTemplateColumns: `repeat(${ids.length}, minmax(0, 1fr))` }
   return (
-    <section className="room">
+    <section ref={ref} className={`room ${height ? 'held' : ''}`} style={{ height }}>
       <h1>
         {small && <small>{small}</small>}
         {title}
