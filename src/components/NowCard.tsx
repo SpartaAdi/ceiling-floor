@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { AppData } from '../types'
 import { areaOf, blockLen, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { setMinutes } from '../lib/dayLogic'
@@ -11,11 +12,13 @@ import { colorVars, Menu } from './ui'
 export function NowCard({ card, clock, onCloseDay }: { card: Card; clock: Clock; onCloseDay: () => void }) {
   const { data, change } = useStore()
   const b = card.block
+  // Done takes its own button away; the keyboard stays on the card
+  const self = useRef<HTMLElement>(null)
   const tint = colorVars(data, b ? areaOf(data.settings, b.category) : null)
 
   if (card.kind === 'close')
     return (
-      <section className="now-card" aria-label="Right now">
+      <section ref={self} tabIndex={-1} className="now-card" aria-label="Right now">
         <div>
           {b && <p>{b.title} until {clockLabel(b.end, true)}</p>}
           <h2>How did today go?</h2>
@@ -28,13 +31,13 @@ export function NowCard({ card, clock, onCloseDay }: { card: Card; clock: Clock;
     )
   if (card.kind === 'tomorrow')
     return (
-      <section className="now-card" aria-label="Right now" style={tint}>
+      <section ref={self} tabIndex={-1} className="now-card" aria-label="Right now" style={tint}>
         <div>
-          <p>Day closed. {b ? 'Tomorrow starts with' : 'Tomorrow is still empty'}</p>
-          <h2>{b ? `${b.title} at ${clockLabel(b.start)}` : 'Plan it in one tap'}</h2>
+          <p>Day closed{card.off ? '' : b ? '. Tomorrow starts with' : '. Tomorrow is still empty'}</p>
+          <h2>{card.off ? 'Tomorrow is a day off' : b ? `${b.title} at ${clockLabel(b.start)}` : 'Plan it in one tap'}</h2>
         </div>
         <div className="actions">
-          <a className="btn quiet" href={linkTo('day', card.date, clock.date)}>{b ? 'See tomorrow' : 'Plan tomorrow'}</a>
+          <a className="btn quiet" href={linkTo('day', card.date, clock.date)}>{b || card.off ? 'See tomorrow' : 'Plan tomorrow'}</a>
         </div>
       </section>
     )
@@ -48,7 +51,7 @@ export function NowCard({ card, clock, onCloseDay }: { card: Card; clock: Clock;
     () => change((d) => void runLate(d, clock, by), 'The rest of today moved'),
   ])
   return (
-    <section className="now-card" aria-label="Right now" style={tint}>
+    <section ref={self} tabIndex={-1} className="now-card" aria-label="Right now" style={tint}>
       <div>
         <p>{now ? `Now, ${dur(card.left)} left` : `Next, in ${dur(card.wait)}`}</p>
         <h2>{card.block.title}</h2>
@@ -56,7 +59,18 @@ export function NowCard({ card, clock, onCloseDay }: { card: Card; clock: Clock;
         {now && <div className="gone"><i style={{ width: `${card.done * 100}%` }} /></div>}
       </div>
       <div className="actions">
-        {now && <button type="button" className="btn" onClick={() => change((d) => setMinutes(d, clock.date, card.block.id, blockLen(card.block)), `${card.block.title} done`)}>Done</button>}
+        {now && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              change((d) => setMinutes(d, clock.date, card.block.id, blockLen(card.block)), `${card.block.title} done`)
+              self.current?.focus()
+            }}
+          >
+            Done
+          </button>
+        )}
         {late.length > 0 && <Menu label="Running late" items={late} />}
       </div>
     </section>

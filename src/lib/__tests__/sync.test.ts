@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AppData, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
-import { addDays } from '../../../supabase/functions/_shared/rules.ts'
-import { closeDay, removeDayBlock, setDayOff, setDayResult, setMinutes, toggleHabit, touchDay } from '../dayLogic'
+import { addDays, blocksOf } from '../../../supabase/functions/_shared/rules.ts'
+import { addDayBlock, closeDay, removeDayBlock, setDayOff, setDayResult, setMinutes, toggleHabit, touchDay } from '../dayLogic'
 import { applyUndo, undoPatch } from '../undo'
 import { normalize } from '../../services/storageService'
-import { MON, TUE, WED, fresh, logDay } from './helpers'
+import { MON, TUE, WED, fresh, idOf, logDay } from './helpers'
 
 /** A day edit each device can make: a usual day, a day off, or marked missed. */
 const applyDayMode = (d: AppData, date: string, m: 'ceiling' | 'floor' | 'miss') =>
@@ -188,6 +188,71 @@ describe('the same day on two devices, before they caught up with each other', (
   })
 })
 
+describe('two devices on one day, found in review', () => {
+  it('a block added on the Mac survives a tick on a phone that has not caught up', () => {
+    const mac = device()
+    const phone = device(structuredClone(mac.data))
+    const extra = { id: 'x', start: '22:00', end: '23:00', title: 'Dentist', details: '', category: 'other' }
+    mac.edit((d) => addDayBlock(d, MON, extra), 2_000)
+    phone.edit((d) => setMinutes(d, MON, blocksOf(d, MON)[0].id, 15), 3_000)
+    phone.apply(mac.data)
+    mac.apply(phone.data)
+    for (const { data } of [mac, phone]) {
+      expect(data.days[MON].blocks.map((b) => b.title)).toContain('Dentist')
+      expect(Object.keys(data.days[MON].statuses)).toHaveLength(1)
+    }
+  })
+  it('a block added on the phone and closing the day on the Mac both stay, whichever came first', () => {
+    for (const [close, add] of [[2_000, 3_000], [3_000, 2_000]]) {
+      const mac = device()
+      const phone = device(structuredClone(mac.data))
+      const extra = { id: 'x', start: '22:00', end: '23:00', title: 'Dentist', details: '', category: 'other' }
+      phone.edit((d) => addDayBlock(d, MON, extra), add)
+      mac.edit((d) => logDay(d, MON), close)
+      phone.apply(mac.data)
+      mac.apply(phone.data)
+      for (const { data } of [mac, phone]) {
+        expect(data.days[MON].confirmed).toBe(true)
+        expect(data.days[MON].blocks).toHaveLength(14)
+        expect(Object.keys(data.days[MON].statuses)).toHaveLength(13)
+      }
+    }
+  })
+  it('copies of the same age settle on one, so two open apps never send forever', async () => {
+    const c = cloud()
+    const start = device()
+    for (let i = 0; i < 13; i++) start.edit((d) => logDay(d, addDays(MON, i)))
+    const phone = device(structuredClone(start.data)) // a day behind
+    start.edit((d) => logDay(d, addDays(MON, 13)))
+    const mac = device(structuredClone(start.data))
+    const today = addDays(MON, 14)
+    const prev = mac.data
+    mac.edit((d) => toggleHabit(d, today, 'meds'), 50_000)
+    const patch = undoPatch(prev, mac.data)
+    await sync(mac, c)
+    mac.edit((d) => applyUndo(d, patch), 51_000)
+    for (let i = 0; i < 4; i++) for (const dev of [mac, phone]) await sync(dev, c)
+    const settled = c.pushes
+    for (let i = 0; i < 6; i++) for (const dev of [mac, phone]) await sync(dev, c)
+    expect(c.pushes).toBe(settled)
+    expect(sameSynced(mac.data, phone.data)).toBe(true)
+  })
+  it('after clearing everything, a new tick does not bring the old ones back from the phone', () => {
+    const mac = device()
+    mac.edit((d) => logDay(d, MON))
+    const phone = device(structuredClone(mac.data))
+    mac.edit((d) => void delete d.days[MON], 5_000)
+    mac.edit((d) => toggleHabit(d, MON, 'meds'), 6_000)
+    phone.apply(mac.data)
+    mac.apply(phone.data)
+    for (const { data } of [mac, phone]) {
+      expect(data.days[MON].habits).toEqual({ meds: true })
+      expect(data.days[MON].statuses).toEqual({})
+      expect(data.days[MON].confirmed).toBeUndefined()
+    }
+  })
+})
+
 describe('syncOnce with a shared cloud copy', () => {
   it('first device seeds the cloud; second device receives everything', async () => {
     const c = cloud()
@@ -295,6 +360,46 @@ describe('undo', () => {
     phone.apply(mac.data) // the undo reaches the phone too
     expect(phone.data.days[TUE]).toBeUndefined()
     expect(phone.data.days[MON].result).toBeUndefined()
+  })
+  it('on a phone that had not caught up, takes back only its own tap: the day the Mac closed stays closed', () => {
+    const start = device()
+    start.edit((d) => logDay(d, TUE))
+    const mac = device(structuredClone(start.data))
+    const phone = device(structuredClone(start.data))
+    mac.edit((d) => logDay(d, MON, { Gym: 0 }), 2_000)
+    const prev = phone.data
+    phone.edit((d) => setMinutes(d, MON, blocksOf(d, MON).find((b) => b.title === 'Reading')!.id, null), 3_000)
+    const patch = undoPatch(prev, phone.data)
+    phone.apply(mac.data)
+    phone.edit((d) => applyUndo(d, patch), 4_000)
+    mac.apply(phone.data)
+    for (const { data } of [mac, phone]) {
+      const day = data.days[MON]
+      expect(day.confirmed).toBe(true)
+      expect(Object.keys(day.statuses)).toHaveLength(12)
+      expect(day.statuses[idOf(data, MON, 'Gym')]).toBe('missed')
+      expect(day.statuses[idOf(data, MON, 'Reading')]).toBeUndefined()
+      expect(Object.keys(day.habits)).toHaveLength(data.habits.length)
+    }
+  })
+  it('takes back a plan change and keeps ticks that arrived in between', () => {
+    const start = device()
+    start.edit((d) => setMinutes(d, MON, blocksOf(d, MON)[0].id, 15))
+    const mac = device(structuredClone(start.data))
+    const phone = device(structuredClone(start.data))
+    phone.edit((d) => toggleHabit(d, MON, 'meds'), 2_000)
+    const prev = mac.data
+    const extra = { id: 'x', start: '22:00', end: '23:00', title: 'Dentist', details: '', category: 'other' }
+    mac.edit((d) => addDayBlock(d, MON, extra), 3_000)
+    const patch = undoPatch(prev, mac.data)
+    mac.apply(phone.data)
+    mac.edit((d) => applyUndo(d, patch), 4_000)
+    phone.apply(mac.data)
+    for (const { data } of [mac, phone]) {
+      expect(data.days[MON].blocks.some((b) => b.id === 'x')).toBe(false)
+      expect(data.days[MON].habits.meds).toBe(true)
+      expect(Object.keys(data.days[MON].statuses)).toHaveLength(1)
+    }
   })
   it('covers routine, habits and ranges', () => {
     const mac = device()

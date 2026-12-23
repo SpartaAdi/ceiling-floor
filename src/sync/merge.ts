@@ -41,44 +41,62 @@ const markOf = (d: Marks | undefined, key: string) => {
   const id = key.slice(2)
   return key[0] === 'h' ? !!d?.habits?.[id] : `${d?.statuses?.[id]} ${d?.minutes?.[id]}`
 }
-function copyMark(from: DayLog, to: DayLog, key: string) {
+
+/** Besides its ticks, a day has a plan (its blocks) and a state (closed, day off, your verdict). */
+const PARTS = ['plan', 'state'] as const
+type Part = (typeof PARTS)[number]
+const PLAN = ['blocks', 'template', 'custom']
+const NEITHER = ['statuses', 'minutes', 'habits', 'updatedAt', 'edits']
+const fieldsOf = (d: DayLog, part: Part) => Object.entries(d).filter(([k]) => !NEITHER.includes(k) && PLAN.includes(k) === (part === 'plan'))
+const partOf = (d: DayLog, part: Part) => stableStringify(Object.fromEntries(fieldsOf(d, part).filter(([k]) => k !== 'date' && k !== 'draft')))
+
+function partChanged(p: DayLog | undefined, day: DayLog, part: Part) {
+  // Taking over the usual routine is not a choice of yours; anything else about the plan is
+  if (part === 'plan' && !day.custom && !p?.blocks.length) return !!p?.custom
+  return (p ? partOf(p, part) : '{}') !== partOf(day, part)
+}
+
+/** Takes over one part or one tick of another copy of the day. */
+function copyEdit(from: DayLog, to: DayLog, key: string) {
+  if (key === 'plan' || key === 'state') {
+    for (const [k] of fieldsOf(to, key)) delete to[k as keyof DayLog]
+    Object.assign(to, structuredClone(Object.fromEntries(fieldsOf(from, key))))
+    return
+  }
   const id = key.slice(2)
   for (const k of key[0] === 'h' ? (['habits'] as const) : (['statuses', 'minutes'] as const)) {
     const v = from[k]?.[id]
     if (v === undefined) delete to[k]?.[id]
     else Object.assign((to[k] ??= {}), { [id]: v })
   }
-}
-
-/** Everything about a day except its ticks: blocks, day off, verdict, closed. */
-function planOf({ statuses: _s, minutes: _m, habits: _h, updatedAt: _u, edits: _e, ...plan }: DayLog) {
-  return plan
-}
-/** Taking over the usual routine is not a choice of yours; anything else about the plan is. */
-function planChanged(p: DayLog | undefined, day: DayLog) {
-  const bare = (d: DayLog) => {
-    const { date: _date, draft: _draft, ...plan } = planOf(d)
-    return !day.custom && !p?.blocks.length ? { ...plan, blocks: undefined, template: undefined } : plan
-  }
-  return stableStringify(p ? bare(p) : {}) !== stableStringify(bare(day))
+  if (to.minutes && !Object.keys(to.minutes).length) delete to.minutes
 }
 
 function stampDay(p: DayLog | undefined, day: DayLog) {
   const edits = { ...(p ?? day).edits }
   for (const key of new Set([...markKeys(p), ...markKeys(day)])) if (markOf(p, key) !== markOf(day, key)) edits[key] = day.updatedAt
-  if (planChanged(p, day)) edits.plan = day.updatedAt
+  for (const part of PARTS) if (partChanged(p, day, part)) edits[part] = day.updatedAt
   day.edits = edits
+}
+
+/** The day as it is `now`, without what one change (`before` to `after`) did to it. */
+export function revertDay(now: DayLog, before: DayLog | undefined, after: DayLog): DayLog {
+  const out = structuredClone(now)
+  const base: DayLog = before ?? { date: now.date, blocks: [], statuses: {}, habits: {}, updatedAt: 0, draft: true }
+  // A plan or state only when nobody else changed it since
+  for (const part of PARTS) if (partChanged(before, after, part) && partOf(now, part) === partOf(after, part)) copyEdit(base, out, part)
+  for (const key of new Set([...markKeys(base), ...markKeys(after)])) if (markOf(base, key) !== markOf(after, key)) copyEdit(base, out, key)
+  return out
 }
 
 function mergeDay(newer: DayLog, older: DayLog): DayLog {
   if (!newer.edits || !older.edits) return newer
   const edits = { ...newer.edits }
-  let out = structuredClone(newer)
+  const out = structuredClone(newer)
   for (const [key, t] of Object.entries(older.edits)) {
     if (t <= (edits[key] ?? 0)) continue
     edits[key] = t
-    if (key === 'plan') out = { ...structuredClone(planOf(older)), statuses: out.statuses, habits: out.habits, updatedAt: out.updatedAt, ...(out.minutes ? { minutes: out.minutes } : {}) }
-    else copyMark(older, out, key)
+    copyEdit(older, out, key)
   }
   // A day with only habits ticked has no blocks of its own yet
   if (!out.blocks.length && !out.custom) {
@@ -86,8 +104,7 @@ function mergeDay(newer: DayLog, older: DayLog): DayLog {
     if (full) Object.assign(out, { blocks: structuredClone(full.blocks), template: full.template })
   }
   if (out.blocks.length || out.custom)
-    for (const key of Object.keys(edits)) if (key.startsWith('m:') && !out.blocks.some((b) => b.id === key.slice(2))) copyMark({ ...out, statuses: {}, minutes: {} }, out, key)
-  if (out.minutes && !Object.keys(out.minutes).length) delete out.minutes
+    for (const key of Object.keys(edits)) if (key.startsWith('m:') && !out.blocks.some((b) => b.id === key.slice(2))) copyEdit({ ...out, statuses: {}, minutes: {} }, out, key)
   return { ...out, edits }
 }
 
@@ -145,12 +162,16 @@ function mergeMap<T extends { updatedAt?: number }>(
 ): Record<string, T> {
   const out: Record<string, T> = {}
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const x = a[key]
-    const y = b[key]
-    const pick = !x ? y : !y ? x : (y.updatedAt ?? 0) > (x.updatedAt ?? 0) ? both(y, x) : both(x, y)
-    const dead = tomb[`${prefix}:${key}`]
-    if (dead !== undefined && dead >= (pick.updatedAt ?? 0)) continue
-    out[key] = pick
+    // A deleted copy is gone before the two are compared, so nothing of it comes back
+    const dead = tomb[`${prefix}:${key}`] ?? -1
+    const [x, y] = [a[key], b[key]].map((v) => (v && (v.updatedAt ?? 0) > dead ? v : undefined))
+    if (!x || !y) {
+      if (x || y) out[key] = (x ?? y)!
+      continue
+    }
+    // Copies of the same age: every device picks the same one, or they would keep sending theirs
+    const age = (y.updatedAt ?? 0) - (x.updatedAt ?? 0) || (stableStringify(y) > stableStringify(x) ? 1 : 0)
+    out[key] = age > 0 ? both(y, x) : both(x, y)
   }
   return out
 }

@@ -36,6 +36,7 @@ header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bot
 header .wrap { display: flex; align-items: center; gap: 20px; height: 76px; }
 main.wrap { padding-block: 28px 56px; }
 main:focus { outline: 0; }
+.now-card:focus { outline: 0; }
 .brand { flex: none; font-weight: 800; font-size: 16px; line-height: 1.05; }
 .brand i { display: block; height: 3px; margin: 2px 0; border-radius: 2px; background: currentColor; opacity: 0.85; }
 .days { display: flex; flex: 1; justify-content: center; gap: 4px; touch-action: pan-y; user-select: none; }
@@ -235,7 +236,7 @@ dialog::backdrop { background: #0008; }
 dialog label { display: block; margin-top: 14px; font-size: 14px; color: var(--soft); }
 dialog input:not([type='radio'], [type='checkbox'], [type='color']), dialog select { width: 100%; height: 48px; margin-top: 4px; padding: 0 12px; font-size: 16px; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--bg); color: var(--ink); }
 .lengths { gap: 6px; margin-top: 12px; }
-.lengths button { flex: 1; padding: 0 4px; font-size: 14px; white-space: nowrap; }
+.lengths button { flex: 1 0 auto; padding: 0 4px; font-size: 14px; white-space: nowrap; }
 @media (hover: none) { .with-keys { display: none; } }
 .keys { margin: 12px 0 0; }
 .keys div { display: flex; align-items: center; gap: 16px; min-height: 44px; border-bottom: 1px solid var(--line); }

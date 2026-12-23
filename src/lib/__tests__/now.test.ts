@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { evaluate } from '../../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../../types'
-import { applyRoutineMove, closeDay, ensureSnapshot, setMinutes, switchRoutine, tickEarlier } from '../dayLogic'
+import { addDayBlock, applyRoutineMove, closeDay, ensureSnapshot, setDayOff, setMinutes, switchRoutine, tickEarlier } from '../dayLogic'
 import { freeSlot, nowCard, overlapping, runLate, tabTitle } from '../now'
 import { FRI, MON, SAT, fresh, idOf, logDay } from './helpers'
 
@@ -165,5 +165,28 @@ describe('adding a block', () => {
     expect(overlapping(blocks, block('x', '10:00', '10:20'))).toBeUndefined()
     expect(overlapping(blocks, block('b', '10:30', '11:00'))).toBeUndefined() // itself
     expect(overlapping(blocks, block('x', '23:30', '23:45'))?.title).toBe('n')
+  })
+})
+
+describe('found in review', () => {
+  it('running late leaves no overlap after a block inside another one', () => {
+    const d = dayOf(block('a', '09:00', '12:00'), block('b', '10:00', '10:30'), block('c', '12:00', '13:00'))
+    expect(runLate(d, at('09:20'), 30)).toBe(true)
+    expect(times(d)).toContain('a 09:00-12:30')
+    expect(times(d)).toContain('c 12:30-13:30')
+  })
+  it('the other routine keeps a block you added yourself', () => {
+    const d = fresh()
+    addDayBlock(d, FRI, block('dentist', '15:00', '16:00'))
+    switchRoutine(d, FRI)
+    expect(d.days[FRI].blocks.some((b) => b.id === 'dentist')).toBe(true)
+    switchRoutine(d, FRI)
+    expect(d.days[FRI].blocks.some((b) => b.id === 'dentist')).toBe(true)
+  })
+  it('after closing the day, a day off tomorrow is said, not its routine', () => {
+    const d = fresh()
+    closeDay(d, MON, { minutes: {}, habits: [] })
+    setDayOff(d, '2026-11-17', true)
+    expect(nowCard(d, at('21:30'))).toEqual({ kind: 'tomorrow', date: '2026-11-17', off: true })
   })
 })

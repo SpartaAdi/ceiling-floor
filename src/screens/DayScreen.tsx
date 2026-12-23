@@ -20,9 +20,10 @@ export type DayDialog = { kind: 'block'; id?: string } | { kind: 'copy' } | { ki
 export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date: string; clock: Clock; dialog: DayDialog; setDialog: (d: DayDialog) => void; onCloseDay: (date: string) => void }) {
   const { data, change } = useStore()
   const [showAll, setShowAll] = useState(false)
-  const over = () => (blocksOf(data, date) as Block[]).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
+  const over = () => (date === clock.date ? (blocksOf(data, date) as Block[]) : []).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
   // Decided when the day opens or you come back to it, so a row never vanishes under your finger
   const [folded, setFolded] = useState(over)
+  const foldButton = useRef<HTMLButtonElement>(null)
   const refold = useRef(() => {})
   refold.current = () => {
     setFolded(over())
@@ -41,7 +42,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const live = isToday && !e.closed
 
   const blocks = [...(blocksOf(data, date) as Block[])].sort((a, b) => startMin(a) - startMin(b))
-  const earlier = live ? blocks.filter((b) => folded.includes(b.id)) : []
+  const earlier = live ? blocks.filter((b) => folded.includes(b.id) && endMin(b) <= clock.minutes) : []
   const unticked = earlier.filter((b) => !day?.statuses[b.id]).length
   const shown = showAll ? blocks : blocks.filter((b) => !earlier.includes(b))
   const move = e.off || e.balance?.ok ? null : suggestMove(data, date, clock)
@@ -162,12 +163,13 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
                 onClick={() => {
                   const n = e.open.length
                   change((d) => void tickEarlier(d, date, clock), `${n} ${n === 1 ? 'block' : 'blocks'} done`)
+                  foldButton.current?.focus()
                 }}
               >
                 All done
               </button>
             )}
-            <button type="button" className="link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide' : 'Show'}</button>
+            <button ref={foldButton} type="button" className="link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide' : 'Show'}</button>
           </div>
         )}
         {!blocks.length && !e.off && e.phase !== 'past' && (

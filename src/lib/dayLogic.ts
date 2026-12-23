@@ -146,6 +146,7 @@ function movedBlocks(d: AppData, all: Block[], move: Move): Block[] {
 export function addDayBlock(d: AppData, date: string, block: Block) {
   const day = ensureSnapshot(d, date)
   day.blocks = byStart([...day.blocks, { ...block, adhoc: true }])
+  day.custom = true
 }
 
 /** Changes one block for this day only. */
@@ -193,11 +194,11 @@ export function tickEarlier(d: AppData, date: string, clock: Clock): number {
   return open.length
 }
 
-/** This day follows the other routine: a holiday on a Friday, a working Saturday. Marked blocks stay. */
+/** This day follows the other routine: a holiday on a Friday, a working Saturday. Marked blocks and your own stay. */
 export function switchRoutine(d: AppData, date: string) {
   const day = ensureSnapshot(d, date)
   day.template = routineOf(day, date) === 'weekday' ? 'weekend' : 'weekday'
-  const kept = day.blocks.filter((b) => day.statuses[b.id])
+  const kept = day.blocks.filter((b) => day.statuses[b.id] || b.adhoc)
   day.blocks = byStart([...kept, ...structuredClone(d.templates[day.template]).filter((b) => !kept.some((k) => k.id === b.id || overlap(k, b)))])
   day.custom = true
 }

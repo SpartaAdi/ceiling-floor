@@ -104,7 +104,7 @@ export default function App() {
       else if (e.key === 'n' && view.name === 'day') setDialog({ kind: 'block' })
       else if (e.key === ' ' && view.name === 'day' && !t.closest('button, a')) {
         const b = currentBlock(blocksOf(data, clock.date) as Block[], clock)
-        if (view.date === clock.date && b && !evaluate(data, clock.date, clock).off) change((d) => setMinutes(d, clock.date, b.id, d.days[clock.date]?.statuses[b.id] ? undefined : blockLen(b)))
+        if (view.date === clock.date && b && !data.days[clock.date]?.statuses[b.id] && !evaluate(data, clock.date, clock).off) change((d) => setMinutes(d, clock.date, b.id, blockLen(b)), `${b.title} done`)
       } else return
       e.preventDefault()
     }

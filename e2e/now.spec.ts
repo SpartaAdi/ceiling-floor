@@ -207,3 +207,41 @@ test('a new version loads itself when you look away, never under an open window'
   await look('visible')
   await expect.poll(() => loads().catch(() => '')).toBe('2')
 })
+
+test('a block moved to later, or a new day after midnight, never hides under earlier', async ({ page }) => {
+  await open(page)
+  await unfold(page)
+  await page.getByRole('button', { name: /^Gym, / }).click()
+  await page.getByRole('dialog').getByLabel('Start').fill('22:00')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Hide', exact: true }).click()
+  await expect(row(page, 'Gym')).toBeVisible()
+  await expect(page.getByText('7 earlier, 7 not ticked')).toBeVisible()
+})
+
+test('tomorrow left open past midnight shows the new day', async ({ page }) => {
+  await page.clock.install({ time: new Date(at('23:58')) })
+  await open(page, sample(), `/#/day/${day(1)}`, null)
+  await expect(row(page, 'Slow Morning')).toBeVisible()
+  await page.clock.runFor(5 * 60_000)
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
+  await expect(row(page, 'Slow Morning')).toBeVisible()
+})
+
+test('by keyboard: focus stays in place after Done and All done, and Space never takes a tick back', async ({ page }) => {
+  await open(page)
+  await nowCard(page).getByRole('button', { name: 'Done', exact: true }).press('Enter')
+  await expect(nowCard(page)).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: 'Cardio & Dinner done' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'All done' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Show', exact: true })).toBeFocused()
+})
+
+test('a day off tomorrow is what the card says after closing', async ({ page }) => {
+  const d = sample()
+  closed(d, TODAY)
+  d.days[day(1)] = { date: day(1), blocks: [], statuses: {}, habits: {}, updatedAt: 1, off: 'off' }
+  await open(page, d, '/', at('21:35'))
+  await expect(nowCard(page).getByRole('heading')).toHaveText('Tomorrow is a day off')
+})

@@ -9,7 +9,7 @@ export type NowCard =
   | { kind: 'now'; block: Block; left: number; done: number; next?: Block }
   | { kind: 'next'; block: Block; wait: number }
   | { kind: 'close'; block?: Block }
-  | { kind: 'tomorrow'; date: string; block?: Block }
+  | { kind: 'tomorrow'; date: string; block?: Block; off?: true }
 
 const byStart = (blocks: Block[]) => [...blocks].sort((a, b) => startMin(a) - startMin(b))
 const running = (b: Block, minutes: number) => startMin(b) <= minutes && endMin(b) > minutes
@@ -20,6 +20,7 @@ export function nowCard(data: AppData, clock: Clock): NowCard | null {
   if (e.off || !e.hasPlan) return null
   if (e.closed) {
     const tomorrow = addDays(date, 1)
+    if (evaluate(data, tomorrow, clock).off) return { kind: 'tomorrow', date: tomorrow, off: true }
     const block = byStart(blocksOf(data, tomorrow) as Block[])[0]
     return { kind: 'tomorrow', date: tomorrow, ...(block ? { block } : {}) }
   }
@@ -71,7 +72,7 @@ export function runLate(d: AppData, clock: Clock, by: number | 'now'): boolean {
     if ((end <= 1440 && until > 1440) || from > until - 15 || from >= 1440) return false
     b.start = hhmm(from)
     b.end = hhmm(until)
-    free = until
+    free = Math.max(free, until)
   }
   const day = ensureSnapshot(d, date)
   day.blocks = byStart(blocks)
