@@ -127,7 +127,8 @@ test('the block form keeps the length, offers lengths, and warns about overlaps'
   await dlg.getByRole('button', { name: '1h', exact: true }).click()
   await expect(dlg.getByLabel('End')).toHaveValue('23:15')
   await dlg.getByLabel('Start').fill('20:30')
-  await expect(dlg.getByText('1h, overlaps Evening Sitting')).toBeVisible()
+  await expect(dlg.getByText('8:30 to 9:30 pm')).toBeVisible()
+  await expect(dlg.getByText('Overlaps Evening Sitting')).toBeVisible()
   await dlg.getByRole('button', { name: 'Cancel' }).click()
   // A new block starts in the first free time
   await page.getByRole('button', { name: 'Add a block' }).click()

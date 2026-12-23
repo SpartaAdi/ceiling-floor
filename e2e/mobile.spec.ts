@@ -99,3 +99,28 @@ test('a reminder for several habits opens them on their own day, ready to tick',
   await list.getByRole('button', { name: 'Meds', exact: true }).click()
   expect((await saved(page)).days[TODAY].habits.meds).toBe(true)
 })
+
+test('a finger slides the block, not the window, and the rest of the timeline still scrolls', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: /^Reading, / }).tap()
+  const dlg = page.getByRole('dialog')
+  const mine = dlg.getByRole('slider', { name: 'Move the block' })
+  const line = dlg.locator('.slider')
+  await expect(mine).toBeInViewport({ ratio: 1 })
+  const at = await line.evaluate((el) => el.scrollTop)
+  await swipe(page, mine, 0, 45)
+  await expect(dlg.getByLabel('Start')).toHaveValue('22:15')
+  await expect(dlg.getByLabel('End')).toHaveValue('22:45')
+  expect(await dlg.evaluate((el) => el.scrollTop)).toBe(0)
+  expect(await line.evaluate((el) => el.scrollTop)).toBe(at)
+  // The lower grip is big enough for a finger, also on a short block
+  await dlg.getByRole('button', { name: '15m', exact: true }).tap()
+  await swipe(page, dlg.locator('.edge.down'), 0, 30)
+  await expect(dlg.getByLabel('Start')).toHaveValue('22:15')
+  await expect(dlg.getByLabel('End')).toHaveValue('23:00')
+  // The hours beside it scroll
+  const now = await line.evaluate((el) => el.scrollTop)
+  await swipe(page, dlg.getByText('9 pm', { exact: true }), 0, 60)
+  await expect.poll(() => line.evaluate((el) => el.scrollTop)).toBeLessThan(now)
+  await expect(dlg.getByLabel('Start')).toHaveValue('22:15')
+})

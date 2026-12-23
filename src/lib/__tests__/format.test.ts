@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceText, causeParts, clockLabel, dayTitle, detailText, dur, headline, weekLabel } from '../format'
+import { balanceText, causeParts, clockLabel, dayTitle, detailText, dur, effectText, headline, spanLabel, weekLabel } from '../format'
 import { evaluate } from '../../../supabase/functions/_shared/rules.ts'
 import { FRI, MON, SAT, TUE, fresh, logDay } from './helpers'
 
@@ -8,6 +8,23 @@ describe('words on screen', () => {
     expect([dur(105), dur(120), dur(45), dur(0)]).toEqual(['1h 45m', '2h', '45m', '0m'])
     expect([clockLabel('05:00'), clockLabel('12:30'), clockLabel('00:00'), clockLabel('23:59', true)]).toEqual(['5:00 am', '12:30 pm', '12:00 am', '12:00 am'])
     expect(detailText('Jal neti • Warm water\nWalk')).toBe('Jal neti, Warm water, Walk')
+  })
+  it('from and to, with am or pm once when it is the same', () => {
+    expect(spanLabel('19:30', '20:30')).toBe('7:30 to 8:30 pm')
+    expect(spanLabel('11:30', '12:30')).toBe('11:30 am to 12:30 pm')
+    expect(spanLabel('23:00', '23:59')).toBe('11:00 pm to 12:00 am')
+    expect(spanLabel('22:00', '09:00')).toBe('10:00 pm to 9:00 am')
+  })
+  it('what a change does to the balance of the day', () => {
+    const d = fresh()
+    const [good, bad] = [{ pct: 10, ok: true, off: [] }, { pct: 40, ok: false, off: [{ id: 'fitness', min: 75 }, { id: 'family', min: -30 }] }]
+    expect(effectText(d, good, good)).toBe('Day stays balanced')
+    expect(effectText(d, bad, good)).toBe('Makes the day balanced')
+    expect(effectText(d, good, bad)).toBe('Unbalanced by 40%, Body & Mind 1h 15m over')
+    // Names what this change did, not what was off already
+    expect(effectText(d, { pct: 20, ok: true, off: [{ id: 'fitness', min: 75 }] }, bad)).toBe('Unbalanced by 40%, Family & Rest 30m under')
+    expect(effectText(d, bad, bad)).toBe('Unbalanced by 40%, Body & Mind 1h 15m over')
+    expect(effectText(d, null, null)).toBe('')
   })
   it('days', () => {
     expect(dayTitle(FRI, FRI)).toBe('Today')

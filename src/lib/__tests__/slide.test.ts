@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+import type { Block } from '../../types'
+import { pushLater } from '../now'
+import { dropIn, LAST, slide, type Span } from '../slide'
+
+const s = (a: string, b: string): Span => {
+  const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+  return { start: m(a), end: m(b) }
+}
+const block = (id: string, start: string, end: string): Block => ({ id, start, end, title: id, details: '', category: 'other' })
+
+describe('sliding a block', () => {
+  const span = s('19:30', '20:30')
+  it('the middle moves it and keeps its length, in steps of 15 minutes', () => {
+    expect(slide('move', 1177, span, [])).toEqual(s('19:30', '20:30'))
+    expect(slide('move', 1178, span, [])).toEqual(s('19:45', '20:45'))
+  })
+  it('an edge makes it longer or shorter, never under 15 minutes', () => {
+    expect(slide('end', 1290, span, [])).toEqual(s('19:30', '21:30'))
+    expect(slide('start', 1140, span, [])).toEqual(s('19:00', '20:30'))
+    expect(slide('end', 1000, span, [])).toEqual(s('19:30', '19:45'))
+    expect(slide('start', 2000, span, [])).toEqual(s('20:15', '20:30'))
+  })
+  it('meets a neighbour exactly, also one off the 15-minute grid', () => {
+    const others = [s('17:00', '18:40'), s('21:10', '22:00')]
+    expect(slide('move', 1121, span, others)).toEqual(s('18:40', '19:40'))
+    expect(slide('move', 1211, span, others)).toEqual(s('20:10', '21:10'))
+    expect(slide('start', 1119, span, others)).toEqual(s('18:40', '20:30'))
+    expect(slide('end', 1271, span, others)).toEqual(s('19:30', '21:10'))
+  })
+  it('an exact length you typed stays when you move it', () => {
+    expect(slide('move', 600, s('07:05', '07:45'), [])).toEqual(s('10:00', '10:40'))
+  })
+  it('stays inside the day it starts on; only the end can reach the next morning', () => {
+    expect(slide('move', -90, span, [])).toEqual(s('00:00', '01:00'))
+    expect(slide('move', 5000, span, [])).toEqual({ start: 1425, end: 1485 })
+    expect(slide('end', 5000, s('22:00', '23:00'), [])).toEqual({ start: 1320, end: LAST })
+    expect(slide('end', 5000, s('06:00', '07:00'), []).end).toBe(360 + 1425)
+    expect(slide('start', 0, { start: 1320, end: 1740 }, []).start).toBe(1740 - 1425)
+  })
+})
+
+describe('tapping a free spot', () => {
+  const others = [s('17:00', '18:40'), s('20:00', '21:00')]
+  it('puts the block there, no longer than the gap', () => {
+    expect(dropIn(1390, s('09:00', '10:00'), others)).toEqual({ start: 1380, end: 1440 })
+    expect(dropIn(1145, s('09:00', '10:00'), others)).toEqual(s('19:00', '20:00'))
+    expect(dropIn(1175, s('09:00', '10:00'), others)).toEqual(s('19:30', '20:00'))
+  })
+  it('starts where the block before ends, not inside it', () => {
+    expect(dropIn(1124, s('09:00', '09:30'), others)).toEqual(s('18:40', '19:10'))
+  })
+})
+
+describe('push the rest later', () => {
+  const rest = [block('a', '17:00', '18:00'), block('b', '20:00', '20:30'), block('c', '20:30', '21:00'), block('d', '21:30', '22:00'), block('sleep', '22:30', '05:00')]
+  const times = (all: Block[] | null) => all?.map((b) => [b.id, b.start, b.end])
+  it('moves only what is in the way; a free gap takes up the delay', () => {
+    expect(times(pushLater(rest, block('me', '19:00', '20:15')))).toEqual([['b', '20:15', '20:45'], ['c', '20:45', '21:15']])
+    expect(times(pushLater(rest, block('me', '19:00', '20:00')))).toEqual([])
+  })
+  it('sleep starts later but you still get up at the same time', () => {
+    expect(times(pushLater(rest, block('me', '19:00', '22:00')))).toEqual([['b', '22:00', '22:30'], ['c', '22:30', '23:00'], ['d', '23:00', '23:30'], ['sleep', '23:30', '05:00']])
+  })
+  it('not possible when something would pass midnight', () => {
+    expect(pushLater([block('late', '22:00', '23:30')], block('me', '21:00', '23:00'))).toBeNull()
+  })
+  it('leaves what is already marked, and never changes the list it was given', () => {
+    const before = structuredClone(rest)
+    expect(times(pushLater(rest, block('me', '19:00', '20:15'), ['b']))).toEqual([])
+    pushLater(rest, block('me', '19:00', '20:15'))
+    expect(rest).toEqual(before)
+  })
+})

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Block, DayResult } from '../types'
+import type { AppData, Block, DayResult } from '../types'
 import { addDays, blocksOf, endMin, evaluate, habitState, PRODUCTIVE_AT, routineOf, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel } from '../lib/areas'
 import { addDayBlock, applyMove, copyBlocks, editDayBlock, newId, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, switchRoutine, tickEarlier, toggleHabit } from '../lib/dayLogic'
@@ -70,6 +70,12 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
     change((d) => setMinutes(d, date, b.id, minutes), swiped ? `${b.title} ${minutes === null ? 'missed' : 'done'}` : undefined)
   const markOf = (b: Block) => ({ status: day?.statuses[b.id], minutes: day?.minutes?.[b.id] })
 
+  const saveBlock = (d: AppData, b: Block, minutes: number | null | undefined, moved: Block[]) => {
+    if (!editing) addDayBlock(d, date, b)
+    else if (JSON.stringify(b) !== JSON.stringify(editing)) editDayBlock(d, date, b)
+    for (const m of moved) editDayBlock(d, date, m)
+    if (editing && markable) setMinutes(d, date, b.id, minutes)
+  }
   const editing = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
   /** A new block starts in the first free time, from now on or from the first block of another day. */
   const blank = (): Block => ({ id: newId(), ...freeSlot(blocks, isToday ? Math.ceil(clock.minutes / 15) * 15 : blocks.length ? startMin(blocks[0]) : 540), title: '', details: '', category: 'other' })
@@ -211,19 +217,23 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
           data={data}
           block={editing ?? blank()}
           others={blocks}
+          fixed={Object.keys(day?.statuses ?? {})}
           isNew={!editing}
+          balance={e.balance}
+          preview={(...block) => {
+            const d = { ...data, days: { ...data.days } }
+            if (day) d.days[date] = structuredClone(day)
+            saveBlock(d, ...block)
+            return evaluate(d, date, clock).balance
+          }}
           mark={markable ? (editing ? markOf(editing) : {}) : undefined}
           onClose={() => setDialog(null)}
           onDelete={() => {
             change((d) => removeDayBlock(d, date, editing!.id), `${editing!.title} deleted`)
             setDialog(null)
           }}
-          onSave={(b, minutes) => {
-            change((d) => {
-              if (!editing) return addDayBlock(d, date, b)
-              if (JSON.stringify(b) !== JSON.stringify(editing)) editDayBlock(d, date, b)
-              if (markable) setMinutes(d, date, b.id, minutes)
-            }, `${b.title} saved`)
+          onSave={(...block) => {
+            change((d) => saveBlock(d, ...block), `${block[0].title} saved`)
             setDialog(null)
           }}
         />

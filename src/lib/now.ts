@@ -45,6 +45,33 @@ export function tabTitle(data: AppData, clock: Clock): string {
 }
 
 /**
+ * Moves blocks later until they are clear of `free`; a free gap takes up the delay.
+ * Sleep into the next morning keeps its end: you still get up at the same time.
+ * False when a block would pass midnight or has no time left.
+ */
+function makeRoom(later: Block[], free: number, most = Infinity): boolean {
+  for (const b of later) {
+    const [start, end] = [startMin(b), endMin(b)]
+    const shift = Math.min(most, free - start)
+    if (shift <= 0) break
+    const from = start + shift
+    const until = end > 1440 ? end : end + shift
+    if ((end <= 1440 && until > 1440) || from > until - 15 || from >= 1440) return false
+    b.start = hhmm(from)
+    b.end = hhmm(until)
+    free = Math.max(free, until)
+  }
+  return true
+}
+
+/** The later blocks that must move to make room for `block`, moved; marked ones (`fixed`) stay. Null when there is no room. */
+export function pushLater(blocks: Block[], block: Block, fixed: string[] = []): Block[] | null {
+  const later = structuredClone(byStart(blocks.filter((b) => b.id !== block.id && !fixed.includes(b.id) && startMin(b) >= startMin(block))))
+  if (!makeRoom(later, endMin(block))) return null
+  return later.filter((b) => blocks.some((x) => x.id === b.id && (x.start !== b.start || x.end !== b.end)))
+}
+
+/**
  * Running late. The current block gets more time, or starts now ('now'); in a gap
  * the next block moves. Later blocks slide until a free gap has absorbed the delay.
  * False, and nothing changes, when a block would pass midnight or nothing is left.
@@ -60,20 +87,10 @@ export function runLate(d: AppData, clock: Clock, by: number | 'now'): boolean {
   const delay = by === 'now' ? Math.floor(minutes / 5) * 5 - startMin(first) : by
   if (delay <= 0) return false
 
-  let free = 0
-  for (const b of open.slice(open.indexOf(first))) {
-    const [start, end] = [startMin(b), endMin(b)]
-    const stretch = b === current && by !== 'now'
-    const shift = b === first ? delay : Math.min(delay, free - start)
-    if (shift <= 0) break
-    // Sleep into the next morning keeps its end: you still get up at the same time
-    const until = end > 1440 ? end : end + shift
-    const from = stretch ? start : start + shift
-    if ((end <= 1440 && until > 1440) || from > until - 15 || from >= 1440) return false
-    b.start = hhmm(from)
-    b.end = hhmm(until)
-    free = Math.max(free, until)
-  }
+  const start = first.start
+  if (!makeRoom([first], startMin(first) + delay)) return false
+  if (current && by !== 'now') first.start = start // more time, not a later start
+  if (!makeRoom(open.slice(open.indexOf(first) + 1), endMin(first), delay)) return false
   const day = ensureSnapshot(d, date)
   day.blocks = byStart(blocks)
   day.custom = true

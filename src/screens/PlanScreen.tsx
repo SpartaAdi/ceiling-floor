@@ -50,6 +50,7 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
   const blankArea: LifeArea = { id: '', label: '', categories: [], color: freeColor.light }
   const block = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
   const blankBlock = (): Block => ({ id: newId(), ...freeSlot(blocks, blocks.length ? startMin(blocks[0]) : 540), title: '', details: '', category: 'other' })
+  const withBlock = (d: AppData, b: Block, moved: Block[]) => sorted([...d.templates[type].filter((x) => ![b, ...moved].some((n) => n.id === x.id)), b, ...moved])
   const habit = dialog?.kind === 'habit' ? data.habits.find((h) => h.id === dialog.id) : undefined
   const blankHabit: Habit = { id: '', label: '', kind: 'daily' }
 
@@ -176,13 +177,15 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
           block={block ?? blankBlock()}
           others={blocks}
           isNew={!block}
+          balance={e.balance}
+          preview={(b, _minutes, moved) => preview({ ...data, templates: { ...data.templates, [type]: withBlock(data, b, moved) } }, type, clock.date).e.balance}
           onClose={close}
           onDelete={() => {
             change((d) => void (d.templates[type] = d.templates[type].filter((b) => b.id !== block!.id)), `${block!.title} deleted`)
             close()
           }}
-          onSave={(b) => {
-            change((d) => void (d.templates[type] = sorted([...d.templates[type].filter((x) => x.id !== b.id), b])), `${b.title} saved`)
+          onSave={(b, _minutes, moved) => {
+            change((d) => void (d.templates[type] = withBlock(d, b, moved)), `${b.title} saved`)
             close()
           }}
         />

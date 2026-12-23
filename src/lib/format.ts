@@ -18,6 +18,11 @@ export function clockLabel(hhmm: string, isEnd = false) {
   const [h, m] = isEnd && hhmm === '23:59' ? [0, 0] : hhmm.split(':').map(Number)
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
 }
+/** "7:30 to 8:30 pm" */
+export function spanLabel(start: string, end: string) {
+  const [a, b] = [clockLabel(start), clockLabel(end, true)]
+  return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} to ${b}`
+}
 export const detailText = (details?: string) => detailItems(details).join(', ')
 
 /** "Monday 14 December" */
@@ -51,6 +56,17 @@ export const RESULT_TEXT: Record<Result, string> = {
 export const balanceText = (b: Balance) => (b.ok ? `Balanced, ${100 - b.pct}%` : `Unbalanced by ${b.pct}%`)
 
 export const causeParts = (data: AppData, b: Balance) => b.off.map((x) => ({ label: areaLabel(data, x.id), text: `${dur(Math.abs(x.min))} ${x.min > 0 ? 'over' : 'under'}` }))
+
+/** What a change to a block does to the day. */
+export function effectText(data: AppData, before: Balance | null, after: Balance | null) {
+  if (!after) return ''
+  if (after.ok) return before?.ok ? 'Day stays balanced' : 'Makes the day balanced'
+  const was = (id: string) => before?.off.find((x) => x.id === id)?.min ?? 0
+  const worse = (x: Balance['off'][number]) => Math.abs(x.min) - Math.abs(was(x.id))
+  const most = after.off.reduce((a, b) => (worse(b) > worse(a) ? b : a))
+  const [cause] = causeParts(data, { ...after, off: [most] })
+  return `Unbalanced by ${after.pct}%, ${cause.label} ${cause.text}`
+}
 
 export function headline(e: DayEval): { small?: string; title: string } {
   if (e.off) return { title: 'Day off' }
