@@ -12,6 +12,7 @@ import { useMouse } from '../hooks/useMouse'
 import { useStore } from '../store/AppStore'
 import { BlockDialog } from '../components/BlockDialog'
 import { BlockRow } from '../components/BlockRow'
+import { ClashBar } from '../components/ClashBar'
 import { CopyDay } from '../components/CopyDay'
 import { DayLine, type Moved } from '../components/DayLine'
 import { NowCard } from '../components/NowCard'
@@ -103,7 +104,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const free = e.phase === 'past' || e.off ? [] : gaps(byStart(seen), quarter)
   const fixed = Object.keys(day?.statuses ?? {})
   const clash = asLine && !e.off && e.phase !== 'past' ? firstClash(blocks, fixed, isToday ? clock.minutes : 0) : null
-  const locked = (b: Block) => notify(`${day?.statuses[b.id] === 'missed' ? 'Unmark' : 'Untick'} ${b.title} to move it`)
+  const locked = (b: Block) => notify(e.off ? `Count this day to move ${b.title}` : `${day?.statuses[b.id] === 'missed' ? 'Unmark' : 'Untick'} ${b.title} to move it`)
   const add = (at: Span) => setDialog({ kind: 'block', at })
   const editing = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
   /** A new block starts in the first free time, from now on or from the first block of another day. */
@@ -223,6 +224,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             hidden={showAll ? [] : earlier}
             now={isToday ? clock.minutes : undefined}
             free={free}
+            fixed={fixed}
             full={showAll || !live}
             sliding={sliding?.id}
             onSlide={(to) => setSliding(to && { ...to, panel: sliding?.panel ?? room.current!.getBoundingClientRect().height })}
@@ -237,16 +239,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             mark={markable ? (b) => ({ ...markOf(b), set: setMark(b) }) : undefined}
           />
         )}
-        {clash && (
-          <div className="clash-bar" style={sliding ? { visibility: 'hidden' } : undefined}>
-            <p>{clash.second.title} overlaps {clash.first.title}</p>
-            {clash.moved.length > 0 && (
-              <button type="button" className="btn" onClick={() => change((d) => clash.moved.forEach((b) => editDayBlock(d, date, b)), `${clash.moved.length} ${clash.moved.length === 1 ? 'block' : 'blocks'} moved later`)}>
-                Push the rest later
-              </button>
-            )}
-          </div>
-        )}
+        <ClashBar clash={clash} hidden={!!sliding} onPush={(moved, message) => change((d) => moved.forEach((b) => editDayBlock(d, date, b)), message)} />
         {!asLine && (
           <ul>
             {shown.map((b, i) => {

@@ -1,15 +1,19 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { AppData, Block, Habit, LifeArea, TemplateKey } from '../types'
 import { addDays, dayTypeOf, evaluate, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { AREA_COLORS, areaLabel, areaList, MAX_AREAS } from '../lib/areas'
-import { applyRoutineMove, newId } from '../lib/dayLogic'
-import { freeSlot } from '../lib/now'
-import { balanceText, clockLabel, dur } from '../lib/format'
+import { applyRoutineMove, hhmm, newId } from '../lib/dayLogic'
+import { firstClash, freeSlot, gaps } from '../lib/now'
+import type { Span } from '../lib/slide'
+import { balanceText, clockLabel, dur, spanLabel } from '../lib/format'
 import { freqLabel } from '../lib/habits'
+import { useMouse } from '../hooks/useMouse'
 import { useStore } from '../store/AppStore'
 import { AreaDialog } from '../components/AreaDialog'
 import { BlockDialog } from '../components/BlockDialog'
 import { BlockRow } from '../components/BlockRow'
+import { ClashBar } from '../components/ClashBar'
+import { DayLine, type Moved } from '../components/DayLine'
 import { HabitDialog } from '../components/HabitDialog'
 import { Notifications } from '../components/Notifications'
 import { Cause, Room } from '../components/Room'
@@ -18,7 +22,7 @@ import { Choice, colorVars, Stepper } from '../components/ui'
 
 const STEP = 15
 const MOST = 16 * 60
-type Dialog = { kind: 'area'; id?: string } | { kind: 'block'; id?: string } | { kind: 'habit'; id?: string } | { kind: 'settings' } | null
+type Dialog = { kind: 'area'; id?: string } | { kind: 'block'; id?: string; at?: Span } | { kind: 'habit'; id?: string } | { kind: 'settings' } | null
 
 /** The routine as if you did all of it, judged like a real day of that type. */
 function preview(data: AppData, type: TemplateKey, today: string) {
@@ -35,8 +39,17 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
   const [type, setType] = useState<TemplateKey>(dayTypeOf(date))
   const [dialog, setDialog] = useState<Dialog>(null)
   const close = () => setDialog(null)
+  const asLine = useMouse()
+  // A block being slid on the timeline: counted already, saved when you let go
+  const [sliding, setSliding] = useState<(Moved & { panel: number }) | null>(null)
+  const room = useRef<HTMLElement>(null)
+  const slideBlock = (d: AppData, { id, start, end }: Moved) => sorted(d.templates[type].map((b) => (b.id === id ? { ...b, start, end } : b)))
+  const withRoutine = (blocks: Block[]) => ({ ...data, templates: { ...data.templates, [type]: blocks } })
   const blocks = sorted(data.templates[type])
-  const { e, move } = preview(data, type, clock.date)
+  const seen = sliding ? slideBlock(data, sliding) : blocks
+  const { e } = preview(withRoutine(seen), type, clock.date)
+  const { move } = preview(data, type, clock.date)
+  const days = type === 'weekday' ? 'on weekdays' : 'on weekends'
   const areas = areaList(data)
 
   const setRange = (id: string, side: 'floor' | 'ceiling', by: number) =>
@@ -49,7 +62,7 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
   const freeColor = AREA_COLORS.find((c) => !areas.some((a) => a.color.toLowerCase() === c.light)) ?? AREA_COLORS[0]
   const blankArea: LifeArea = { id: '', label: '', categories: [], color: freeColor.light }
   const block = dialog?.kind === 'block' ? blocks.find((b) => b.id === dialog.id) : undefined
-  const blankBlock = (): Block => ({ id: newId(), ...freeSlot(blocks, blocks.length ? startMin(blocks[0]) : 540), title: '', details: '', category: 'other' })
+  const blankBlock = (): Block => ({ id: newId(), ...(dialog?.kind === 'block' && dialog.at ? { start: hhmm(dialog.at.start), end: hhmm(dialog.at.end) } : freeSlot(blocks, blocks.length ? startMin(blocks[0]) : 540)), title: '', details: '', category: 'other' })
   const withBlock = (d: AppData, b: Block, moved: Block[]) => sorted([...d.templates[type].filter((x) => ![b, ...moved].some((n) => n.id === x.id)), b, ...moved])
   const habit = dialog?.kind === 'habit' ? data.habits.find((h) => h.id === dialog.id) : undefined
   const blankHabit: Habit = { id: '', label: '', kind: 'daily' }
@@ -63,6 +76,8 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
       <div className="two plain">
         <div className="left">
           <Room
+            ref={room}
+            height={sliding?.panel}
             data={data}
             title={e.balance ? balanceText(e.balance) : 'Nothing planned yet'}
             small={e.balance ? 'If you do all of it' : undefined}
@@ -122,7 +137,28 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
               <h2>{type === 'weekday' ? 'Weekday' : 'Weekend'} routine</h2>
               <button type="button" className="btn quiet" onClick={() => setDialog({ kind: 'block' })}>Add a block</button>
             </div>
-            {blocks.length ? (
+            {asLine && blocks.length > 0 && (
+              <>
+                <DayLine
+                  key={type}
+                  data={data}
+                  blocks={seen}
+                  hidden={[]}
+                  free={gaps(seen)}
+                  full
+                  sliding={sliding?.id}
+                  onSlide={(to) => setSliding(to && { ...to, panel: sliding?.panel ?? room.current!.getBoundingClientRect().height })}
+                  onDrop={(to) => {
+                    const b = blocks.find((x) => x.id === to.id) // gone when another device deleted it meanwhile
+                    if (b) change((d) => void (d.templates[type] = slideBlock(d, to)), `${b.title} ${spanLabel(to.start, to.end)} ${days}`)
+                  }}
+                  onOpen={(id) => setDialog({ kind: 'block', id })}
+                  onAdd={(at) => setDialog({ kind: 'block', at })}
+                />
+                <ClashBar clash={firstClash(blocks)} hidden={!!sliding} onPush={(moved, message) => change((d) => void (d.templates[type] = sorted(d.templates[type].map((b) => moved.find((m) => m.id === b.id) ?? b))), message)} />
+              </>
+            )}
+            {blocks.length ? !asLine && (
               <ul>{blocks.map((b) => <BlockRow key={b.id} data={data} block={b} onOpen={() => setDialog({ kind: 'block', id: b.id })} />)}</ul>
             ) : (
               data.templates[type === 'weekday' ? 'weekend' : 'weekday'].length > 0 && (
@@ -178,7 +214,7 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
           others={blocks}
           isNew={!block}
           balance={e.balance}
-          preview={(b, _minutes, moved) => preview({ ...data, templates: { ...data.templates, [type]: withBlock(data, b, moved) } }, type, clock.date).e.balance}
+          preview={(b, _minutes, moved) => preview(withRoutine(withBlock(data, b, moved)), type, clock.date).e.balance}
           onClose={close}
           onDelete={() => {
             change((d) => void (d.templates[type] = d.templates[type].filter((b) => b.id !== block!.id)), `${block!.title} deleted`)

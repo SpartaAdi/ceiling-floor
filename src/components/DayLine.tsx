@@ -20,7 +20,7 @@ interface Mark { status?: 'completed' | 'missed'; minutes?: number; set: (minute
 export interface Moved { id: string; start: string; end: string }
 
 /** The day at one pixel a minute: slide a block to move it, pull an edge to change its length, click it for the rest. */
-export function DayLine({ data, blocks, hidden, now, free, full, sliding, onSlide, onDrop, onOpen, onAdd, onLocked, mark }: {
+export function DayLine({ data, blocks, hidden, now, free, fixed = [], full, sliding, onSlide, onDrop, onOpen, onAdd, onLocked, mark }: {
   data: AppData
   /** All of the day, with the block being slid where it is now */
   blocks: Block[]
@@ -29,6 +29,8 @@ export function DayLine({ data, blocks, hidden, now, free, full, sliding, onSlid
   /** Minutes, only today */
   now?: number
   free: Span[]
+  /** Marked blocks: they stay where they are */
+  fixed?: string[]
   /** The whole day, not from now on */
   full: boolean
   sliding?: string
@@ -36,13 +38,14 @@ export function DayLine({ data, blocks, hidden, now, free, full, sliding, onSlid
   onDrop: (to: Moved) => void
   onOpen: (id: string) => void
   onAdd: (at: Span) => void
-  onLocked: (block: Block) => void
+  onLocked?: (block: Block) => void
   mark?: (b: Block) => Mark
 }) {
   const box = useRef<HTMLDivElement>(null)
   const shown = blocks.filter((b) => !hidden.some((h) => h.id === b.id))
-  // Six to midnight, today from the hour it is now; more when a block needs it
-  const first = Math.min(full || now === undefined ? 360 : now, ...shown.filter((b) => b.id !== sliding).map(startMin))
+  // Six to midnight, today from the hour it is now; more when a block needs it, with an hour before the first to go earlier
+  const starts = shown.filter((b) => b.id !== sliding).map(startMin)
+  const first = full || now === undefined ? Math.max(0, Math.min(360, ...starts.map((s) => s - 60))) : Math.min(now, ...starts)
   const from = Math.max(Math.floor(first / 60) * 60, ...hidden.map((b) => spanOf(b).end).filter((end) => end <= first))
   // It never gets shorter while you look at it, so nothing jumps
   const [top, setTop] = useState(from)
@@ -99,7 +102,7 @@ export function DayLine({ data, blocks, hidden, now, free, full, sliding, onSlid
       y = e.clientY
       if (moved || Math.abs(y - y0) <= 3) return
       moved = slid.current = true
-      if (locked) live.current.onLocked(b)
+      if (locked) live.current.onLocked?.(b)
       else {
         box.current!.classList.add('sliding')
         frame = requestAnimationFrame((t) => run(t, t)(t))
@@ -186,10 +189,10 @@ export function DayLine({ data, blocks, hidden, now, free, full, sliding, onSlid
           return (
             <li
               key={b.id}
-              className={`slot ${status ?? ''} ${height < 45 ? 'short' : ''} ${height < 25 ? 'tiny' : ''} ${b.id === sliding ? 'held' : ''} ${status ? 'locked' : ''}`}
+              className={`slot ${status ?? ''} ${height < 45 ? 'short' : ''} ${height < 25 ? 'tiny' : ''} ${b.id === sliding ? 'held' : ''} ${fixed.includes(b.id) ? 'locked' : ''}`}
               aria-current={now !== undefined && span.start <= now && span.end > now ? 'time' : undefined}
               style={{ top: y(span.start), height, left: `${(col.at / col.of) * 100}%`, width: `${100 / col.of}%`, ...colorVars(data, areaOf(data.settings, b.category)) }}
-              onPointerDown={grab(b, !!status)}
+              onPointerDown={grab(b, fixed.includes(b.id))}
             >
               <button type="button" className="text" aria-label={`${b.title}, ${note}`} onClick={() => onOpen(b.id)}>
                 <b>{b.title}</b>

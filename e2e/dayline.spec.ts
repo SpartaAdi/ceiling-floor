@@ -245,3 +245,13 @@ test('a block back where it was is not a change, and very short ones stay readab
   expect(Math.min(p.height, q.height)).toBeGreaterThanOrEqual(15)
   expect(p.x + p.width <= q.x + 1 || p.y + p.height <= q.y + 1).toBe(true)
 })
+
+test('on a day off a ticked block stays put too', async ({ page }) => {
+  await open(page)
+  await row(page, 'Reading').getByRole('button', { name: 'Reading done' }).click()
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Day off' }).or(page.getByRole('button', { name: 'Day off' })).first().click()
+  await pull(page, 'Reading', 'middle', 60)
+  expect(await today(page, 'Reading')).toMatchObject({ start: '21:30' })
+  await expect(page.getByText('Count this day to move Reading')).toBeVisible()
+})
