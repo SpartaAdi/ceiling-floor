@@ -4,7 +4,7 @@ A personal day planner that answers two questions: **was the day productive, and
 
 - **Day**: your blocks, one tap for done, habits, and the balance of the day against your floors and ceilings. **Close the day** starts with everything done, so you only change what was different. **Copy a day** brings blocks from the last week. With a mouse, the day is a timeline from 6 am to midnight: slide a block to move it, pull an edge to change its length, click free time to fill it. On a phone it is a list; a tapped block slides on its own timeline.
 - **Week**: how it is going, better or worse than the four weeks before, area by area.
-- **Plan**: weekday and weekend routine, floors and ceilings, habits, notifications, settings.
+- **Plan**: weekday and weekend routine (with a mouse on the same timeline), floors and ceilings, habits, notifications, settings.
 
 ## How a day is judged
 - **Productive**: 75% follow-through on planned time, 25% habits due. 70 or more is productive. Nothing ticked by the end of the day is missed.

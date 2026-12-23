@@ -83,3 +83,26 @@ test('in a narrow window the panel above keeps its height, so the block stays un
   expect(Math.abs((await row(page, 'Night Care').boundingBox())!.y - before)).toBeLessThan(2)
   await page.mouse.up()
 })
+
+test('the balance stays in sight while you slide a block far down the page', async ({ page }) => {
+  await open(page, sample(), '/#/plan')
+  const note = page.locator('.follow')
+  await pull(page, 'Bunny Time', 'top', 60, false)
+  await expect(h1(page)).not.toBeInViewport()
+  await expect(note).toBeInViewport()
+  await expect(note).toContainText((await h1(page).textContent())!.replace('If you do all of it', ''))
+  await expect(note).toContainText('Family & Rest')
+  await page.mouse.up()
+  await expect(note).toHaveCount(0)
+  // Today the panel itself stays in sight
+  await page.getByRole('link', { name: /Friday 18/ }).click()
+  await page.evaluate(() => scrollTo(0, 0))
+  const b = (await row(page, 'Evening Sitting').boundingBox())!
+  await page.mouse.move(b.x + 120, b.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(b.x + 120, b.y + 70, { steps: 3 })
+  await expect(row(page, 'Evening Sitting')).toContainText('8:00 to 9:30 pm')
+  await expect(h1(page)).toBeInViewport()
+  await expect(note).toHaveCount(0)
+  await page.mouse.up()
+})

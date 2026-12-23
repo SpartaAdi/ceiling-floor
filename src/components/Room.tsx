@@ -26,6 +26,22 @@ export function Cause({ data, balance }: { data: AppData; balance: Balance }) {
   ))
 }
 
+/** The panel while a block is slid: it keeps its height, and `away` once its headline is scrolled out of sight */
+export interface Held { panel: number; away: boolean }
+export function holdRoom(el: HTMLElement, was?: Held | null): Held {
+  const { top, height } = el.getBoundingClientRect()
+  return { panel: was?.panel ?? height, away: top < 20 }
+}
+
+/** The headline again, near the top of the window. For the eye only: the panel says it already. */
+export function Follow({ data, title, balance }: { data: AppData; title: string; balance?: Balance | null }) {
+  return (
+    <div className="follow" aria-hidden="true">
+      <p><strong>{title}</strong>{balance && <small><Cause data={data} balance={balance} /></small>}</p>
+    </div>
+  )
+}
+
 /** Areas in your order; ones removed since stay visible on the days they were judged. */
 export const judged = (data: AppData, ranges: Record<string, Range>) => (data.settings.lifeAreas ?? []).map((a) => a.id).filter((id) => ranges[id])
 

@@ -16,7 +16,7 @@ import { ClashBar } from '../components/ClashBar'
 import { CopyDay } from '../components/CopyDay'
 import { DayLine, type Moved } from '../components/DayLine'
 import { NowCard } from '../components/NowCard'
-import { Cause, Room } from '../components/Room'
+import { Cause, Follow, type Held, holdRoom, Room } from '../components/Room'
 import { Menu, Sheet } from '../components/ui'
 
 export type DayDialog = { kind: 'block'; id?: string; at?: Span } | { kind: 'copy' } | { kind: 'verdict' } | null
@@ -25,7 +25,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const { data, change, notify } = useStore()
   const asLine = useMouse()
   // A block being slid on the timeline: counted already, saved when you let go
-  const [sliding, setSliding] = useState<(Moved & { panel: number }) | null>(null)
+  const [sliding, setSliding] = useState<(Moved & Held) | null>(null)
   const room = useRef<HTMLElement>(null)
   const [showAll, setShowAll] = useState(false)
   const over = () => (date === clock.date ? (blocksOf(data, date) as Block[]) : []).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
@@ -117,6 +117,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
 
   return (
     <div className="two day">
+      {sliding?.away && <Follow data={data} title={title} balance={e.balance} />}
       {(forgotten || card) && (
         <div className="first">
           {forgotten && (
@@ -227,7 +228,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             fixed={fixed}
             full={showAll || !live}
             sliding={sliding?.id}
-            onSlide={(to) => setSliding(to && { ...to, panel: sliding?.panel ?? room.current!.getBoundingClientRect().height })}
+            onSlide={(to) => setSliding(to && { ...to, ...holdRoom(room.current!, sliding) })}
             onDrop={(to) => {
               const b = blocks.find((x) => x.id === to.id) // gone when another device deleted it meanwhile
               if (b && fixed.includes(b.id)) locked(b)

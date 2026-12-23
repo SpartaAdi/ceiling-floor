@@ -56,7 +56,7 @@ export interface DayLog {
   off?: 'off'
   template?: TemplateKey
   updatedAt: number
-  /** When each tick, and the plan itself, last changed, so two devices can fill in the same day (sync only) */
+  /** When each tick, each block and the plan as a whole last changed, so two devices can fill in the same day (sync only) */
   edits?: Record<string, number>
 
   // Kept from the previous version and never changed

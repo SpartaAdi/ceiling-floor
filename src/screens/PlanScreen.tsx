@@ -16,7 +16,7 @@ import { ClashBar } from '../components/ClashBar'
 import { DayLine, type Moved } from '../components/DayLine'
 import { HabitDialog } from '../components/HabitDialog'
 import { Notifications } from '../components/Notifications'
-import { Cause, Room } from '../components/Room'
+import { Cause, Follow, type Held, holdRoom, Room } from '../components/Room'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { Choice, colorVars, Stepper } from '../components/ui'
 
@@ -41,7 +41,7 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
   const close = () => setDialog(null)
   const asLine = useMouse()
   // A block being slid on the timeline: counted already, saved when you let go
-  const [sliding, setSliding] = useState<(Moved & { panel: number }) | null>(null)
+  const [sliding, setSliding] = useState<(Moved & Held) | null>(null)
   const room = useRef<HTMLElement>(null)
   const slideBlock = (d: AppData, { id, start, end }: Moved) => sorted(d.templates[type].map((b) => (b.id === id ? { ...b, start, end } : b)))
   const withRoutine = (blocks: Block[]) => ({ ...data, templates: { ...data.templates, [type]: blocks } })
@@ -69,6 +69,7 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
 
   return (
     <>
+      {sliding?.away && e.balance && <Follow data={data} title={balanceText(e.balance)} balance={e.balance} />}
       <div className="head plan-head">
         <Choice name="Routine" value={type} onChange={setType} options={[['weekday', 'Weekday'], ['weekend', 'Weekend']]} />
         <button type="button" className="btn quiet" onClick={() => setDialog({ kind: 'settings' })}>Settings</button>
@@ -147,7 +148,7 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
                   free={gaps(seen)}
                   full
                   sliding={sliding?.id}
-                  onSlide={(to) => setSliding(to && { ...to, panel: sliding?.panel ?? room.current!.getBoundingClientRect().height })}
+                  onSlide={(to) => setSliding(to && { ...to, ...holdRoom(room.current!, sliding) })}
                   onDrop={(to) => {
                     const b = blocks.find((x) => x.id === to.id) // gone when another device deleted it meanwhile
                     if (b) change((d) => void (d.templates[type] = slideBlock(d, to)), `${b.title} ${spanLabel(to.start, to.end)} ${days}`)
