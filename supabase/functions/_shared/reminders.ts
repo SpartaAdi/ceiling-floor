@@ -7,7 +7,7 @@
  */
 import {
   addDays, areaOf, blockLen, blocksOf, dow, endMin, evaluate, habitState, keepRate, oneThing, startMin, suggestMove, titleKey, weekStartOf, weekSummary, weekTicks,
-  type Clock, type DayEval, type RBlock, type RState,
+  type Clock, type DayEval, type RBlock, type RHabit, type RState,
 } from './rules.ts'
 
 export type Kind = 'morning' | 'slip' | 'nudge' | 'close' | 'week'
@@ -156,23 +156,27 @@ function weekNote(s: NoteState, clock: Clock): Note | null {
     one ? `${areaName(s, one.id)} was ${dur(Math.abs(one.gap))} a day ${one.gap < 0 ? 'short' : 'over'}. Open the week to fix one block.` : 'Every area is in range. Keep the same routine.', '/#/week')
 }
 
-/** Times you set yourself. Outside the cap and the quiet hours. */
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0])
+
+/** Times you set yourself. Outside the cap and the quiet hours. Habits with the same time come as one. */
 function habits(s: NoteState, clock: Clock, sentToday: (kind: string, cause: string) => boolean): Note[] {
-  const out: Note[] = []
+  const due = new Map<number, RHabit[]>()
   for (const h of s.habits ?? []) {
     const times = (h.times ?? []).filter(Boolean)
     if (!times.length || h.kind === 'weekly' || habitState(s, h, clock.date) === 'rest') continue
     const ticked = !!s.days?.[clock.date]?.habits?.[h.id]
     // One tick covers the whole day, so with several times the later ones still come
     if (h.perWeek ? weekTicks(s, h.id, clock.date) >= h.perWeek : ticked && times.length === 1) continue
-    for (const t of times) {
-      const m = toMin(t, -1)
-      const cause = `${h.id}@${t}`
-      if (m < 0 || clock.minutes < m || clock.minutes >= m + CATCH_UP || sentToday('habit', cause)) continue
-      out.push(note('habit', cause, clock.date, h.label, `It is ${clockText(m)}. Tap here once it is done.`, `/?did=${encodeURIComponent(h.id)}&on=${clock.date}`))
+    for (const m of new Set(times.map((t) => toMin(t, -1)))) {
+      if (m < 0 || clock.minutes < m || clock.minutes >= m + CATCH_UP || sentToday('habit', clockText(m))) continue
+      due.set(m, [...(due.get(m) ?? []), h])
     }
   }
-  return out
+  return [...due].sort(([a], [b]) => a - b).map(([m, all]) =>
+    all.length > 1
+      ? note('habit', clockText(m), clock.date, `${all.length} habits for ${clockText(m)}`, `${listed(all.map((h) => h.label))}. Tap to tick them.`, `/?habits=${clock.date}`)
+      : note('habit', clockText(m), clock.date, all[0].label, `It is ${clockText(m)}. Tap here once it is done.`, `/?did=${encodeURIComponent(all[0].id)}&on=${clock.date}`),
+  )
 }
 
 /** When Close the day comes. A time in the quiet hours, after midnight too, means as late as possible. */

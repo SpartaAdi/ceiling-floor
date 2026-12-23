@@ -172,6 +172,16 @@ test('tapped after midnight it still counts for its own day; twice changes nothi
   await expect(h1(page)).toBeVisible()
 })
 
+test('opened after midnight, those habits still count for the day before', async ({ page }) => {
+  await open(page, sample(), `/?habits=${TODAY}`, at('00:10', day(1)))
+  const list = page.getByRole('group', { name: 'Habits' })
+  await expect(list).toBeInViewport({ ratio: 1 })
+  await list.getByRole('button', { name: 'Meds', exact: true }).click()
+  expect((await saved(page)).days[TODAY].habits.meds).toBe(true)
+  await page.goto('/?habits=soon')
+  await expect(h1(page)).toBeVisible()
+})
+
 test('? lists the keys', async ({ page }) => {
   await open(page)
   await page.getByRole('link', { name: 'Plan', exact: true }).click()

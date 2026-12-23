@@ -90,3 +90,12 @@ for (const path of ['/', '/#/week', '/#/plan']) {
     expect(small).toEqual([])
   })
 }
+
+test('a reminder for several habits opens them on their own day, ready to tick', async ({ page }) => {
+  await open(page, sample(), `/?habits=${TODAY}`, `${TODAY}T21:31:00+05:30`)
+  const list = page.getByRole('group', { name: 'Today’s habits' })
+  await expect(list).toBeInViewport({ ratio: 1 })
+  expect(page.url()).not.toContain('habits=')
+  await list.getByRole('button', { name: 'Meds', exact: true }).click()
+  expect((await saved(page)).days[TODAY].habits.meds).toBe(true)
+})

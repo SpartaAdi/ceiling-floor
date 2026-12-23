@@ -35,15 +35,17 @@ const KEYS = [['←  →', 'Day before, day after'], ['Space', 'Tick the current
 
 /**
  * What a tapped notification asks for, once. "/?close=2026-12-18" opens Close the day
- * for that day; "/?did=meds&on=2026-12-18" ticks a habit on that day.
+ * for that day; "/?did=meds&on=2026-12-18" ticks a habit on that day;
+ * "/?habits=2026-12-18" shows that day's habits.
  */
-function takeLink(clock: Clock): { close?: string; did?: { id: string; on: string } } {
+function takeLink(clock: Clock): { close?: string; did?: { id: string; on: string }; habits?: string } {
   const q = new URLSearchParams(window.location.search)
-  const [close, id, on] = ['close', 'did', 'on'].map((k) => q.get(k))
-  if (!close && !id) return {}
+  const [close, id, on, habits] = ['close', 'did', 'on', 'habits'].map((k) => q.get(k))
+  if (!close && !id && !habits) return {}
   window.history.replaceState(null, '', `/${window.location.hash}`)
   const past = (v: string | null): v is string => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '') && v! <= clock.date
   if (id) return past(on) ? { did: { id, on } } : {}
+  if (past(habits)) return { habits }
   if (past(close)) return { close }
   if (close !== 'today') return {}
   return { close: clock.minutes < 240 ? addDays(clock.date, -1) : clock.date } // just after midnight you mean the day before
@@ -61,6 +63,7 @@ export default function App() {
   const { view, go } = useView(today)
   const [closing, setClosing] = useState<string | null>(null)
   const [did, setDid] = useState<{ id: string; on: string } | null>(null)
+  const [toHabits, setToHabits] = useState<string | null>(null)
   const [keys, setKeys] = useState(false)
   useTheme(data.settings.theme)
   useAutoUpdate()
@@ -70,8 +73,18 @@ export default function App() {
     const link = takeLink(clock)
     if (link.close) setClosing(link.close)
     if (link.did) setDid(link.did)
+    if (link.habits) {
+      setToHabits(link.habits)
+      if (link.habits !== clock.date) go('day', link.habits)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
+
+  useEffect(() => {
+    if (!toHabits || view.name !== 'day' || view.date !== toHabits) return
+    document.querySelector('.habits')?.scrollIntoView({ block: 'center' })
+    setToHabits(null)
+  }, [toHabits, view])
 
   // Waits for the latest from your other device, so an older copy never answers for it
   useEffect(() => {

@@ -41,6 +41,15 @@ describe('the five-minute run', () => {
     await runReminders(s.deps, new Date(night.getTime() + 300_000))
     expect(s.pushed).toHaveLength(1)
   })
+  it('three habits due together make one note a device, even when two runs meet', async () => {
+    const d = fresh()
+    d.settings.reminders = { mute: ['morning', 'slip', 'nudge', 'close', 'week'] } as never
+    d.habits = ['Steam', 'Brush', 'Skin'].map((label) => ({ id: label, label, kind: 'daily', times: ['21:30'] }) as never)
+    const s = server([device('phone'), device('mac')], d)
+    await Promise.all([runReminders(s.deps, night), runReminders(s.deps, night)])
+    await runReminders(s.deps, new Date(night.getTime() + 300_000))
+    expect(s.pushed.map(([id, n]) => [id, n.title])).toEqual([['phone', '3 habits for 9:30 pm'], ['mac', '3 habits for 9:30 pm']])
+  })
   it('sends nothing when the claim cannot be stored', async () => {
     const s = server([device('phone')])
     s.deps.claim = async () => { throw new Error('no table') }

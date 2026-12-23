@@ -53,7 +53,8 @@ Then:
 4. On the **iPhone Home Screen app**: **Plan → Settings → Turn on for this device** → **Allow** → **Send a test**.
    Do the same on the Mac in Chrome if you want notifications there too.
 
-You get at most four a day, none after 10 pm, plus the habit times you set yourself. Each one has a reason: what is
+You get at most four a day, none after 10 pm, plus the habit times you set yourself (habits with the same time
+come as one). Each one has a reason: what is
 different about today, a block you tend to skip, a day that is losing its balance, a day not closed yet, the week in one
 line. The same thing is not sent again the next day. Switches and times are in **Plan → Phone notifications**.
 

@@ -274,6 +274,34 @@ describe('habit times', () => {
     const d = meds(['09:00', '21:00'])
     expect(run(d, MON, [], 0, 1440, (m) => m === 600 && toggleHabit(d, MON, 'meds'))).toHaveLength(2)
   })
+  describe('several at the same time', () => {
+    const evening = (labels = ['Night Steam', 'Night Brush', 'Skin Care']) => {
+      const d = only(base())
+      d.habits = labels.map((label, i) => ({ id: `h${i}`, label, icon: '', kind: 'daily', times: ['21:30'] }) as never)
+      return d
+    }
+    it('come as one, naming each, and a tap opens the habits of that day', () => {
+      const all = run(evening(), MON)
+      expect(all).toHaveLength(1)
+      expect(all[0]).toMatchObject({ minutes: 1290, title: '3 habits for 9:30 pm', body: 'Night Steam, Night Brush and Skin Care. Tap to tick them.', url: `/?habits=${MON}` })
+    })
+    it('leave out what is ticked, and the last one left ticks with one tap', () => {
+      const d = evening()
+      toggleHabit(d, MON, 'h0')
+      expect(run(d, MON)[0]).toMatchObject({ title: '2 habits for 9:30 pm', body: 'Night Brush and Skin Care. Tap to tick them.' })
+      toggleHabit(d, MON, 'h1')
+      expect(run(d, MON)[0]).toMatchObject({ title: 'Skin Care', url: `/?did=h2&on=${MON}` })
+    })
+    it('ticking one right after does not send the rest again', () => {
+      const d = evening()
+      expect(run(d, MON, [], 0, 1440, (m) => m === 1295 && toggleHabit(d, MON, 'h0'))).toHaveLength(1)
+    })
+    it('other times stay their own, and a time written twice counts once', () => {
+      const d = evening()
+      d.habits[2].times = ['08:30', '21:30', '21:30']
+      expect(run(d, MON).map((n) => [n.minutes, n.title])).toEqual([[510, 'Skin Care'], [1290, '3 habits for 9:30 pm']])
+    })
+  })
   it('a skipped run catches up, a long outage does not send stale ones', () => {
     expect(planNotes(meds(['09:00']), [], at(MON, '09:10'))).toHaveLength(1)
     expect(planNotes(meds(['09:00']), [], at(MON, '10:00'))).toEqual([])
