@@ -1,4 +1,5 @@
 import type { AppData, DayLog } from '../types'
+import { routineOf } from '../../supabase/functions/_shared/rules.ts'
 import { revertDay, stableStringify } from '../sync/merge'
 
 /** What a change replaced: only the days and sections it touched. */
@@ -24,7 +25,7 @@ export function undoPatch(prev: AppData, next: AppData): UndoPatch {
 export function applyUndo(d: AppData, patch: UndoPatch) {
   for (const [key, { before, after }] of Object.entries(patch.days)) {
     const now = d.days[key]
-    const day = same(now, after) ? structuredClone(before) : now && after && revertDay(now, before, after)
+    const day = same(now, after) ? structuredClone(before) : now && after && revertDay(now, before, after, d.templates[routineOf(before, key)])
     if (day) d.days[key] = { ...day, updatedAt: Math.max(Date.now(), (now?.updatedAt ?? 0) + 1) }
     else delete d.days[key]
   }

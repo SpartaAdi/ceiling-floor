@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AppData, DayLog } from '../../types'
+import type { AppData, Block, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
 import { addDays, blocksOf } from '../../../supabase/functions/_shared/rules.ts'
-import { addDayBlock, closeDay, removeDayBlock, setDayOff, setDayResult, setMinutes, toggleHabit, touchDay } from '../dayLogic'
+import { addDayBlock, closeDay, copyBlocks, editDayBlock, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit, touchDay } from '../dayLogic'
 import { applyUndo, undoPatch } from '../undo'
 import { normalize } from '../../services/storageService'
 import { MON, TUE, WED, fresh, idOf, logDay } from './helpers'
@@ -185,6 +185,116 @@ describe('the same day on two devices, before they caught up with each other', (
     expect(Object.values(mac.data.days).filter((d) => d.edits)).toHaveLength(14)
     expect(mac.data.days[MON].edits).toBeUndefined()
     expect(mac.data.days[MON].habits.meds).toBe(true)
+  })
+})
+
+describe('blocks of the same day changed on two devices, before they caught up', () => {
+  const extra = { id: 'x', start: '22:00', end: '23:00', title: 'Dentist', details: '', category: 'other' }
+  const block = (d: AppData, title: string) => (blocksOf(d, MON) as Block[]).find((b) => b.title === title)!
+  const slide = (title: string, start: string, end: string) => (d: AppData) => editDayBlock(d, MON, { ...block(d, title), start, end })
+  /** Starts both the same, lets each change something, then syncs both ways */
+  const run = (mac: [(d: AppData) => void, number][], phone: [(d: AppData) => void, number][], setup: (d: AppData) => void = () => {}) => {
+    const m = device()
+    m.edit(setup, 100)
+    const p = device(structuredClone(m.data))
+    for (const [fn, at] of mac) m.edit(fn, at)
+    for (const [fn, at] of phone) p.edit(fn, at)
+    const [a, b] = [m.data, p.data]
+    m.apply(b)
+    p.apply(a)
+    expect(sameSynced(m.data, p.data)).toBe(true)
+    const settled = structuredClone(m.data)
+    m.apply(b)
+    m.apply(a)
+    expect(sameSynced(m.data, settled)).toBe(true)
+    return m.data
+  }
+  const times = (d: AppData, title: string) => block(d, title) && `${block(d, title).start} ${block(d, title).end}`
+  const [gym, reading] = [slide('Gym', '06:30', '08:00'), slide('Reading', '22:30', '23:00')]
+
+  it('different blocks: both changes stay, whichever came first', () => {
+    for (const setup of [() => {}, (d: AppData) => setMinutes(d, MON, blocksOf(d, MON)[0].id, 15), (d: AppData) => toggleHabit(d, MON, 'meds')])
+      for (const [a, b] of [[2_000, 3_000], [3_000, 2_000]]) {
+        const d = run([[gym, a]], [[reading, b]], setup)
+        expect([times(d, 'Gym'), times(d, 'Reading')]).toEqual(['06:30 08:00', '22:30 23:00'])
+        expect(d.days[MON].blocks).toHaveLength(13)
+      }
+  })
+  it('the same block: the newest wins', () => {
+    const d = run([[slide('Reading', '20:00', '20:30'), 3_000]], [[reading, 2_000]])
+    expect(times(d, 'Reading')).toBe('20:00 20:30')
+  })
+  it('one adds and one deletes: both count, and a tick on what was deleted goes', () => {
+    const d = run([[(d) => addDayBlock(d, MON, extra), 2_000]], [[(d) => setMinutes(d, MON, block(d, 'Reading').id, 30), 2_500], [(d) => removeDayBlock(d, MON, block(d, 'Reading').id), 3_000]])
+    expect(times(d, 'Dentist')).toBe('22:00 23:00')
+    expect(times(d, 'Reading')).toBeUndefined()
+    expect(d.days[MON].statuses).toEqual({})
+  })
+  it('copying a day replaces the plan, except a block added after it', () => {
+    const copy = (d: AppData) => void copyBlocks(d, TUE, MON, (blocksOf(d, TUE) as Block[]).slice(0, 3).map((b) => b.id))
+    expect(run([[copy, 3_000]], [[reading, 2_000]]).days[MON].blocks).toHaveLength(3)
+    expect(run([[copy, 3_000]], [[reading, 4_000]]).days[MON].blocks).toHaveLength(3)
+    const d = run([[copy, 3_000]], [[(d) => addDayBlock(d, MON, extra), 4_000]])
+    expect(d.days[MON].blocks).toHaveLength(4)
+    expect(times(d, 'Dentist')).toBe('22:00 23:00')
+  })
+  it('undo stays undone after the change already reached the other device', () => {
+    for (const setup of [() => {}, (d: AppData) => toggleHabit(d, MON, 'meds')]) {
+      const mac = device()
+      mac.edit(setup, 100)
+      const prev = mac.data
+      mac.edit(gym, 2_000)
+      const patch = undoPatch(prev, mac.data)
+      const phone = device(structuredClone(mac.data))
+      mac.edit((d) => applyUndo(d, patch), 3_000)
+      mac.apply(phone.data)
+      phone.apply(mac.data)
+      for (const { data } of [mac, phone]) expect(times(data, 'Gym')).toBe(times(fresh(), 'Gym'))
+    }
+  })
+  it('undo takes back your own change and leaves the other device’s', () => {
+    for (const setup of [() => {}, (d: AppData) => setMinutes(d, MON, blocksOf(d, MON)[0].id, 15)]) {
+      const mac = device()
+      mac.edit(setup, 100)
+      const phone = device(structuredClone(mac.data))
+      phone.edit(reading, 1_000)
+      const prev = mac.data
+      mac.edit(gym, 2_000)
+      const patch = undoPatch(prev, mac.data)
+      mac.apply(phone.data)
+      mac.edit((d) => applyUndo(d, patch), 3_000)
+      phone.apply(mac.data)
+      for (const { data } of [mac, phone]) expect([times(data, 'Gym'), times(data, 'Reading')]).toEqual([times(fresh(), 'Gym'), '22:30 23:00'])
+    }
+  })
+  it('any mix of changes and syncs settles on the same day everywhere', () => {
+    let seed = 7
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n
+    for (let round = 0; round < 60; round++) {
+      const all = [device(), device(), device()]
+      let t = 1_000
+      for (let i = 0; i < 14; i++) {
+        const dev = all[rnd(3)]
+        const at = (t += 10) + rnd(25) // clocks that differ a little
+        const pick = (d: AppData) => (blocksOf(d, MON) as Block[])[rnd(blocksOf(d, MON).length || 1)]
+        const what = rnd(8)
+        if (what < 3) dev.apply(all[rnd(3)].data)
+        else
+          dev.edit((d) => {
+            const b = pick(d)
+            if (what === 3 || !b) addDayBlock(d, MON, { ...extra, id: `x${round}-${i}` })
+            else if (what === 4) removeDayBlock(d, MON, b.id)
+            else if (what === 5) setMinutes(d, MON, b.id, rnd(2) ? 15 : null)
+            else if (what === 6 && !rnd(3)) resetDayToRoutine(d, MON)
+            else editDayBlock(d, MON, { ...b, start: `${10 + rnd(10)}:00`, end: `${20 + rnd(4)}:30` })
+          }, at)
+      }
+      for (let n = 0; n < 2; n++) for (const a of all) for (const b of all) a.apply(b.data)
+      expect(sameSynced(all[0].data, all[1].data)).toBe(true)
+      expect(sameSynced(all[1].data, all[2].data)).toBe(true)
+      const day = all[0].data.days[MON]
+      if (day?.blocks.length) expect(Object.keys(day.statuses).filter((id) => !day.blocks.some((b) => b.id === id))).toEqual([])
+    }
   })
 })
 

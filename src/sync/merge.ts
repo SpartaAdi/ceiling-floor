@@ -1,9 +1,10 @@
-import type { AppData, DayLog, Settings, SyncMeta, WeekLog } from '../types'
+import type { AppData, Block, DayLog, Settings, SyncMeta, WeekLog } from '../types'
+import { routineOf, startMin } from '../../supabase/functions/_shared/rules.ts'
 
 /**
  * Cross-device merge, last-write-wins:
  *  • days and weeks merge one by one (newest `updatedAt` wins)
- *  • within a recent day, each tick and the plan merge on their own, so a phone
+ *  • within a recent day, each tick and each block merge on their own, so a phone
  *    that has not caught up yet never wipes what the Mac logged
  *  • templates, habits, goals and settings merge as whole sections
  *  • deletions are remembered as tombstones so they don't come back
@@ -56,6 +57,21 @@ function partChanged(p: DayLog | undefined, day: DayLog, part: Part) {
   return (p ? partOf(p, part) : '{}') !== partOf(day, part)
 }
 
+/** A day without a plan of its own follows the routine */
+const hasPlan = (d?: DayLog) => !!d && (d.blocks.length > 0 || !!d.custom)
+const byId = (blocks: Block[], id: string) => blocks.find((b) => b.id === id)
+
+/** The blocks an edit touched; null when the day got another plan (copied, other routine, back to routine). */
+function blocksChanged(p: DayLog | undefined, day: DayLog, routine: Block[]): string[] | null {
+  if (!hasPlan(day) || (p?.custom && !day.custom) || routineOf(p, day.date) !== routineOf(day, day.date)) return null
+  const was = hasPlan(p) ? p!.blocks : routine
+  const gone = was.filter((b) => !byId(day.blocks, b.id))
+  const isNew = day.blocks.filter((b) => !byId(was, b.id))
+  if (gone.length + isNew.length > 1) return null
+  const changed = day.blocks.filter((b) => byId(was, b.id) && stableStringify(b) !== stableStringify(byId(was, b.id)))
+  return [...gone, ...isNew, ...changed].map((b) => b.id)
+}
+
 /** Takes over one part or one tick of another copy of the day. */
 function copyEdit(from: DayLog, to: DayLog, key: string) {
   if (key === 'plan' || key === 'state') {
@@ -72,37 +88,74 @@ function copyEdit(from: DayLog, to: DayLog, key: string) {
   if (to.minutes && !Object.keys(to.minutes).length) delete to.minutes
 }
 
-function stampDay(p: DayLog | undefined, day: DayLog) {
+function stampDay(p: DayLog | undefined, day: DayLog, routine: Block[]) {
   const edits = { ...(p ?? day).edits }
   for (const key of new Set([...markKeys(p), ...markKeys(day)])) if (markOf(p, key) !== markOf(day, key)) edits[key] = day.updatedAt
-  for (const part of PARTS) if (partChanged(p, day, part)) edits[part] = day.updatedAt
+  if (partChanged(p, day, 'state')) edits.state = day.updatedAt
+  if (partChanged(p, day, 'plan')) {
+    const ids = blocksChanged(p, day, routine)
+    for (const key of ids?.length ? ids.map((id) => `b:${id}`) : ['plan']) edits[key] = day.updatedAt
+  }
   day.edits = edits
 }
 
 /** The day as it is `now`, without what one change (`before` to `after`) did to it. */
-export function revertDay(now: DayLog, before: DayLog | undefined, after: DayLog): DayLog {
+export function revertDay(now: DayLog, before: DayLog | undefined, after: DayLog, routine: Block[]): DayLog {
   const out = structuredClone(now)
   const base: DayLog = before ?? { date: now.date, blocks: [], statuses: {}, habits: {}, updatedAt: 0, draft: true }
-  // A plan or state only when nobody else changed it since
-  for (const part of PARTS) if (partChanged(before, after, part) && partOf(now, part) === partOf(after, part)) copyEdit(base, out, part)
+  // A plan or state only when nobody else changed it since; or else only its blocks that are still as you left them
+  for (const part of PARTS) {
+    if (!partChanged(before, after, part)) continue
+    if (partOf(now, part) === partOf(after, part)) copyEdit(base, out, part)
+    else if (part === 'plan')
+      for (const id of blocksChanged(before, after, routine) ?? [])
+        if (stableStringify(byId(now.blocks, id)) === stableStringify(byId(after.blocks, id))) putBlock(out, id, byId(hasPlan(before) ? before!.blocks : routine, id))
+  }
   for (const key of new Set([...markKeys(base), ...markKeys(after)])) if (markOf(base, key) !== markOf(after, key)) copyEdit(base, out, key)
   return out
 }
 
+/** Sorted by time and then id, so every device ends up with the same list */
+function putBlock(day: DayLog, id: string, block?: Block) {
+  day.blocks = [...day.blocks.filter((b) => b.id !== id), ...(block ? [structuredClone(block)] : [])].sort((a, b) => startMin(a) - startMin(b) || (a.id < b.id ? -1 : 1))
+  day.custom = true
+}
+
+const isPlanKey = (key: string) => key === 'plan' || key.startsWith('b:')
+
+/** The plan that was chosen last, with every later change to one of its blocks. Returns when each was made. */
+function mergePlan(newer: DayLog, older: DayLog, out: DayLog): Record<string, number> {
+  const planAt = (d: DayLog) => d.edits!.plan ?? 0
+  const lastAt = (d: DayLog) => Math.max(0, ...Object.entries(d.edits!).filter(([k]) => isPlanKey(k)).map(([, t]) => t))
+  let [base, other] = planAt(older) > planAt(newer) ? [older, newer] : [newer, older]
+  // Without a plan of its own the day follows the other copy, unless it went back to the routine after that
+  if (!hasPlan(base) && hasPlan(other) && planAt(base) <= lastAt(other)) [base, other] = [other, base]
+  copyEdit(base, out, 'plan')
+  const since = planAt(base)
+  const at = Object.fromEntries(Object.entries(base.edits!).filter(([k, t]) => isPlanKey(k) && (k === 'plan' || t > since)))
+  if (!hasPlan(base) || !hasPlan(other)) return at
+  for (const [key, t] of Object.entries(other.edits!)) {
+    if (!key.startsWith('b:') || t <= Math.max(since, at[key] ?? 0)) continue
+    at[key] = t
+    const id = key.slice(2)
+    const block = byId(other.blocks, id)
+    // A block of the plan that was replaced does not come back; one you added yourself does
+    if (block && !block.adhoc && planAt(other) !== since && !byId(base.blocks, id)) continue
+    putBlock(out, id, block)
+  }
+  return at
+}
+
 function mergeDay(newer: DayLog, older: DayLog): DayLog {
   if (!newer.edits || !older.edits) return newer
-  const edits = { ...newer.edits }
+  const edits = Object.fromEntries(Object.entries(newer.edits).filter(([k]) => !isPlanKey(k)))
   const out = structuredClone(newer)
   for (const [key, t] of Object.entries(older.edits)) {
-    if (t <= (edits[key] ?? 0)) continue
+    if (isPlanKey(key) || t <= (edits[key] ?? 0)) continue
     edits[key] = t
     copyEdit(older, out, key)
   }
-  // A day with only habits ticked has no blocks of its own yet
-  if (!out.blocks.length && !out.custom) {
-    const full = [newer, older].find((d) => d.blocks.length)
-    if (full) Object.assign(out, { blocks: structuredClone(full.blocks), template: full.template })
-  }
+  Object.assign(edits, mergePlan(newer, older, out))
   if (out.blocks.length || out.custom)
     for (const key of Object.keys(edits)) if (key.startsWith('m:') && !out.blocks.some((b) => b.id === key.slice(2))) copyEdit({ ...out, statuses: {}, minutes: {} }, out, key)
   return { ...out, edits }
@@ -139,7 +192,7 @@ export function stampChanges(prev: AppData, next: AppData, now: number): AppData
     const p = prev.days[key]
     if (p && p.updatedAt === day.updatedAt) continue
     day.updatedAt = after(p?.updatedAt, meta.tombstones[`day:${key}`])
-    stampDay(p, day)
+    stampDay(p, day, prev.templates[routineOf(p, key)])
   }
   trimEdits(next.days)
   for (const [key, p] of Object.entries(prev.days)) if (!next.days[key]) meta.tombstones[`day:${key}`] = after(p.updatedAt)
