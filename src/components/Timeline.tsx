@@ -32,15 +32,23 @@ export function Timeline({ data, title, area, span, others, clash, snap, onChang
   const box = useRef<HTMLDivElement>(null)
   const live = useRef({ span, snap, onChange })
   live.current = { span, snap, onChange }
-  const held = useRef<{ grip: Grip; from: Span; off: number; y: number; y0: number; moved: boolean } | null>(null)
+  const held = useRef<{ id: number; grip: Grip; from: Span; off: number; y: number; y0: number; moved: boolean } | null>(null)
   const frame = useRef(0)
   const slid = useRef(false)
+  /** What was held last: a block longer than the timeline shows that part */
+  const part = useRef<Grip>('move')
 
   const show = () => {
     const el = box.current!
     const { start, end } = live.current.span
-    if (held.current || !el.clientHeight || (start >= el.scrollTop + 8 && end <= el.scrollTop + el.clientHeight - 8)) return
-    el.scrollTop = Math.min(start - 24, (start + end - el.clientHeight) / 2)
+    const [top, bottom] = [el.scrollTop + 8, el.scrollTop + el.clientHeight - 8]
+    if (held.current || !el.clientHeight) return
+    const seen = (y: number) => y >= top && y <= bottom
+    if (end - start <= bottom - top) {
+      if (!seen(start) || !seen(end)) el.scrollTop = (start + end - el.clientHeight) / 2
+    } else if (part.current === 'end') {
+      if (!seen(end)) el.scrollTop = end - el.clientHeight + 24
+    } else if (part.current === 'start' ? !seen(start) : start > bottom || end < top) el.scrollTop = start - 24
   }
   // The window opens after this is drawn, and only then does the timeline have a height
   useEffect(() => {
@@ -77,8 +85,9 @@ export function Timeline({ data, title, area, span, others, clash, snap, onChang
   const grab = (grip: Grip) => (e: PointerEvent) => {
     e.stopPropagation()
     if (e.button || !e.isPrimary) return
+    part.current = grip
     e.currentTarget.setPointerCapture(e.pointerId)
-    held.current = { grip, from: span, off: yOf(e.clientY) - (grip === 'end' ? span.end : span.start), y: e.clientY, y0: e.clientY, moved: false }
+    held.current = { id: e.pointerId, grip, from: span, off: yOf(e.clientY) - (grip === 'end' ? span.end : span.start), y: e.clientY, y0: e.clientY, moved: false }
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame((t) => scrollOn(t, t)(t))
   }
@@ -86,7 +95,7 @@ export function Timeline({ data, title, area, span, others, clash, snap, onChang
     onPointerDown: grab(grip),
     onPointerMove: (e: PointerEvent) => {
       const h = held.current
-      if (!h) return
+      if (h?.id !== e.pointerId) return
       h.y = e.clientY
       h.moved ||= Math.abs(h.y - h.y0) > 3
       slid.current = h.moved
@@ -96,7 +105,8 @@ export function Timeline({ data, title, area, span, others, clash, snap, onChang
     onPointerCancel: letGo,
     onLostPointerCapture: letGo,
   })
-  function letGo() {
+  function letGo(e: PointerEvent) {
+    if (held.current?.id !== e.pointerId) return
     held.current = null
     cancelAnimationFrame(frame.current)
     show()
@@ -105,6 +115,7 @@ export function Timeline({ data, title, area, span, others, clash, snap, onChang
     const by = { ArrowDown: 15, ArrowRight: 15, ArrowUp: -15, ArrowLeft: -15 }[e.key]
     if (!by) return
     e.preventDefault()
+    part.current = e.shiftKey ? 'end' : 'move'
     onChange(e.shiftKey ? slide('end', span.end + by, span, snap) : slide('move', span.start + by, span, snap))
   }
 
@@ -116,8 +127,8 @@ export function Timeline({ data, title, area, span, others, clash, snap, onChang
       onPointerDownCapture={() => (slid.current = false)}
       onClick={(e) => {
         const at = yOf(e.clientY)
-        // The block and its grips reach past its edges: a tap there still counts as the free spot next to it
-        if (onTap && !slid.current && at < 1440 && ![span, ...snap].some((o) => o.start <= at && at < o.end)) onTap(at)
+        // The block's reach goes past its edges: a tap there still counts as the free spot next to it, not on a handle
+        if (onTap && !slid.current && at < 1440 && ![{ start: span.start - 8, end: span.end + 8 }, ...snap].some((o) => o.start <= at && at < o.end)) onTap(at)
       }}
     >
       <div style={{ height: until }}>

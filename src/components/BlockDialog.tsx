@@ -62,7 +62,7 @@ export function BlockDialog({ data, block, others, fixed, isNew, mark, balance, 
   }
   const slideTo = ({ start, end }: Span, length = end - start) => {
     setTimes(hhmm(start), hhmm(end))
-    setKeep(end > 1440 ? null : end - start)
+    if (end - start !== span.end - span.start) setKeep(end > 1440 ? null : end - start)
     setWant(length)
   }
   const at = { ...block, start: hhmm(span.start), end: hhmm(span.end) }
@@ -76,13 +76,12 @@ export function BlockDialog({ data, block, others, fixed, isNew, mark, balance, 
     done === 'open' ? undefined : done === 'missed' ? null : did,
     moved,
   ]
-  const hint = !valid
-    ? 'Start and end must differ'
-    : clash
-      ? `Overlaps ${clash.title}${room ? '' : ', no room to push it later'}`
-      : moved.length
-        ? `${moved[0].title} moves to ${clockLabel(moved[0].start)}${moved.length > 1 ? `, ${moved.length - 1} more` : ''}`
-        : `${isNew ? 'Tap a free spot, slide' : 'Slide'} the block or pull an edge`
+  const news = [
+    clash && `Overlaps ${clash.title}${room ? '' : ', no room to push it later'}`,
+    moved.length && `${moved[0].title} moves to ${clockLabel(moved[0].start)}${moved.length > 1 ? `, ${moved.length - 1} more` : ''}`,
+  ].filter(Boolean)
+  const hint = !valid ? 'Start and end must differ'
+    : news.join('. ') || (span.end > 1440 ? 'Ends next morning' : `${isNew ? 'Tap a free spot, slide' : 'Slide'} the block or pull an edge`)
   const areas = areaList(data)
   return (
     <Sheet label={isNew ? 'Add a block' : 'Edit block'} onClose={onClose}>
@@ -117,7 +116,7 @@ export function BlockDialog({ data, block, others, fixed, isNew, mark, balance, 
           <div className="when">
             <p className="readout">
               <strong>{spanLabel(at.start, at.end)}</strong>
-              <span>{dur(span.end - span.start)}{span.end > 1440 && ', ends next morning'}</span>
+              <span>{dur(span.end - span.start)}</span>
               <small aria-live="polite">{effectText(data, balance, preview(...result))}</small>
             </p>
             <Timeline

@@ -23,7 +23,8 @@ export function slide(grip: Grip, at: number, { start, end }: Span, others: Span
 
 /** A tap on a free spot: the block starts there, or where the one before ends, and is no longer than the gap. */
 export function dropIn(at: number, { start, end }: Span, others: Span[]): Span {
-  const from = Math.min(DAY - STEP, Math.max(Math.floor(at / STEP) * STEP, ...others.filter((o) => o.end <= at).map((o) => o.end)))
-  const next = Math.min(DAY, ...others.filter((o) => o.start >= from + STEP).map((o) => o.start))
+  const free = Math.max(0, ...others.filter((o) => o.end <= at).map((o) => o.end))
+  const next = Math.min(DAY, ...others.filter((o) => o.start > at).map((o) => o.start))
+  const from = Math.max(free, Math.min(Math.floor(at / STEP) * STEP, next - STEP))
   return { start: from, end: Math.min(from + end - start, next) }
 }

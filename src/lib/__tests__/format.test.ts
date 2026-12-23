@@ -24,6 +24,8 @@ describe('words on screen', () => {
     // Names what this change did, not what was off already
     expect(effectText(d, { pct: 20, ok: true, off: [{ id: 'fitness', min: 75 }] }, bad)).toBe('Unbalanced by 40%, Family & Rest 30m under')
     expect(effectText(d, bad, bad)).toBe('Unbalanced by 40%, Body & Mind 1h 15m over')
+    // Building up an empty day: how far this block gets you
+    expect(effectText(d, { ...bad, pct: 85 }, bad)).toBe('Unbalanced by 40%, was 85%')
     expect(effectText(d, null, null)).toBe('')
   })
   it('days', () => {

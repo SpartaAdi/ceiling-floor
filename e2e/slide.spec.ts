@@ -147,7 +147,7 @@ test('sleep runs into the next morning on the timeline', async ({ page }) => {
   await pull(page, 'top', 30)
   await page.mouse.up()
   await times(page, '23:00', '05:00')
-  await expect(dlg(page).getByText('ends next morning')).toBeVisible()
+  await expect(dlg(page).getByText('Ends next morning')).toBeVisible()
 })
 
 test('fits a small window without scrolling sideways, with Save in reach', async ({ page }) => {
@@ -182,4 +182,49 @@ test('no room left before midnight is said, and what is ticked stays put', async
   await expect(dlg(page).getByText('Film moves to 10:30 pm')).toBeVisible()
   await dlg(page).getByRole('button', { name: 'Push the rest later' }).click() // and back
   await expect(dlg(page).getByText('Overlaps Film')).toBeVisible()
+})
+
+test('sliding into the next block pushes it along, and the text says what moves', async ({ page }) => {
+  await open(page)
+  await edit(page, 'Bunny Time') // 6:00 to 7:30 pm, then Evening Sitting
+  await dlg(page).getByLabel('Start').fill('18:15')
+  await dlg(page).getByRole('button', { name: 'Push the rest later' }).click()
+  await dlg(page).getByLabel('Start').fill('19:45')
+  await expect(dlg(page).getByText('Evening Sitting moves to 9:15 pm, 2 more')).toBeVisible()
+  // Into the block before it: that one stays, and what does move is still said
+  await dlg(page).getByLabel('Start').fill('17:30')
+  await dlg(page).getByLabel('End').fill('19:45')
+  await expect(dlg(page).getByText('Overlaps Cardio & Dinner. Evening Sitting moves to 7:45 pm, 2 more')).toBeVisible()
+})
+
+test('a block longer than the timeline stays put after you pull its end', async ({ page }) => {
+  await open(page, sample(), '/#/plan')
+  await edit(page, 'Office') // 11:00 am to 5:00 pm
+  const line = dlg(page).locator('.slider')
+  await line.evaluate((el) => (el.scrollTop = 17 * 60 - 200))
+  await pull(page, 'bottom', 30)
+  await page.mouse.up()
+  await times(page, '11:00', '17:30')
+  await page.waitForTimeout(150)
+  expect(await line.evaluate((el) => el.scrollTop)).toBe(17 * 60 - 200)
+})
+
+test('moved past midnight and back by typing, the length stays', async ({ page }) => {
+  await open(page)
+  await edit(page, 'Reading')
+  await dlg(page).getByRole('button', { name: '1h', exact: true }).click()
+  await pull(page, 'middle', 120)
+  await page.mouse.up()
+  await times(page, '23:30', '00:30')
+  await dlg(page).getByLabel('Start').fill('20:00')
+  await times(page, '20:00', '21:00')
+})
+
+test('a tap on the handle of a new block does not move it', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Add a block' }).click()
+  await expect(mine(page)).toBeInViewport()
+  const b = (await mine(page).boundingBox())!
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height + 3)
+  await times(page, '22:00', '23:00')
 })

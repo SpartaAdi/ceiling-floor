@@ -46,28 +46,34 @@ export function tabTitle(data: AppData, clock: Clock): string {
 
 /**
  * Moves blocks later until they are clear of `free`; a free gap takes up the delay.
- * Sleep into the next morning keeps its end: you still get up at the same time.
+ * They jump past `walls`, the blocks that stay. Sleep into the next morning keeps its end: you still get up at the same time.
  * False when a block would pass midnight or has no time left.
  */
-function makeRoom(later: Block[], free: number, most = Infinity): boolean {
+function makeRoom(later: Block[], free: number, most = Infinity, walls: Block[] = []): boolean {
   for (const b of later) {
     const [start, end] = [startMin(b), endMin(b)]
     const shift = Math.min(most, free - start)
     if (shift <= 0) break
-    const from = start + shift
-    const until = end > 1440 ? end : end + shift
-    if ((end <= 1440 && until > 1440) || from > until - 15 || from >= 1440) return false
+    let from = start + shift
+    const until = () => (end > 1440 ? end : from + end - start)
+    for (let wall; (wall = walls.find((w) => startMin(w) < until() && endMin(w) > from)); ) from = endMin(wall)
+    if ((end <= 1440 && until() > 1440) || from > until() - Math.min(15, end - start) || from >= 1440) return false
     b.start = hhmm(from)
-    b.end = hhmm(until)
-    free = Math.max(free, until)
+    b.end = hhmm(until())
+    free = Math.max(free, until())
   }
   return true
 }
 
-/** The later blocks that must move to make room for `block`, moved; marked ones (`fixed`) stay. Null when there is no room. */
+/**
+ * The later blocks that must move to make room for `block`, moved; marked ones (`fixed`) stay. Null when there is no room.
+ * Later is what starts after it now, and what came after it before and is in its way.
+ */
 export function pushLater(blocks: Block[], block: Block, fixed: string[] = []): Block[] | null {
-  const later = structuredClone(byStart(blocks.filter((b) => b.id !== block.id && !fixed.includes(b.id) && startMin(b) >= startMin(block))))
-  if (!makeRoom(later, endMin(block))) return null
+  const others = blocks.filter((b) => b.id !== block.id)
+  const was = blocks.find((b) => b.id === block.id) ?? block
+  const later = structuredClone(byStart(others.filter((b) => !fixed.includes(b.id) && (startMin(b) >= startMin(block) || (startMin(b) >= startMin(was) && overlap(b, block))))))
+  if (!makeRoom(later, endMin(block), Infinity, others.filter((b) => fixed.includes(b.id)))) return null
   return later.filter((b) => blocks.some((x) => x.id === b.id && (x.start !== b.start || x.end !== b.end)))
 }
 

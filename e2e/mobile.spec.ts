@@ -124,3 +124,24 @@ test('a finger slides the block, not the window, and the rest of the timeline st
   await expect.poll(() => line.evaluate((el) => el.scrollTop)).toBeLessThan(now)
   await expect(dlg.getByLabel('Start')).toHaveValue('22:15')
 })
+
+test('a second finger does not move the block', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: /^Reading, / }).tap()
+  const dlg = page.getByRole('dialog')
+  const mine = dlg.getByRole('slider', { name: 'Move the block' })
+  await dlg.getByRole('button', { name: '1h 30m', exact: true }).tap()
+  await expect(mine).toBeInViewport({ ratio: 1 })
+  const b = (await mine.boundingBox())!
+  const [one, two] = [{ x: b.x + 40, y: b.y + 30, id: 1 }, { x: b.x + 40, y: b.y + 75, id: 2 }]
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await touch('touchStart', [one])
+  await touch('touchStart', [one, two])
+  await touch('touchMove', [one, { ...two, y: two.y + 6 }])
+  await expect(dlg.getByLabel('Start')).toHaveValue('21:30')
+  await touch('touchMove', [{ ...one, y: one.y - 30 }]) // the second is lifted, the first still holds it
+  await expect(dlg.getByLabel('Start')).toHaveValue('21:00')
+  await touch('touchEnd', [])
+  await expect(dlg.getByLabel('End')).toHaveValue('22:30')
+})

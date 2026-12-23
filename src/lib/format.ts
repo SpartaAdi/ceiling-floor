@@ -61,6 +61,7 @@ export const causeParts = (data: AppData, b: Balance) => b.off.map((x) => ({ lab
 export function effectText(data: AppData, before: Balance | null, after: Balance | null) {
   if (!after) return ''
   if (after.ok) return before?.ok ? 'Day stays balanced' : 'Makes the day balanced'
+  if (before && !before.ok && before.pct !== after.pct) return `Unbalanced by ${after.pct}%, was ${before.pct}%`
   const was = (id: string) => before?.off.find((x) => x.id === id)?.min ?? 0
   const worse = (x: Balance['off'][number]) => Math.abs(x.min) - Math.abs(was(x.id))
   const most = after.off.reduce((a, b) => (worse(b) > worse(a) ? b : a))

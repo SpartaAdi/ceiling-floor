@@ -47,6 +47,12 @@ describe('tapping a free spot', () => {
     expect(dropIn(1145, s('09:00', '10:00'), others)).toEqual(s('19:00', '20:00'))
     expect(dropIn(1175, s('09:00', '10:00'), others)).toEqual(s('19:30', '20:00'))
   })
+  it('ends where the next block starts, also off the 15-minute grid', () => {
+    const odd = [s('17:00', '18:40'), s('19:40', '21:10')]
+    expect(dropIn(1175, s('09:00', '10:00'), odd)).toEqual(s('19:25', '19:40'))
+    expect(dropIn(1165, s('09:00', '10:00'), odd)).toEqual(s('19:15', '19:40'))
+    expect(dropIn(1125, s('09:00', '10:00'), [s('17:00', '18:40'), s('18:50', '20:00')])).toEqual(s('18:40', '18:50'))
+  })
   it('starts where the block before ends, not inside it', () => {
     expect(dropIn(1124, s('09:00', '09:30'), others)).toEqual(s('18:40', '19:10'))
   })
@@ -64,6 +70,21 @@ describe('push the rest later', () => {
   })
   it('not possible when something would pass midnight', () => {
     expect(pushLater([block('late', '22:00', '23:30')], block('me', '21:00', '23:00'))).toBeNull()
+  })
+  it('jumps past what is already marked instead of landing on it', () => {
+    const day = [block('breakfast', '10:30', '11:00'), block('office', '11:00', '17:00'), block('cardio', '17:00', '18:00')]
+    expect(times(pushLater(day, block('me', '09:30', '10:45'), ['office']))).toEqual([['breakfast', '17:00', '17:30'], ['cardio', '17:30', '18:30']])
+  })
+  it('a block that came after yours stays after it when you slide into it, not when you slide past it', () => {
+    const day = [block('me', '18:00', '19:30'), block('sit', '19:30', '21:00'), block('care', '21:00', '21:30')]
+    expect(times(pushLater(day, block('me', '19:45', '21:15')))).toEqual([['sit', '21:15', '22:45'], ['care', '22:45', '23:15']])
+    expect(times(pushLater(day, block('me', '21:00', '22:30')))).toEqual([['care', '22:30', '23:00']])
+  })
+  it('an earlier block you run into is not pushed', () => {
+    expect(times(pushLater([block('sit', '19:30', '21:00')], block('new', '20:30', '21:15')))).toEqual([])
+  })
+  it('blocks under 15 minutes move too', () => {
+    expect(times(pushLater([block('meds', '21:00', '21:10')], block('me', '19:30', '21:15')))).toEqual([['meds', '21:15', '21:25']])
   })
   it('leaves what is already marked, and never changes the list it was given', () => {
     const before = structuredClone(rest)
