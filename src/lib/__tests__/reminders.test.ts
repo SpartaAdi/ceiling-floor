@@ -76,7 +76,39 @@ describe('morning plan', () => {
   it('a balanced day still mentions a block that keeps slipping', () => {
     const d = only(base(), 'morning')
     history(d, 6)
+    setDayOff(d, addDays(MON, -1), true) // an open Sunday would come first
     expect(run(d, MON)[0]).toMatchObject({ title: 'Protect Reading today', body: 'Done 4 of the last 10 times. It starts at 9:30 pm.' })
+  })
+  it('only ever points at a block that is still ahead', () => {
+    const d = only(base(), 'morning')
+    d.settings.reminders!.morning = '10:00'
+    d.templates.weekday.find((b) => b.title === 'Gym')!.end = '08:30'
+    d.templates.weekday = d.templates.weekday.filter((b) => !['Bunny Time', 'Cardio & Dinner'].includes(b.title))
+    const texts = [MON, TUE, WED].reduce<{ sent: Sent[]; out: string[] }>((a, date) => ({ sent: a.sent, out: [...a.out, ...run(d, date, a.sent).map((n) => `${n.title} ${n.body}`)] }), { sent: [], out: [] }).out
+    expect(texts).toEqual(['Family & Rest is 2h short today Nothing is planned for it yet. Add one block.'])
+    d.templates.weekday.push({ id: 'walk', start: '08:30', end: '09:00', title: 'Walk', details: '', category: 'family' })
+    expect(run(d, MON)[0].body).toBe('Nothing is left for it today. Add one block.')
+  })
+  it('a slipping block that is already over is not mentioned', () => {
+    const d = only(base(), 'morning')
+    history(d, 6)
+    setDayOff(d, addDays(MON, -1), true)
+    d.settings.reminders!.morning = '21:45'
+    expect(run(d, MON)).toEqual([])
+  })
+  it('a yesterday left open comes first and opens it, at most every third day', () => {
+    const d = only(base(), 'morning')
+    logDay(d, MON)
+    const sent: Sent[] = []
+    expect(run(d, TUE, sent)).toEqual([])
+    expect(run(d, WED, sent)).toEqual([expect.objectContaining({ title: 'Yesterday is still open', body: 'Close it in one tap, then today starts clean.', url: `/?close=${TUE}` })])
+    expect(run(d, THU, sent)).toEqual([])
+    expect(run(d, FRI, sent)).toEqual([])
+    expect(run(d, addDays(FRI, 1), sent)).toHaveLength(1)
+    const off = only(base(), 'morning')
+    logDay(off, MON)
+    setDayOff(off, TUE, true)
+    expect(run(off, WED)).toEqual([])
   })
 })
 
@@ -158,9 +190,26 @@ describe('balance nudge', () => {
 describe('close the day', () => {
   it('opens the close screen for that day, and follows the day', () => {
     const d = only(base(), 'close')
-    expect(run(d, MON)).toEqual([expect.objectContaining({ minutes: 21 * 60 + 30, title: 'Close today in one tap', body: 'Nothing is ticked yet. All 13 blocks start as done, change what was different.', url: `/?close=${MON}` })])
-    for (const b of blocksOf(d, TUE).slice(0, 8)) setMinutes(d, TUE, b.id, 30)
-    expect(run(d, TUE)[0].body).toBe('5 blocks are open. All start as done, change what was different.')
+    expect(run(d, MON)).toEqual([expect.objectContaining({ minutes: 21 * 60 + 30, title: expect.stringMatching(/^Did .+ happen\?$/), body: 'The other 12 start as done. Tap to close the day.', url: `/?close=${MON}` })])
+    for (const b of blocksOf(d, TUE)) if (b.title !== 'Gym') setMinutes(d, TUE, b.id, 30)
+    expect(run(d, TUE)[0]).toMatchObject({ title: 'Did Gym happen?', body: 'It is the only one open. Tap to close the day.' })
+    for (const b of blocksOf(d, WED)) setMinutes(d, WED, b.id, 30)
+    expect(run(d, WED)[0]).toMatchObject({ title: 'Close today in one tap', body: 'Every block is marked. Save it to settle the day.' })
+  })
+  it('asks about another block each evening, only ones that count and are over', () => {
+    const d = only(base(), 'close')
+    d.settings.reminders!.evening = '21:00'
+    const asked = Array.from({ length: 5 }, (_, i) => run(d, addDays(MON, i))[0].title)
+    expect(new Set(asked).size).toBe(5)
+    expect(asked.join()).not.toMatch(/Office|Night Care|Reading/) // not judged, not judged, not over at 9 pm
+    d.templates.weekday = d.templates.weekday.filter((b) => b.title === 'Office')
+    expect(run(d, MON)[0]).toMatchObject({ title: 'Close today in one tap', body: 'Everything starts as done. Change only what was different.' })
+  })
+  it('prefers the blocks you keep least, once there are two of them', () => {
+    const d = only(base(), 'close')
+    for (let i = 1; i <= 4; i++) logDay(d, addDays(MON, -i - 2), { 'Bunny Time': 0, 'Evening Sitting': 0 })
+    const asked = [MON, TUE, WED, THU].map((date) => run(d, date)[0].title)
+    expect(new Set(asked)).toEqual(new Set(['Did Bunny Time happen?', 'Did Evening Sitting happen?']))
   })
   it('silent once closed; a very late time is sent at 9:55 pm', () => {
     const d = only(base(), 'close')
@@ -200,6 +249,9 @@ describe('habit times', () => {
   it('always come at their time, outside the cap and the quiet hours', () => {
     const sent: Sent[] = ['a', 'b', 'c', 'd'].map((cause) => ({ date: MON, kind: 'slip', cause }))
     expect(run(meds(['23:00', '04:30']), MON, sent).map((n) => [n.minutes, n.title])).toEqual([[270, 'Meds'], [1380, 'Meds']])
+  })
+  it('a tap on it ticks the habit for that day', () => {
+    expect(run(meds(['09:00']), MON)[0]).toMatchObject({ body: 'It is 9:00 am. Tap here once it is done.', url: `/?did=meds&on=${MON}` })
   })
   it('stay quiet once ticked, on rest days, and on days off', () => {
     const d = meds(['09:00'])
@@ -258,7 +310,7 @@ describe('previews on the Plan screen', () => {
   it('show the real text, or nothing when it would stay quiet', () => {
     const d = base()
     expect(previewNote(d, 'morning', at(MON, '10:00'))).toBeNull()
-    expect(previewNote(d, 'close', at(MON, '10:00'))!.title).toBe('Close today in one tap')
+    expect(previewNote(d, 'close', at(MON, '10:00'))!.title).toBe(run(only(base(), 'close'), MON)[0].title) // what really comes tonight
     expect(previewNote(d, 'slip', at(MON, '10:00'))).toBeNull()
     history(d, 6)
     expect(previewNote(d, 'slip', at(MON, '10:00'))!.title).toBe('Reading in 5 minutes')

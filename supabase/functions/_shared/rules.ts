@@ -142,8 +142,7 @@ const entryOn = (settings: RSettings | undefined, date: string) => {
 }
 
 /** Floor and ceiling per judged area, as they were on a date. */
-export function rangesOn(settings: RSettings | undefined, date: string): Record<string, Range> {
-  const type = dayTypeOf(date)
+export function rangesOn(settings: RSettings | undefined, date: string, type = dayTypeOf(date)): Record<string, Range> {
   return Object.fromEntries(Object.entries(entryOn(settings, date)?.ranges ?? {}).map(([id, r]) => [id, r[type]]))
 }
 
@@ -237,11 +236,15 @@ export interface DayEval {
   balance: Balance | null
 }
 
+/** The routine a day follows: by the calendar, unless you switched it (a holiday, a working Saturday). */
+export const routineOf = (day: RDay | undefined, date: string): 'weekday' | 'weekend' =>
+  day?.template === 'weekday' || day?.template === 'weekend' ? day.template : dayTypeOf(date)
+
 /** A day's blocks: its own once it has any (or you planned it), else the usual routine. */
 export function blocksOf(state: RState, date: string): RBlock[] {
   const day = state.days?.[date]
   if (day?.blocks && (day.custom || day.blocks.length)) return day.blocks
-  return state.templates?.[dayTypeOf(date)] ?? []
+  return state.templates?.[routineOf(day, date)] ?? []
 }
 
 /** Also the light and break days of the previous version */
@@ -253,7 +256,7 @@ const didSomething = (day: RDay) => Object.values(day.statuses ?? {}).includes('
 export const isLogged = (day: RDay | undefined): boolean =>
   !!day && (didSomething(day) || Object.keys(day.statuses ?? {}).length > 0 || oldNotes(day) || !!day.result || !!day.confirmed || isOff(day))
 
-const doneMinutes = (day: RDay | undefined, b: RBlock) =>
+export const doneMinutes = (day: RDay | undefined, b: RBlock) =>
   day?.statuses?.[b.id] === 'completed' ? (day.minutes?.[b.id] ?? blockLen(b)) : 0
 
 function beforeFirstLog(state: RState, date: string) {
@@ -264,7 +267,7 @@ function beforeFirstLog(state: RState, date: string) {
 export function evaluate(state: RState, date: string, clock: Clock): DayEval {
   const day = state.days?.[date]
   const phase = date < clock.date ? 'past' : date > clock.date ? 'future' : 'today'
-  const ranges = rangesOn(state.settings, date)
+  const ranges = rangesOn(state.settings, date, routineOf(day, date))
   const zero = () => Object.fromEntries(Object.keys(ranges).map((id) => [id, 0])) as Record<string, number>
   const plan = zero()
   const done = zero()

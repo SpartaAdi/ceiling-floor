@@ -6,7 +6,7 @@
  * say something specific to today.
  */
 import {
-  addDays, areaOf, blockLen, blocksOf, dow, evaluate, habitState, keepRate, oneThing, startMin, suggestMove, titleKey, weekStartOf, weekSummary, weekTicks,
+  addDays, areaOf, blockLen, blocksOf, dow, endMin, evaluate, habitState, keepRate, oneThing, startMin, suggestMove, titleKey, weekStartOf, weekSummary, weekTicks,
   type Clock, type DayEval, type RBlock, type RState,
 } from './rules.ts'
 
@@ -73,15 +73,21 @@ const untouched = (s: NoteState, date: string) => {
 }
 
 /** Everything worth saying this morning, most useful first. */
-function mornings(s: NoteState, e: DayEval): Note[] {
+function mornings(s: NoteState, e: DayEval, minutes: number): Note[] {
   const out: Note[] = []
-  const blocks = untouched(s, e.date)
+  const yesterday = addDays(e.date, -1)
+  const y = evaluate(s, yesterday, { date: e.date, minutes })
+  if (!y.closed && !y.off && y.hasPlan && y.result !== 'none')
+    out.push(note('morning', 'yesterday', e.date, 'Yesterday is still open', 'Close it in one tap, then today starts clean.', `/?close=${yesterday}`))
+  const all = blocksOf(s, e.date)
+  // Your morning time can be mid-morning: only what is still ahead can change
+  const blocks = untouched(s, e.date).filter((b) => startMin(b) >= minutes)
   if (e.balance && !e.balance.ok) {
     for (const { id, min } of e.balance.off) {
       const main = blocks.filter((b) => areaOf(s.settings, b.category, e.date) === id).sort((a, b) => blockLen(b) - blockLen(a))[0]
       const cause = `${id}:${min > 0 ? 'over' : 'under'}`
       if (min < 0)
-        out.push(note('morning', cause, e.date, `${areaName(s, id)} is ${dur(-min)} short today`, main ? `Protect ${main.title} at ${clockText(startMin(main))}.` : 'Nothing is planned for it yet. Add one block.'))
+        out.push(note('morning', cause, e.date, `${areaName(s, id)} is ${dur(-min)} short today`, main ? `Protect ${main.title} at ${clockText(startMin(main))}.` : `Nothing is ${all.some((b) => areaOf(s.settings, b.category, e.date) === id) ? 'left for it today' : 'planned for it yet'}. Add one block.`))
       else if (main) out.push(note('morning', cause, e.date, `${areaName(s, id)} is ${dur(min)} over today`, `${main.title} at ${clockText(startMin(main))} is the one to shorten.`))
     }
   }
@@ -123,16 +129,23 @@ function nudge(s: NoteState, e: DayEval, clock: Clock): Note | null {
     `Move ${dur(move.minutes)} from ${move.from.title} to ${areaName(s, move.to)} to fix the day.`)
 }
 
-function closeNote(s: NoteState, e: DayEval): Note | null {
-  const all = blocksOf(s, e.date)
-  if (e.closed || !all.length) return null
-  const open = untouched(s, e.date).length
-  const body = open === all.length
-    ? `Nothing is ticked yet. All ${open} blocks start as done, change what was different.`
-    : open
-      ? `${open} ${open === 1 ? 'block is' : 'blocks are'} open. All start as done, change what was different.`
-      : 'Every block is marked. Save it to settle the day.'
-  return note('close', 'close', e.date, 'Close today in one tap', body, `/?close=${e.date}`)
+/** Asks about one block that is over, another one each evening; the ones you keep least come first. */
+function closeNote(s: NoteState, e: DayEval, minutes: number): Note | null {
+  if (e.closed || !e.hasPlan) return null
+  const open = untouched(s, e.date)
+  const over = open.filter((b) => endMin(b) <= minutes && e.ranges[areaOf(s.settings, b.category, e.date) ?? ''])
+  const weak = over.filter((b) => slips(s, b, e.date))
+  const pool = weak.length > 1 ? weak : over
+  const ask = pool[Math.round(Date.parse(e.date) / 864e5) % pool.length]
+  const others = open.length - 1
+  const body = !open.length
+    ? 'Every block is marked. Save it to settle the day.'
+    : !ask
+      ? 'Everything starts as done. Change only what was different.'
+      : others
+        ? `The other ${others === 1 ? 'one starts' : `${others} start`} as done. Tap to close the day.`
+        : 'It is the only one open. Tap to close the day.'
+  return note('close', 'close', e.date, ask ? `Did ${ask.title} happen?` : 'Close today in one tap', body, `/?close=${e.date}`)
 }
 
 function weekNote(s: NoteState, clock: Clock): Note | null {
@@ -156,7 +169,7 @@ function habits(s: NoteState, clock: Clock, sentToday: (kind: string, cause: str
       const m = toMin(t, -1)
       const cause = `${h.id}@${t}`
       if (m < 0 || clock.minutes < m || clock.minutes >= m + CATCH_UP || sentToday('habit', cause)) continue
-      out.push(note('habit', cause, clock.date, h.label, `It is ${clockText(m)}. Tick it when it is done.`))
+      out.push(note('habit', cause, clock.date, h.label, `It is ${clockText(m)}. Tap here once it is done.`, `/?did=${encodeURIComponent(h.id)}&on=${clock.date}`))
     }
   }
   return out
@@ -167,6 +180,8 @@ export function eveningAt(time = DEFAULT_TIMES.evening): number {
   const m = toMin(time, 1290)
   return m < QUIET_TO ? LAST_EVENING : Math.min(LAST_EVENING, m)
 }
+
+const morningAt = (time = DEFAULT_TIMES.morning) => Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(time, 360)))
 
 /** What to send right now, given what was sent before (at least the last 30 days). */
 export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): Note[] {
@@ -190,7 +205,7 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
     if (n && !since('nudge', n.cause, 2)) smart.push(n)
   }
   if (on('close') && !did('close') && due(eveningAt(r?.evening))) {
-    const n = closeNote(state, e)
+    const n = closeNote(state, e, minutes)
     if (n) smart.push(n)
   }
   const sunday = dow(date) === 6
@@ -209,8 +224,8 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
       const n = slipNote(state, b, date, until)
       if (n && !since('slip', n.cause, 2) && !gaveUp(state, sent, n.cause, date) && !smart.some((x) => x.cause === n.cause)) smart.push(n)
     }
-  if (on('morning') && !did('morning') && room() && due(Math.max(QUIET_TO, Math.min(LAST_EVENING, toMin(r?.morning ?? DEFAULT_TIMES.morning, 360))))) {
-    const n = mornings(state, e).find((x) => !since('morning', x.cause, 6))
+  if (on('morning') && !did('morning') && room() && due(morningAt(r?.morning))) {
+    const n = mornings(state, e, minutes).find((x) => !since('morning', x.cause, x.cause === 'yesterday' ? 3 : 6))
     if (n) smart.push(n)
   }
   const left = Math.max(0, DAY_CAP - today.filter((x) => x.kind !== 'habit').length)
@@ -221,9 +236,9 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
 export function previewNote(state: NoteState, kind: Kind, clock: Clock): Note | null {
   const e = evaluate(state, clock.date, clock)
   if (e.off) return null
-  if (kind === 'morning') return mornings(state, evaluate(state, clock.date, { date: clock.date, minutes: 0 }))[0] ?? null
+  if (kind === 'morning') return mornings(state, evaluate(state, clock.date, { date: clock.date, minutes: 0 }), morningAt(state.settings?.reminders?.morning))[0] ?? null
   if (kind === 'slip') return blocksOf(state, clock.date).map((b) => slipNote(state, b, clock.date)).find(Boolean) ?? null
   if (kind === 'nudge') return nudge(state, e, clock)
-  if (kind === 'close') return closeNote(state, e)
+  if (kind === 'close') return closeNote(state, e, eveningAt(state.settings?.reminders?.evening))
   return weekNote(state, clock)
 }

@@ -1,5 +1,5 @@
-import type { AppData, Block, DayLog, DayResult } from '../types'
-import { blockLen, blocksOf, endMin, evaluate, habitState, isLogged, startMin, takesStart, type Clock, type Move } from '../../supabase/functions/_shared/rules.ts'
+import type { AppData, Block, DayLog, DayResult, TemplateKey } from '../types'
+import { blockLen, blocksOf, endMin, evaluate, habitState, isLogged, routineOf, startMin, takesStart, type Clock, type Move } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel, categoryFor } from './areas'
 import { templateFor } from './time'
 
@@ -16,6 +16,7 @@ export const hhmm = (min: number) => {
   const m = ((min % 1440) + 1440) % 1440
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
+export const overlap = (a: Block, b: Block) => startMin(a) < endMin(b) && startMin(b) < endMin(a)
 const byStart = (blocks: Block[]) => [...blocks].sort((a, b) => startMin(a) - startMin(b))
 
 /** The day, ready to change. A day nobody logged before stays a draft until it is closed. */
@@ -103,7 +104,7 @@ export function copyBlocks(d: AppData, from: string, to: string, ids: string[]):
   const day = ensureSnapshot(d, to)
   const kept = day.blocks.filter((b) => day.statuses[b.id])
   const copies = source
-    .filter((b) => !kept.some((k) => startMin(b) < endMin(k) && startMin(k) < endMin(b)))
+    .filter((b) => !kept.some((k) => overlap(k, b)))
     .map(({ adhoc: _adhoc, ...b }) => ({ ...b, id: uid() }))
   day.blocks = byStart([...kept, ...copies])
   day.custom = true
@@ -113,11 +114,22 @@ export function copyBlocks(d: AppData, from: string, to: string, ids: string[]):
 /** Applies a rebalance suggestion: the block next door grows, or a new one is added. */
 export function applyMove(d: AppData, date: string, move: Move) {
   const day = ensureSnapshot(d, date)
-  const from = day.blocks.find((b) => b.id === move.from.id)
-  const into = move.into && day.blocks.find((b) => b.id === move.into!.id)
-  if (!from) return
+  day.blocks = movedBlocks(d, day.blocks, move)
+  day.custom = true
+}
+
+/** The same for the routine itself, so it is fixed for every day of that kind. */
+export function applyRoutineMove(d: AppData, type: TemplateKey, move: Move) {
+  d.templates[type] = movedBlocks(d, d.templates[type], move).map(({ adhoc: _adhoc, ...b }) => b)
+}
+
+function movedBlocks(d: AppData, all: Block[], move: Move): Block[] {
+  const blocks = structuredClone(all)
+  const from = blocks.find((b) => b.id === move.from.id)
+  const into = move.into && blocks.find((b) => b.id === move.into!.id)
+  if (!from) return blocks
   const [start, end] = [startMin(from), endMin(from)]
-  const add = (at: string, until: string) => day.blocks.push({ id: uid(), start: at, end: until, title: `Time for ${areaLabel(d, move.to)}`, details: '', category: categoryFor(d, move.to), adhoc: true })
+  const add = (at: string, until: string) => blocks.push({ id: uid(), start: at, end: until, title: `Time for ${areaLabel(d, move.to)}`, details: '', category: categoryFor(d, move.to), adhoc: true })
   if (takesStart(from, move.minutes, into)) {
     const was = from.start
     from.start = hhmm(start + move.minutes)
@@ -128,8 +140,7 @@ export function applyMove(d: AppData, date: string, move: Move) {
     if (into) into.start = from.end
     else add(from.end, hhmm(end))
   }
-  day.blocks = byStart(day.blocks)
-  day.custom = true
+  return byStart(blocks)
 }
 
 export function addDayBlock(d: AppData, date: string, block: Block) {
@@ -172,6 +183,23 @@ export function setDayOff(d: AppData, date: string, off: boolean) {
     delete day.off
     if (day.pass === 'light' || day.pass === 'break') delete day.pass
   }
+}
+
+/** Every block that is over and not marked counts as done. Returns how many. */
+export function tickEarlier(d: AppData, date: string, clock: Clock): number {
+  const { open } = evaluate(d, date, clock)
+  const day = ensureSnapshot(d, date)
+  for (const b of day.blocks) if (open.includes(b.id)) mark(day, b, blockLen(b))
+  return open.length
+}
+
+/** This day follows the other routine: a holiday on a Friday, a working Saturday. Marked blocks stay. */
+export function switchRoutine(d: AppData, date: string) {
+  const day = ensureSnapshot(d, date)
+  day.template = routineOf(day, date) === 'weekday' ? 'weekend' : 'weekday'
+  const kept = day.blocks.filter((b) => day.statuses[b.id])
+  day.blocks = byStart([...kept, ...structuredClone(d.templates[day.template]).filter((b) => !kept.some((k) => k.id === b.id || overlap(k, b)))])
+  day.custom = true
 }
 
 /** Your own verdict (undefined = back to the automatic one). */
