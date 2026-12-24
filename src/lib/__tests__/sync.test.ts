@@ -3,7 +3,7 @@ import type { AppData, Block, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
 import { addDays, blocksOf } from '../../../supabase/functions/_shared/rules.ts'
-import { addDayBlock, closeDay, copyBlocks, editDayBlock, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, setNextTip, setSleep, toggleHabit, touchDay } from '../dayLogic'
+import { addDayBlock, closeDay, copyBlocks, editDayBlock, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, setNextTip, setNote, setSleep, toggleHabit, touchDay } from '../dayLogic'
 import { applyUndo, undoPatch } from '../undo'
 import { normalize } from '../../services/storageService'
 import { MON, TUE, WED, fresh, idOf, logDay } from './helpers'
@@ -179,6 +179,14 @@ describe('the same day on two devices, before they caught up with each other', (
       phone.edit((d) => setSleep(d, MON, { bed: '23:00', wake: '06:30' }), a)
       mac.edit((d) => closeDay(d, MON, { minutes: { [id('Gym')]: 0 }, habits: [], why: { [id('Gym')]: 'tired' }, note: 'Long call' }), b)
       expect(both()).toMatchObject({ sleep: { bed: '23:00', wake: '06:30' }, confirmed: true, why: { [id('Gym')]: 'tired' }, note: 'Long call' })
+    }
+  })
+  it('feedback written on the phone survives closing the day on the Mac, whichever came last', () => {
+    for (const [a, b] of [[200, 300], [300, 200]]) {
+      const { mac, phone, both } = pair()
+      phone.edit((d) => setNote(d, MON, 'Office ran late'), a)
+      mac.edit((d) => closeDay(d, MON, { minutes: { [id('Gym')]: 0 }, habits: [] }), b)
+      expect(both()).toMatchObject({ confirmed: true, note: 'Office ran late', statuses: { [id('Gym')]: 'missed' } })
     }
   })
   it('a tip that arrives later never reopens the day or takes back a verdict', () => {

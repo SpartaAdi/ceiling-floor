@@ -59,9 +59,9 @@ export default function App() {
   const now = useNow()
   const clock = useMemo<Clock>(() => ({ date: toKey(now), minutes: nowMin(now) }), [now])
   const [dialog, setDialog] = useState<DayDialog>(null)
-  // At midnight "today" moves on, but not under an open window: it belongs to the day it was opened on
+  // At midnight "today" moves on, but not under an open window or while you write: that belongs to the day it was opened on
   const [today, setToday] = useState(clock.date)
-  if (!dialog && today !== clock.date) setToday(clock.date)
+  if (!dialog && today !== clock.date && !document.querySelector('textarea:focus')) setToday(clock.date)
   const { view, go } = useView(today)
   const [closing, setClosing] = useState<string | null>(null)
   const [did, setDid] = useState<{ id: string; on: string } | null>(null)
@@ -69,7 +69,9 @@ export default function App() {
   const [keys, setKeys] = useState(false)
   const { canAsk, ask } = useAskCoach()
   const asked = useRef<string | null>(null)
-  const [tipAfter, setTipAfter] = useState<string | null>(null)
+  const [tipAfter, setTipAfter] = useState<{ date: string; told?: boolean } | null>(null)
+  const [reading, setReading] = useState(false)
+  const lastAsk = useRef(0)
   useTheme(data.settings.theme)
   useAutoUpdate()
 
@@ -95,20 +97,27 @@ export default function App() {
   useEffect(() => {
     if (!tipAfter) return
     setTipAfter(null)
-    if (!canAsk || data.settings.coach?.tips === false || tipAfter < addDays(clock.date, -1) || !data.days[tipAfter]?.confirmed) return
-    void ask('tip', { date: tipAfter, minutes: 1439 }).then((raw) => {
+    const { date, told } = tipAfter
+    const yesterday = addDays(clock.date, -1)
+    if (!canAsk || data.settings.coach?.tips === false || date < yesterday || !(told || data.days[date]?.confirmed)) return
+    const id = ++lastAsk.current // only the newest answer counts
+    setReading(!!told)
+    void ask('tip', { date, minutes: 1439 }, date === yesterday ? clock.minutes : undefined).then((raw) => {
+      if (id !== lastAsk.current) return
+      setReading(false)
       const text = checkTip(raw)
-      if (text) changeQuietly((d) => d.days[tipAfter]?.confirmed && setNextTip(d, tipAfter, text))
+      if (text) changeQuietly((d) => (told || d.days[date]?.confirmed) && setNextTip(d, date, text))
+      else if (told) notify('Feedback saved. Gemini is busy and reads it later')
     })
-  }, [tipAfter, canAsk, ask, data, clock, changeQuietly])
+  }, [tipAfter, canAsk, ask, data, clock, changeQuietly, notify])
 
   // No answer yet, because the phone was locked or Gemini was busy: once more, if there is something only Gemini can read
   useEffect(() => {
     const yesterday = addDays(clock.date, -1)
-    const y = data.days[yesterday]
-    if (!ready || !settled || !canAsk || asked.current === yesterday || !y?.confirmed || !(y.note || data.days[clock.date]?.sleep) || y.next) return
+    const [y, t] = [data.days[yesterday], data.days[clock.date]]
+    if (!ready || !settled || !canAsk || asked.current === yesterday || !y?.confirmed || !(y.note || t?.sleep || t?.note) || y.next) return
     asked.current = yesterday
-    setTipAfter(yesterday)
+    setTipAfter({ date: yesterday })
   }, [ready, settled, canAsk, data, clock])
 
   // Waits for the latest from your other device, so an older copy never answers for it
@@ -168,10 +177,12 @@ export default function App() {
         </div>
       </header>
       <main className="wrap" tabIndex={-1}>
-        {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} onSlept={() => {
-          asked.current = addDays(clock.date, -1)
-          setTipAfter(asked.current)
-        }} />}
+        {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} coach={{ canAsk, reading, onNews: (date, told) => {
+          // While today is open its own tip is rewritten; the feedback of a closed day is for the day after
+          const after = date === clock.date && !(told && data.days[date]?.confirmed) ? addDays(date, -1) : date
+          asked.current = after
+          setTipAfter({ date: after, told })
+        } }} />}
         {view.name === 'week' && <WeekScreen date={view.date} clock={clock} />}
         {view.name === 'plan' && <PlanScreen date={view.date} clock={clock} />}
       </main>
@@ -184,7 +195,7 @@ export default function App() {
           onSave={(v) => {
             change((d) => closeDay(d, closing, closeMarks(d, closing, clock, v)), 'Day closed')
             asked.current = closing
-            setTipAfter(closing)
+            setTipAfter({ date: closing })
             setClosing(null)
           }}
         />

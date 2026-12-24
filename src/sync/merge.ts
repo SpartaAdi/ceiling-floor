@@ -44,14 +44,15 @@ const markOf = (d: Marks | undefined, key: string) => {
 }
 
 /**
- * Besides its ticks, a day has a plan (its blocks) and a state (closed, day off, your verdict,
- * what happened). Last night's sleep and the tip for the next day come at other times, so they merge alone.
+ * Besides its ticks, a day has a plan (its blocks) and a state (closed, day off, your verdict).
+ * Last night's sleep, your feedback and the tip for the next day come at other times, so they merge alone.
  */
-const PARTS = ['plan', 'state', 'sleep', 'next'] as const
+const ALONE = ['sleep', 'note', 'next'] as const
+const PARTS = ['plan', 'state', ...ALONE] as const
 type Part = (typeof PARTS)[number]
 const PLAN = ['blocks', 'template', 'custom']
 const NEITHER = ['statuses', 'minutes', 'habits', 'updatedAt', 'edits']
-const partFor = (field: string): Part => (PLAN.includes(field) ? 'plan' : field === 'sleep' || field === 'next' ? field : 'state')
+const partFor = (field: string): Part => (PLAN.includes(field) ? 'plan' : ALONE.find((k) => k === field) ?? 'state')
 const fieldsOf = (d: DayLog, part: Part) => Object.entries(d).filter(([k]) => !NEITHER.includes(k) && partFor(k) === part)
 const partOf = (d: DayLog, part: Part) => stableStringify(Object.fromEntries(fieldsOf(d, part).filter(([k]) => k !== 'date' && k !== 'draft')))
 

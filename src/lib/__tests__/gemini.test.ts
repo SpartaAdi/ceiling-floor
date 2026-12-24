@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { askGemini, URL_INTERACTIONS } from '../../../supabase/functions/_shared/gemini.ts'
 import { checkTip } from '../../../supabase/functions/_shared/coach.ts'
 import { addDays } from '../../../supabase/functions/_shared/rules.ts'
-import { setDayOff } from '../dayLogic'
+import { editDayBlock, setDayOff, setMinutes, setNextTip, setNote } from '../dayLogic'
 import { fresh, idOf, logDay, MON } from './helpers'
 
 const state = () => {
@@ -94,6 +94,45 @@ describe('asking Gemini', () => {
       expect(q.body.system_instruction).toMatch(/say "probably"/)
     }
   })
+  it('sees what ran over, was cut short or was moved, and what usually happens to each block', async () => {
+    const d = state()
+    const thu = addDays(MON, 3)
+    const block = (title: string) => d.days[thu].blocks.find((b) => b.title === title)!
+    setMinutes(d, thu, block('Office').id, 420)
+    setMinutes(d, thu, block('Yoga & Mind').id, 30)
+    editDayBlock(d, thu, { ...block('Reading'), start: '22:30', end: '23:00' })
+    const s = server(answer({ text: 'x' }))
+    await askGemini({ kind: 'tip', state: d, clock: { date: thu, minutes: 1439 }, key: 'k', model: 'm', fetch: s.fetch })
+    const facts = JSON.parse(s.asked[0].body.input as string)
+    expect(facts.days.at(-1).changed).toEqual(['Yoga & Mind 05:15-06:15: only 30m of 1h', 'Office 11:00-17:00: ran 1h over', 'Reading moved from 21:30-22:00 to 22:30-23:00'])
+    expect(facts.days[0]).not.toHaveProperty('changed')
+    expect(facts.routine.find((b: { title: string }) => b.title === 'Gym')).toMatchObject({ start: '06:30', end: '08:30', days: 4, done: 0, missedBecause: { late: 1 } })
+  })
+  it('hears your feedback about today, at the time you give it, and plans only what is still ahead', async () => {
+    const d = state()
+    const [thu, fri] = [3, 4].map((n) => addDays(MON, n))
+    delete d.days[fri]
+    setNextTip(d, thu, 'The tip that is on the page right now.')
+    setNote(d, fri, 'Boss called at 7, no energy left')
+    setMinutes(d, fri, d.templates.weekday.find((b) => b.title === 'Gym')!.id, null)
+    setMinutes(d, fri, d.templates.weekday.find((b) => b.title === 'Bunny Time')!.id, 90)
+    const s = server(answer({ text: 'x' }))
+    await askGemini({ kind: 'tip', state: d, clock: { date: thu, minutes: 1439 }, now: 1000, key: 'k', model: 'm', fetch: s.fetch })
+    const facts = JSON.parse(s.asked[0].body.input as string)
+    expect(facts.today).toEqual({ now: '16:40', feedback: 'Boss called at 7, no energy left', done: ['Bunny Time'], missed: ['Gym'] })
+    expect(facts.planThatDay).toEqual(['11:00-17:00 Office', '17:00-18:00 Cardio & Dinner', '19:30-21:00 Evening Sitting', '21:00-21:30 Night Care', '21:30-22:00 Reading'])
+    expect(facts.alreadySaid[0]).toBe('The tip that is on the page right now.')
+  })
+  it('is told to go deeper than what everybody knows, and to ask when it cannot see the cause', async () => {
+    const s = server(answer({ text: 'x' }))
+    await askGemini({ kind: 'tip', state: state(), clock, key: 'k', model: 'm', fetch: s.fetch })
+    const told = s.asked[0].body.system_instruction as string
+    expect(told).toMatch(/Never give advice that fits anybody/)
+    expect(told).toMatch(/earliest link/)
+    expect(told).toMatch(/today\.feedback/)
+    expect(told).toMatch(/one precise question/)
+    expect(told).not.toMatch(/ending tonight on time/)
+  })
   it('asks once more when a routine breaks the rules, and gives up after that', async () => {
     const d = state()
     const bad = { ...same(d), bed: '23:59' } // five hours of sleep
@@ -132,5 +171,6 @@ describe('asking Gemini', () => {
 
 it('a tip from Gemini is one or two plain sentences, or nothing', () => {
   expect(checkTip({ text: '  Gym slipped — start with ten minutes at 6:30 am.\n' })).toBe('Gym slipped, start with ten minutes at 6:30 am.')
+  expect(checkTip({ text: 'Office ran an hour over on three days, and each time Deep Block paid for it. '.repeat(4) })).not.toBeNull() // room to think
   for (const x of [null, {}, { text: '' }, { text: 'Go.' }, { text: 'x '.repeat(200) }, { text: 5 }]) expect(checkTip(x)).toBeNull()
 })

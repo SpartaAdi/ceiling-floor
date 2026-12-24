@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAnswer, checkRoutine, coachFacts, reviewOf, sleepMinutes, suggestRoutine, tipFor, usualSleep, withRoutineLog } from '../../../supabase/functions/_shared/coach.ts'
+import { applyAnswer, checkRoutine, coachFacts, feedbackQuestion, reviewOf, sleepMinutes, suggestRoutine, tipFor, usualSleep, withRoutineLog } from '../../../supabase/functions/_shared/coach.ts'
 import { addDays, dayTypeOf, endMin, startMin } from '../../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../../types'
 import { editDayBlock, removeDayBlock, setDayOff } from '../dayLogic'
@@ -402,5 +402,32 @@ describe('the routine as it was', () => {
     const again = structuredClone(d.templates.weekday)
     again[0].start = '05:10'
     expect(withRoutineLog(s, d.templates.weekday, again, MON).routineLog!.map((e) => e.blocks[0][1])).toEqual(['05:00', '05:10'])
+  })
+})
+
+describe('the question above your feedback', () => {
+  const usual = 'What happened, what got in the way, what helped?'
+  it('asks about what went differently, the cause first', () => {
+    const d = fresh()
+    expect(feedbackQuestion(d, MON)).toBe(usual)
+    logDay(d, MON)
+    expect(feedbackQuestion(d, MON)).toBe(usual)
+    logDay(d, MON, { Gym: 0 })
+    expect(feedbackQuestion(d, MON)).toBe('Why did Gym not happen?')
+    logDay(d, MON, { Gym: 0, Reading: 0 })
+    expect(feedbackQuestion(d, MON)).toBe('Why did Gym and Reading not happen?')
+    logDay(d, MON, { Gym: 0, Reading: 0, 'Bunny Time': 0, 'Night Care': 0 })
+    expect(feedbackQuestion(d, MON)).toBe('Why did Gym, Bunny Time and 2 more not happen?')
+    logDay(d, MON, { Gym: 0, Office: 420 })
+    expect(feedbackQuestion(d, MON)).toBe('What made Office run 1h over? Why did Gym not happen?')
+    d.days[MON].sleep = { bed: '00:30', wake: '07:00' }
+    expect(feedbackQuestion(d, MON)).toBe('What kept you up until 12:30 am? What made Office run 1h over?')
+    d.days[MON].sleep = { bed: '22:20', wake: '05:00' }
+    expect(feedbackQuestion(d, MON)).toBe('What made Office run 1h over? Why did Gym not happen?')
+  })
+  it('follows the marks you are about to save', () => {
+    const d = fresh()
+    const id = (title: string) => d.templates.weekday.find((b) => b.title === title)!.id
+    expect(feedbackQuestion(d, MON, { [id('Office')]: 390, [id('Reading')]: 0 })).toBe('What made Office run 30m over? Why did Reading not happen?')
   })
 })

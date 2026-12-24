@@ -16,6 +16,8 @@ export interface Ask {
   kind: 'routine' | 'tip'
   state: RState
   clock: Clock
+  /** Minutes into the day the tip is for, when it is asked for during that day */
+  now?: number
   key: string
   model: string
   /** Asked every second time while the first one is busy */
@@ -31,18 +33,22 @@ const CAUSES = `Reading sleep: a night belongs to the evening it began. A "bed" 
 Finding a cause: A cause always comes before its effect. Never explain a missed block with a night or a note that came after it. Effects can last: a trip, a hard day or short nights can still be felt two or more days later, so read all notes and nights, also of days "not counted", before you decide.
 When a note, a reason or a night shows the cause, say it. When you connect things yourself, say "probably". When nothing points to a cause, do not make one up.`
 
-const TIP = `You coach one person on keeping their day routine. The input is JSON with their last closed days.
-Write one tip for the day "tipIsFor". They read it that morning, so "yesterday" is the last closed day and "today" is tipIsFor.
-Think like a good coach: honest, warm, on their side, and after one small step that makes today better than yesterday.
-First say in a few words what went wrong on the last closed day and why, using their note and reasons. If the same mistake shows up on several days, name it and how often. If nothing went wrong, say what they did well.
-"nightBefore" is the sleep just before that day. "lastNight" is the sleep between yesterday and today: it came after every day in "days", so it explains today only. "blocksBeforeWaking" are today's blocks they slept through. If there are any, that matters more than what was missed yesterday: say how late they went to bed and what it cost today, and make the one thing about ending tonight on time, at "plannedBed".
+const TIP = `You are the personal coach of one person who wants to keep their day routine. The input is JSON about their days. Write one tip for "tipIsFor", which is "today" for them; "yesterday" is the day before it.
+They know the basics. Never give advice that fits anybody, such as going to bed on time, ending or starting on time, trying harder, staying focused, protecting a block or setting an alarm. If your tip would also help a stranger, think again.
+Work in this order, without showing it:
+1. Their own words come first: "today.feedback", which they have just written, then "note" of the latest days. What happened, what are they going through, and what does it do to the rest of today and to tomorrow?
+2. Follow the chain. "changed" shows what was moved, ran over or was cut short, "missed" what fell out. Usually something ran over or came up, it pushed out a later block, that made the evening late, and that cost the next morning. A missed block or a late night is the end of a chain, not its start.
+3. Check it against "routine": how often each block is done, how long it really takes, why it is missed. A block that fails most days is planned wrong, so change the plan, not the person.
+4. Choose the earliest link they can still change today, and say exactly how: which block to end, shorten, swap, move or drop, at what time, and what that makes room for. Work often decides the evening: when it ran over, say what to finish or hand over, and by when.
+Say first what you understood, in a few words of your own, so that they feel heard. If they are ill, sad or worn out, make the day smaller, never harder. If the last days went well, name what made it work and build on it.
+If there is no feedback, note or reason and you cannot see the cause, do not fill the gap with a general tip. Name the most telling thing you do see, then ask one precise question about it that they can answer under "Your feedback" on the same page.
+"nightBefore" is the sleep just before that day. "lastNight" is the sleep between yesterday and today: it came after every day in "days", so it explains today only. "blocksBeforeWaking" are today's blocks they slept through. A late night is a sign: look for what in that evening led to it.
 ${CAUSES}
-Then give one concrete thing to do today so that it does not happen again, naming a block and its time from planThatDay.
-Do not repeat or rephrase anything in alreadySaid. Use only facts from the input.
-At most two short sentences and 200 characters. ${VOICE}`
+"today.now" is the time they read this; without it they read it in the morning. Use only blocks and times from planThatDay for what to do. Do not repeat or rephrase anything in alreadySaid, and take no facts from it, because it can be wrong. Use only facts from the input.
+At most three short sentences and 320 characters. ${VOICE}`
 
 const ROUTINE = `You improve one person's weekday routine so that they can keep it. The input is JSON.
-"routine" has each block with how often it was done, its usual start and length, and why it was missed. "days" has their notes; "nightBefore" is the sleep just before that day. "answers" is what they said about earlier suggestions: always obey it. "draft" is what simple rules suggest: improve on it with what the notes and answers tell you.
+"routine" has each block with how often it was done, its usual start and length, and why it was missed. "days" has their notes and what was "changed" that day: moved, ran over, cut short; "nightBefore" is the sleep just before that day. "answers" is what they said about earlier suggestions: always obey it. "draft" is what simple rules suggest: improve on it with what the notes and answers tell you.
 Return the whole routine, every block in order of time, with these rules:
 - Keep the id, title and area of a block that stays. Use an empty id only for a new block, and only when a note or answer asks for one.
 - Change as little as you can: at most six blocks. Leave every other block exactly as it is. If the routine works, return it unchanged.
@@ -73,8 +79,8 @@ function read(answer: unknown): unknown {
 }
 
 /** Null = no usable answer. Throws when Gemini cannot be reached; the message never holds the key. */
-export async function askGemini({ kind, state, clock, key, model, spare = model, fetch = globalThis.fetch, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }: Ask): Promise<unknown> {
-  const facts = JSON.stringify(coachFacts(state, clock, kind))
+export async function askGemini({ kind, state, clock, now, key, model, spare = model, fetch = globalThis.fetch, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }: Ask): Promise<unknown> {
+  const facts = JSON.stringify(coachFacts(state, clock, kind, now))
   const until = Date.now() + PATIENCE_MS
   const once = async (input: string, tried = 0): Promise<unknown> => {
     const r = await fetch(URL_INTERACTIONS, {

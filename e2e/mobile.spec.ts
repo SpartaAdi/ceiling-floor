@@ -59,11 +59,31 @@ test('what to do now is the first thing on the screen, and a long date never pus
   const room = (await h1(page).boundingBox())!
   expect(card.y).toBeLessThan(room.y)
   await expect(nowCard(page).getByRole('button', { name: 'Done', exact: true })).toBeInViewport()
-  await expect(page.getByRole('heading', { name: 'Today' })).toBeInViewport() // the list starts on the first screen
+  // Then the tip, one line for your feedback and the balance, all clear of the tabs
+  const tabs = (await page.getByRole('navigation', { name: 'Views' }).boundingBox())!
+  const box = (await page.getByRole('region', { name: 'Your feedback' }).boundingBox())!
+  expect(box.y + box.height).toBeLessThan(room.y)
+  expect(room.y + room.height).toBeLessThan(tabs.y)
   await page.goto(`/#/day/${day(5)}`)
   await expect(page.getByRole('heading', { name: 'Wednesday 23 December' })).toBeVisible()
   const more = (await page.getByRole('button', { name: 'More', exact: true }).boundingBox())!
   expect(more.x + more.width).toBeLessThanOrEqual(393)
+})
+
+test('feedback on a phone: one line that opens up, asks, and stays clear of the tabs', async ({ page }) => {
+  const errors = await open(page)
+  const region = page.getByRole('region', { name: 'Your feedback' })
+  const box = region.getByRole('textbox', { name: 'Your feedback' })
+  await expect(box).toBeInViewport({ ratio: 1 })
+  expect((await region.boundingBox())!.height).toBeLessThan(52)
+  await box.tap()
+  await expect(region.getByText('What happened, what got in the way, what helped?')).toBeVisible()
+  await box.fill('Office ran over')
+  await region.getByRole('button', { name: 'Save' }).tap()
+  await expect(page.getByText('Feedback saved')).toBeVisible()
+  expect((await saved(page)).days[TODAY].note).toBe('Office ran over')
+  await noSideScroll(page)
+  expect(errors).toEqual([])
 })
 
 test('closing the day on a phone from the notification', async ({ page }) => {

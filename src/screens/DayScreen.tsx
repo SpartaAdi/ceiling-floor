@@ -14,7 +14,7 @@ import { useStore } from '../store/AppStore'
 import { BlockDialog } from '../components/BlockDialog'
 import { BlockRow } from '../components/BlockRow'
 import { ClashBar } from '../components/ClashBar'
-import { LastNight, Tip } from '../components/Coach'
+import { Feedback, LastNight, Tip } from '../components/Coach'
 import { CopyDay } from '../components/CopyDay'
 import { DayLine, type Moved } from '../components/DayLine'
 import { NowCard } from '../components/NowCard'
@@ -23,7 +23,10 @@ import { Menu, Sheet } from '../components/ui'
 
 export type DayDialog = { kind: 'block'; id?: string; at?: Span } | { kind: 'copy' } | { kind: 'verdict' } | null
 
-export function DayScreen({ date, clock, dialog, setDialog, onCloseDay, onSlept }: { date: string; clock: Clock; dialog: DayDialog; setDialog: (d: DayDialog) => void; onCloseDay: (date: string) => void; onSlept: () => void }) {
+/** `onNews`: you added last night, or wrote feedback (`told`) */
+export interface CoachLink { canAsk: boolean; reading: boolean; onNews: (date: string, told: boolean) => void }
+
+export function DayScreen({ date, clock, dialog, setDialog, onCloseDay, coach }: { date: string; clock: Clock; dialog: DayDialog; setDialog: (d: DayDialog) => void; onCloseDay: (date: string) => void; coach: CoachLink }) {
   const { data, change, notify } = useStore()
   const asLine = useMouse()
   // A block being slid on the timeline: counted already, saved when you let go
@@ -125,7 +128,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay, onSlept 
   return (
     <div className="two day">
       {sliding?.away && <Follow data={data} title={title} balance={e.balance} />}
-      {(forgotten || card) && (
+      {e.phase !== 'future' && (
         <div className="first">
           {forgotten && (
             <div className="late">
@@ -136,9 +139,19 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay, onSlept 
           {card && <NowCard card={card} clock={clock} onCloseDay={() => onCloseDay(date)} />}
           {wantsSleep && <LastNight clock={clock} onDone={() => {
             setAskSleep(false)
-            onSlept()
+            coach.onNews(date, false)
           }} />}
-          {live && <Tip data={data} date={date} />}
+          {live && <Tip data={data} date={date} reading={coach.reading} />}
+          <Feedback
+            key={String(e.closed)}
+            date={date}
+            open={live && !e.off}
+            toCoach={coach.canAsk && data.settings.coach?.tips !== false && !e.off && date >= yesterday}
+            onSend={() => {
+              coach.onNews(date, true)
+              notify(isToday && e.closed ? 'Sent. Tomorrow’s tip is built on it' : 'Sent. A new tip takes up to a minute')
+            }}
+          />
           {live && reviewOf(data, clock).state === 'due' && (
             <div className="late">
               <span>Your routine review is ready</span>
@@ -287,7 +300,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay, onSlept 
         )}
         {markable && blocks.length > 0 &&
           (e.closed ? (
-            <p className="hint">{day?.note ? `“${day.note}” ` : 'Day closed '}<button type="button" className="link" onClick={() => onCloseDay(date)}>Change it</button></p>
+            <p className="hint">Day closed <button type="button" className="link" onClick={() => onCloseDay(date)}>Change it</button></p>
           ) : (
             <>
               {card?.kind !== 'close' && (

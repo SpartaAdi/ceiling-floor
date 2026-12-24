@@ -102,7 +102,7 @@ export function createCloud(url: string, anonKey: string) {
       if (error) throw error
     },
     /** The coach's answer as Gemini gave it. Check it before use. */
-    async coach(body: { kind: 'routine' | 'tip'; date: string; minutes: number }) {
+    async coach(body: { kind: 'routine' | 'tip'; date: string; minutes: number; now?: number }) {
       const { data, error } = await client.functions.invoke('coach', { body })
       if (error) throw error
       return data as unknown

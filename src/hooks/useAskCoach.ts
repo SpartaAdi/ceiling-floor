@@ -11,9 +11,9 @@ export function useAskCoach() {
   const { user, cloud, syncNow } = useSync()
   const canAsk = !!user && !!cloud && data.settings.coach?.ai !== false
   const ask = useCallback(
-    async (kind: 'routine' | 'tip', clock: Clock): Promise<unknown> => {
+    async (kind: 'routine' | 'tip', clock: Clock, now?: number): Promise<unknown> => {
       if (!cloud) return null
-      const answer = syncNow().then(() => cloud.coach({ kind, date: clock.date, minutes: clock.minutes }))
+      const answer = syncNow().then(() => cloud.coach({ kind, date: clock.date, minutes: clock.minutes, now }))
       const tooLong = new Promise<null>((r) => window.setTimeout(() => r(null), PATIENCE_MS))
       return Promise.race([answer, tooLong]).catch(() => null)
     },

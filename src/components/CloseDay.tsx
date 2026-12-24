@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react'
 import type { AppData, Block, Reason } from '../types'
-import { REASONS } from '../../supabase/functions/_shared/coach.ts'
+import { feedbackQuestion, REASONS } from '../../supabase/functions/_shared/coach.ts'
 import { areaOf, blockLen, blocksOf, evaluate, habitState, rangesOn, startMin, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { closeDay, closeMarks, MAX_EXTRA, type Touched } from '../lib/dayLogic'
 import { balanceText, clockLabel, dayTitle, dur, longDate, RESULT_TEXT } from '../lib/format'
 import { useSync } from '../sync/SyncProvider'
+import { NOTE_MAX } from './Coach'
 import { Cause } from './Room'
 import { Sheet, Stepper } from './ui'
+
+/** Time outside your areas gets its own row from this length on: work that runs over takes the evening with it */
+const LONG = 90
 
 /** The main way to log: everything starts as done, you change only the exceptions. */
 export function CloseDay({ data, date, clock, onSave, onClose }: {
@@ -30,7 +34,8 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
   }, [data, date, clock, minutes, ticked])
 
   const ranges = rangesOn(data.settings, date)
-  const isRest = (b: Block) => !ranges[areaOf(data.settings, b.category, date) ?? '']
+  const isRest = (b: Block) => blockLen(b) < LONG && !ranges[areaOf(data.settings, b.category, date) ?? '']
+  const nameOf = (b: Block) => (blocks.some((x) => x !== b && x.title === b.title) ? `${b.title}, ${clockLabel(b.start)}` : b.title)
   const rest = blocks.filter(isRest)
   const restOn = rest.every((b) => minutes[b.id] > 0)
   const set = (minutes: Record<string, number>) => setTouched((v) => ({ ...v, minutes: { ...v.minutes, ...minutes } }))
@@ -49,16 +54,16 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
           const len = blockLen(b)
           return (
             <div key={b.id} className={`check ${m ? 'on' : 'off'}`}>
-              <button type="button" className="text" aria-label={b.title} aria-pressed={m > 0} onClick={() => set({ [b.id]: m ? 0 : len })}>
+              <button type="button" className="text" aria-label={nameOf(b)} aria-pressed={m > 0} onClick={() => set({ [b.id]: m ? 0 : len })}>
                 <i aria-hidden className="ring">{m ? '✓' : ''}</i>
                 <span>
                   <b>{b.title}</b>
                   <small>{!m ? 'Missed' : m === len ? clockLabel(b.start) : `planned ${dur(len)}`}</small>
                 </span>
               </button>
-              {m > 0 && <Stepper label={[`Less ${b.title}`, `More ${b.title}`]} value={dur(m)} less={m <= 15} more={m >= len + MAX_EXTRA} onLess={() => set({ [b.id]: Math.max(15, m - 15) })} onMore={() => set({ [b.id]: Math.min(len + MAX_EXTRA, m + 15) })} />}
+              {m > 0 && <Stepper label={[`Less ${nameOf(b)}`, `More ${nameOf(b)}`]} value={dur(m)} less={m <= 15} more={m >= len + MAX_EXTRA} onLess={() => set({ [b.id]: Math.max(15, m - 15) })} onMore={() => set({ [b.id]: Math.min(len + MAX_EXTRA, m + 15) })} />}
               {!m && (
-                <select aria-label={`Why ${b.title}`} value={why?.[b.id] ?? ''} onChange={(x) => setTouched((v) => ({ ...v, why: { ...v.why, [b.id]: (x.target.value || undefined) as Reason | undefined } }))}>
+                <select aria-label={`Why ${nameOf(b)}`} value={why?.[b.id] ?? ''} onChange={(x) => setTouched((v) => ({ ...v, why: { ...v.why, [b.id]: (x.target.value || undefined) as Reason | undefined } }))}>
                   <option value="">Why?</option>
                   {REASONS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
                 </select>
@@ -84,9 +89,12 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
             ))}
           </div>
         )}
-        <label className="what">
-          What happened {title === 'Today' ? 'today' : 'that day'}?
-          <textarea rows={3} maxLength={1000} placeholder="What got in the way, what helped. Tomorrow’s tip uses it." value={note ?? ''} onChange={(x) => setTouched((v) => ({ ...v, note: x.target.value }))} />
+      </div>
+      <div className="feedback">
+        <label>
+          <b>Your feedback</b>
+          <small>{feedbackQuestion(data, date, minutes)}</small>
+          <textarea rows={2} maxLength={NOTE_MAX} placeholder="Write it as it was. The next tip is built on it." value={note ?? ''} onChange={(x) => setTouched((v) => ({ ...v, note: x.target.value }))} />
         </label>
       </div>
       <div className="actions">

@@ -108,12 +108,18 @@ export function closeDay(d: AppData, date: string, { minutes, habits, why, note 
   const reasons = Object.entries(why ?? {}).filter(([id, r]) => r && day.statuses[id] === 'missed') as [string, Reason][]
   if (reasons.length) day.why = Object.fromEntries(reasons)
   else delete day.why
-  const text = note?.trim().slice(0, 1000)
-  if (text) day.note = text
-  else delete day.note
+  writeNote(day, note)
   day.confirmed = true
   delete day.draft
 }
+
+function writeNote(day: DayLog, note = '') {
+  const text = note.trim().slice(0, 1000)
+  if (text) day.note = text
+  else delete day.note
+}
+/** Your feedback on a day, whether it is closed or not. */
+export const setNote = (d: AppData, date: string, note: string) => writeNote(touchDay(d, date), note)
 
 /** Uses chosen blocks of another day. Blocks already marked here stay; copies that would overlap them are skipped. */
 export function copyBlocks(d: AppData, from: string, to: string, ids: string[]): number {

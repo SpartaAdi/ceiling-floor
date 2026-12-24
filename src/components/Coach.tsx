@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
-import { sleepMinutes, tipFor, usualSleep } from '../../supabase/functions/_shared/coach.ts'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { feedbackQuestion, sleepMinutes, tipFor, usualSleep } from '../../supabase/functions/_shared/coach.ts'
 import { addDays, blocksOf, endMin, startMin, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import type { AppData, Block } from '../types'
-import { hhmm, setSleep } from '../lib/dayLogic'
+import { hhmm, setNote, setSleep } from '../lib/dayLogic'
 import { dur } from '../lib/format'
 import { toMin } from '../lib/time'
 import { useStore } from '../store/AppStore'
@@ -50,12 +50,63 @@ export function LastNight({ clock, onDone }: { clock: Clock; onDone: () => void 
   )
 }
 
-export function Tip({ data, date }: { data: AppData; date: string }) {
+export function Tip({ data, date, reading }: { data: AppData; date: string; reading: boolean }) {
   const tip = useMemo(() => tipFor(data, date), [data, date])
   return tip && (
     <section className="tip" aria-label="Tip for today">
-      <small>Tip for today</small>
+      <small aria-live="polite">{reading ? 'Your coach is reading your feedback' : 'Tip for today'}</small>
       <p>{tip.text}</p>
+    </section>
+  )
+}
+
+export const NOTE_MAX = 1000
+
+/** Your own words about a day, on the page itself. Kept when you leave the box; the coach reads it when you send it. */
+export function Feedback({ date, open, toCoach, onSend }: { date: string; open: boolean; toCoach: boolean; onSend: () => void }) {
+  const { data, changeQuietly, notify } = useStore()
+  const saved = data.days[date]?.note ?? ''
+  const [draft, setDraft] = useState<string>()
+  const [unsent, setUnsent] = useState(false)
+  const text = draft ?? saved
+  const keep = useRef(() => {})
+  keep.current = () => {
+    if (draft === undefined) return
+    if (draft.trim() !== saved) changeQuietly((d) => setNote(d, date, draft))
+    setDraft(undefined)
+  }
+  useEffect(() => () => keep.current(), []) // the page closed under it
+  return (
+    <section className="feedback" aria-label="Your feedback">
+      <label>
+        <b>Your feedback</b>
+        <small>{feedbackQuestion(data, date)}</small>
+        <textarea
+          rows={2}
+          maxLength={NOTE_MAX}
+          placeholder={`${toCoach ? 'Tell your coach' : 'Write down'} how it ${open ? 'is going' : 'went'}`}
+          value={text}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setUnsent(true)
+          }}
+          onBlur={() => keep.current()}
+        />
+      </label>
+      {unsent && text.trim() && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            keep.current()
+            setUnsent(false)
+            if (toCoach) onSend()
+            else notify('Feedback saved')
+          }}
+        >
+          {toCoach ? 'Send to your coach' : 'Save'}
+        </button>
+      )}
     </section>
   )
 }

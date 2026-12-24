@@ -97,11 +97,11 @@ test('the balance stays in sight while you slide a block far down the page', asy
   // Today the panel itself stays in sight
   await page.getByRole('link', { name: /Friday 18/ }).click()
   await page.evaluate(() => scrollTo(0, 0))
-  const b = (await row(page, 'Evening Sitting').boundingBox())!
-  await page.mouse.move(b.x + 120, b.y + 40)
+  const b = (await row(page, 'Bunny Time').boundingBox())!
+  await page.mouse.move(b.x + 120, b.y + 15)
   await page.mouse.down()
-  await page.mouse.move(b.x + 120, b.y + 70, { steps: 3 })
-  await expect(row(page, 'Evening Sitting')).toContainText('8:00 to 9:30 pm')
+  await page.mouse.move(b.x + 120, b.y + 45, { steps: 3 })
+  await expect(row(page, 'Bunny Time')).toContainText('7:30 to 8:00 pm')
   await expect(h1(page)).toBeInViewport()
   await expect(note).toHaveCount(0)
   await page.mouse.up()

@@ -123,6 +123,13 @@ main:focus { outline: 0; }
 .night input.time { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
 .tip { padding-left: 14px; border-left: 3px solid var(--edge); }
 .tip small { display: block; font-size: 14px; color: var(--soft); }
+.feedback { display: grid; gap: 10px; justify-items: start; }
+.feedback label { width: 100%; }
+.feedback b { display: block; font-weight: 600; color: var(--ink); }
+.feedback small { display: block; font-size: 14px; color: var(--soft); }
+.feedback textarea { display: block; width: 100%; height: auto; max-height: 40vh; margin-top: 6px; padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.4; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--bg); color: var(--ink); resize: vertical; field-sizing: content; }
+.wide > .feedback { padding-block: 12px; border-top: 1px solid var(--line); }
+.wide > .feedback textarea { max-height: 22vh; }
 
 /* The routine review */
 .due { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 24px; padding: 16px 20px; border-radius: 20px; background: var(--fill); }
@@ -441,6 +448,12 @@ dialog .choice label, .choice label { margin: 0; position: relative; font-size: 
   .day > .first, .day > .left, .day > .timeline { grid-area: auto; }
   .left { display: contents; }
   .now-card { flex-wrap: wrap; gap: 14px; padding: 16px 18px 18px; }
+  /* One line until you tap it, so your blocks still start on the first screen */
+  .first .feedback label { position: relative; display: flex; flex-direction: column; }
+  .first .feedback b { position: absolute; clip-path: inset(50%); }
+  .first .feedback textarea { order: -1; margin: 0; }
+  .first .feedback small { padding-top: 6px; }
+  .first .feedback:not(:focus-within, :has(button)) small { display: none; }
   .now-card > div:first-child { flex-basis: 100%; }
   .now-card .actions { width: 100%; }
   .now-card .actions > * { flex: 1; }

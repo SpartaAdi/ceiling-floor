@@ -5,7 +5,7 @@ const CHECK_MS = 3_600_000
 
 /**
  * Moves the open app to a new version by itself: when you look away or come back,
- * or after two quiet minutes. Never while a window is open in it, so no text is lost.
+ * or after two quiet minutes. Never while a window is open in it or you are writing, so no text is lost.
  */
 export function useAutoUpdate() {
   useEffect(() => {
@@ -15,7 +15,7 @@ export function useAutoUpdate() {
     let fresh = false
     let touched = Date.now()
     const load = () => {
-      if (!fresh || document.querySelector('dialog[open]')) return
+      if (!fresh || document.querySelector('dialog[open], textarea:focus')) return
       fresh = false
       window.location.reload()
     }

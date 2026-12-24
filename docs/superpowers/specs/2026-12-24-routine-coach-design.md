@@ -39,3 +39,11 @@ Rules only: cannot read a note. Gemini only: can invent numbers, overlaps and to
 
 ## Left out
 Weekend routine reviews (too few weekend days in 15), charts of sleep, a chat window.
+
+## Added after the first day of use
+- **Your feedback** has its own box on the day page, under the tip: one line on the phone. It is kept when you leave it. "Send to your coach" rewrites today's tip while the day is open; on a closed day it is for the next tip. Days that do not count have it too.
+- **Close the day** keeps the same box in view, with a question about what went differently: a late night, the block that ran over most, the missed ones.
+- Time outside the areas of 90 minutes or more (Office) has its own row there, so it can run over.
+- **Gemini also sees** what was moved, ran over or was cut short each day, how often and how long each block really is, what is done so far today, and what is still ahead.
+- **Tips go for the cause:** never advice that fits anybody, always the earliest link that can still be changed. Without any clue it asks one precise question. Up to 320 characters.
+- **Sleep:** a night belongs to the evening it began and is measured against the plan. A cause comes before its effect, but may be days old. Its own guesses say "probably".

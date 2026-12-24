@@ -5,6 +5,7 @@ import { blockId, closed, day, fifteen, open, sample, saved, TODAY } from './fix
 
 const sleep = (page: Page) => page.getByRole('region', { name: 'Last night' })
 const tip = (page: Page) => page.getByRole('region', { name: 'Tip for today' })
+const feedback = (page: Page) => page.getByRole('region', { name: 'Your feedback' }).getByRole('textbox')
 const review = (page: Page) => page.getByRole('dialog', { name: 'Routine review' })
 test('last night is one tap in the morning, filled in with the usual times', async ({ page }) => {
   const d = sample()
@@ -34,12 +35,18 @@ test('a missed block takes a reason, the day takes a note, and tomorrow’s tip 
   await expect(dlg.getByLabel('Why Gym')).toBeHidden() // only for what you missed
   await dlg.getByRole('button', { name: 'Gym', exact: true }).click()
   await dlg.getByLabel('Why Gym').selectOption('Too tired')
-  await dlg.getByLabel('What happened today?').fill('Late call the night before')
-  await expect(dlg.getByLabel('What happened today?')).toHaveJSProperty('tagName', 'TEXTAREA') // room for the whole story
+  // Always in view, below the list, and it asks about what you just changed
+  await expect(dlg.getByLabel('Your feedback')).toBeInViewport({ ratio: 1 })
+  await expect(dlg.getByText('Why did Gym not happen?')).toBeVisible()
+  await dlg.getByRole('button', { name: 'More Office' }).click()
+  await dlg.getByRole('button', { name: 'More Office' }).click()
+  await expect(dlg.getByText('What made Office run 30m over? Why did Gym not happen?')).toBeVisible()
+  await dlg.getByLabel('Your feedback').fill('Late call the night before')
+  await expect(dlg.getByLabel('Your feedback')).toHaveJSProperty('tagName', 'TEXTAREA') // room for the whole story
   await dlg.getByRole('button', { name: 'Save the day' }).click()
   const d = await saved(page)
-  expect(d.days[TODAY]).toMatchObject({ note: 'Late call the night before', why: { [blockId(d, TODAY, 'Gym')]: 'tired' } })
-  await expect(page.getByText('Late call the night before')).toBeVisible()
+  expect(d.days[TODAY]).toMatchObject({ note: 'Late call the night before', why: { [blockId(d, TODAY, 'Gym')]: 'tired' }, minutes: { [blockId(d, TODAY, 'Office')]: 390 } })
+  await expect(feedback(page)).toHaveValue('Late call the night before')
   // Opened again, it is still there to change
   await page.getByRole('button', { name: 'Change it' }).click()
   await expect(dlg.getByLabel('Why Gym')).toHaveValue('tired')
@@ -48,6 +55,38 @@ test('a missed block takes a reason, the day takes a note, and tomorrow’s tip 
   await page.clock.setFixedTime(new Date(`${addDays(TODAY, 3)}T07:00:00+05:30`))
   await page.reload()
   await expect(tip(page)).toBeVisible()
+})
+
+test('feedback has its own box on the day: kept when you leave it, and there when you close the day', async ({ page }) => {
+  const errors = await open(page)
+  await expect(feedback(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden() // nothing written yet
+  await feedback(page).fill('Office call ran over, no energy left')
+  await page.getByRole('heading', { level: 1 }).click()
+  await expect.poll(async () => (await saved(page)).days[TODAY]?.note).toBe('Office call ran over, no energy left')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Feedback saved')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden()
+  await page.reload()
+  await expect(feedback(page)).toHaveValue('Office call ran over, no energy left')
+  await page.goto('/?close=today')
+  await expect(page.getByRole('dialog', { name: 'Close the day' }).getByLabel('Your feedback')).toHaveValue('Office call ran over, no energy left')
+  // Another day of the strip, straight from the box: nothing is lost. A future day has nothing to tell yet
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await feedback(page).fill('Office call ran over')
+  await page.evaluate((k) => (location.hash = `#/day/${k}`), day(1))
+  await expect(feedback(page)).toBeHidden()
+  expect((await saved(page)).days[TODAY].note).toBe('Office call ran over')
+  expect(errors).toEqual([])
+})
+
+test('a day that does not count can still tell why', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Day off' }).click()
+  await feedback(page).fill('Travelled all day')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  expect((await saved(page)).days[TODAY]).toMatchObject({ off: 'off', note: 'Travelled all day' })
 })
 
 test('one tip a day, from what went wrong yesterday; it can be switched off', async ({ page }) => {

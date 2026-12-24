@@ -250,7 +250,7 @@ test('Gemini writes tomorrow’s tip from your note, on both devices; the day st
   await mac.goto('/?close=today')
   const close = mac.getByRole('dialog', { name: 'Close the day' })
   await close.getByRole('button', { name: 'Gym', exact: true }).click()
-  await close.getByLabel('What happened today?').fill('Late call')
+  await close.getByLabel('Your feedback').fill('Late call')
   await close.getByRole('button', { name: 'Save the day' }).click()
   await expect.poll(async () => (await saved(mac)).days[TODAY].next?.text).toContain('A late call cost you Gym')
   expect(note).toBe('Late call')
@@ -281,6 +281,37 @@ test('Gemini writes tomorrow’s tip from your note, on both devices; the day st
   expect(errors).toEqual([])
 })
 
+test('feedback during the day rewrites today’s tip; when Gemini is busy it says so and keeps your words', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  const dlg = await signIn(mac, 'Create account')
+  await expect(dlg.getByRole('status')).toContainText('Synced')
+  await dlg.getByRole('button', { name: 'Close', exact: true }).click()
+  await mac.goto('/')
+  const box = mac.getByRole('region', { name: 'Your feedback' }).getByRole('textbox')
+  const tip = mac.getByRole('region', { name: 'Tip for today' })
+  let heard: string | undefined
+  cloud.coach.answer = () => undefined
+  await box.fill('Office runs until nine tonight')
+  await mac.getByRole('button', { name: 'Send to your coach' }).click()
+  await expect(mac.getByText('Gemini is busy and reads it later')).toBeVisible()
+  await expect(box).toHaveValue('Office runs until nine tonight')
+
+  cloud.coach.answer = (_q, state) => {
+    heard = state.days[TODAY]?.note
+    return { text: 'Nine at the office leaves no room for a full Evening Sitting. Do 20 minutes of it at 9:30 pm and drop the rest without guilt.' }
+  }
+  await box.fill('Office runs until nine tonight, big release')
+  await mac.getByRole('button', { name: 'Send to your coach' }).click()
+  await expect(tip).toContainText('Nine at the office leaves no room')
+  await expect(tip).toContainText('Tip for today')
+  expect(heard).toBe('Office runs until nine tonight, big release')
+  expect(cloud.coach.asked.at(-1)).toMatchObject({ kind: 'tip', date: day(-1), now: 1060 })
+  expect((await saved(mac)).days[TODAY].confirmed).toBeUndefined()
+  expect(errors).toEqual([])
+})
+
 test('a tip that did not arrive at night is asked for once more in the morning', async ({ browser }) => {
   const cloud = fakeSupabase()
   const errors: string[] = []
@@ -289,7 +320,7 @@ test('a tip that did not arrive at night is asked for once more in the morning',
   await expect(dlg.getByRole('status')).toContainText('Synced')
   cloud.coach.answer = () => undefined // the phone was locked, or Gemini was busy
   await mac.goto('/?close=today')
-  await mac.getByLabel('What happened today?').fill('Late call')
+  await mac.getByRole('dialog', { name: 'Close the day' }).getByLabel('Your feedback').fill('Late call')
   await mac.getByRole('button', { name: 'Save the day' }).click()
   await expect.poll(() => cloud.coach.asked.length).toBe(1)
   cloud.coach.answer = () => ({ text: 'A late call cost you the evening. Today, end the last call at 6:00 pm.' })

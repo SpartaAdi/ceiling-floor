@@ -7,7 +7,7 @@ test('close the day: everything starts as done, change the exceptions, save once
   const dlg = page.getByRole('dialog', { name: 'Close the day' })
   await expect(dlg.getByRole('heading', { level: 2 })).toHaveText('Productive. Balanced, 80%')
   await expect(dlg.locator('[aria-pressed=false]')).toHaveText(['Besan Scrub', 'Oiling']) // once a week, not due today
-  await expect(dlg.getByText('Morning Reset, Shake & Bath, Breakfast & Leave, Office, Night Care')).toBeVisible() // one line
+  await expect(dlg.getByText('Morning Reset, Shake & Bath, Breakfast & Leave, Night Care')).toBeVisible() // one line; Office is long enough to have its own
   await dlg.getByRole('button', { name: 'Less Bunny Time' }).click()
   await dlg.getByRole('button', { name: 'Less Bunny Time' }).click()
   await expect(dlg.getByRole('heading', { level: 2 })).toHaveText('Productive. Unbalanced by 27%')
