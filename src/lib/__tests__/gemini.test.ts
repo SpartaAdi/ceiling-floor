@@ -53,7 +53,27 @@ describe('asking Gemini', () => {
     const [night, morning] = s.asked.map((q) => JSON.parse(q.body.input as string))
     expect(night.days[0]).toMatchObject({ date: MON, note: 'n'.repeat(900) })
     expect(night).not.toHaveProperty('lastNight')
-    expect(morning.lastNight).toBe('01:10-07:20')
+    expect(morning).toHaveProperty('lastNight')
+  })
+  it('last night belongs to today: it never explains what was missed the day before', async () => {
+    const d = state()
+    const today = addDays(MON, 4)
+    const s = server(answer({ text: 'x' }))
+    delete d.days[today]
+    d.days[addDays(MON, 3)].sleep = { bed: '23:00', wake: '05:30' }
+    d.days[today] = { date: today, blocks: [], statuses: {}, habits: {}, updatedAt: 1, sleep: { bed: '01:30', wake: '09:00' } }
+    await askGemini({ kind: 'tip', state: d, clock: { date: addDays(MON, 3), minutes: 1439 }, key: 'k', model: 'm', fetch: s.fetch })
+    const facts = JSON.parse(s.asked[0].body.input as string)
+    // Gym at 6:15 was over before getting up at 9: lost today, and no longer something to ask for
+    expect(facts.lastNight).toMatchObject({ betweenDays: [addDays(MON, 3), today], bed: '01:30', wake: '09:00' })
+    expect(facts.lastNight.blocksBeforeWaking).toContain('Gym')
+    expect(facts.planThatDay.join()).not.toContain('Gym')
+    expect(facts.planThatDay.join()).toContain('Reading')
+    // Each earlier day carries its own night, and an unknown one stays unknown
+    expect(facts.days[3].nightBefore).toBe('23:00-05:30')
+    expect(facts.days[2]).not.toHaveProperty('nightBefore')
+    expect(s.asked[0].body.system_instruction).toMatch(/lastNight.*never the reason for anything in "days"/)
+    expect(s.asked[0].body.system_instruction).toMatch(/Never guess a reason/)
   })
   it('asks once more when a routine breaks the rules, and gives up after that', async () => {
     const d = state()

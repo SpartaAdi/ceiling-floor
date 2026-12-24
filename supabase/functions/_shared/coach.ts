@@ -385,14 +385,18 @@ export function coachFacts(state: RState, clock: Clock, kind: 'routine' | 'tip')
       const e = evaluate(state, k, clock)
       if (!e.closed || e.off) return []
       const missed = blocksOf(state, k).filter((b) => day.statuses?.[b.id] !== 'completed').map((b) => (day.why?.[b.id] ? `${b.title}: ${reasonText(day.why[b.id])}` : b.title))
-      return [{ date: k, result: e.result, unbalancedBy: e.balance && !e.balance.ok ? e.balance.pct : 0, missed, ...(day.sleep ? { slept: `${day.sleep.bed}-${day.sleep.wake}` } : {}), ...(day.note ? { note: day.note } : {}) }]
+      return [{ date: k, result: e.result, unbalancedBy: e.balance && !e.balance.ok ? e.balance.pct : 0, missed, ...(day.sleep ? { nightBefore: `${day.sleep.bed}-${day.sleep.wake}` } : {}), ...(day.note ? { note: day.note } : {}) }]
     })
   const common = { areas: areas.map((a) => ({ id: a.id, name: a.label, ...(ranges[a.id] ? { floorMinutes: ranges[a.id].floor, ceilingMinutes: ranges[a.id].ceiling } : {}) })), days: notes }
   if (kind === 'tip') {
     const tomorrow = addDays(clock.date, 1)
     const said = Array.from({ length: 10 }, (_, i) => tipFor(state, addDays(clock.date, -i))?.text).filter(Boolean)
     const night = state.days?.[tomorrow]?.sleep
-    return { ...common, tipIsFor: tomorrow, ...(night ? { lastNight: `${night.bed}-${night.wake}` } : {}), planThatDay: sorted(blocksOf(state, tomorrow)).map((b) => `${b.start}-${b.end} ${b.title}`), alreadySaid: said }
+    const plan = sorted(blocksOf(state, tomorrow))
+    // This night came after every day above: it explains what is lost today, never what was missed before it
+    const asleep = plan.filter((b) => night && startMin(b) < minOf(night.wake))
+    const lastNight = night && { betweenDays: [clock.date, tomorrow], ...night, blocksBeforeWaking: asleep.map((b) => b.title) }
+    return { ...common, tipIsFor: tomorrow, ...(lastNight ? { lastNight } : {}), planThatDay: plan.filter((b) => !asleep.includes(b)).map((b) => `${b.start}-${b.end} ${b.title}`), alreadySaid: said }
   }
   const mine = suggestRoutine(state, clock)
   return {
