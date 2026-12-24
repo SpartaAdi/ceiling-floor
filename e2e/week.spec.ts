@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { setMinutes } from '../src/lib/dayLogic.ts'
 import { createDefaultData } from '../src/data/defaults.ts'
-import { blockId, closed, day, h1, noSideScroll, open, sample } from './fixtures.ts'
+import { fifteen, blockId, closed, day, h1, noSideScroll, open, sample } from './fixtures.ts'
 
 function fiveWeeks() {
   const d = sample()
@@ -60,4 +60,17 @@ test('a block you keep skipping gets a suggestion', async ({ page }) => {
   for (const n of [-7, -8, -9, -10, -11, -4, -3, -2]) setMinutes(d, day(n), blockId(d, day(n), 'Reading'), null)
   await open(page, d, '/#/week')
   await expect(page.getByText('You kept Reading 2 of the last 10 times. Move it, shorten it or drop it.')).toBeVisible()
+})
+
+test('every part of where your time went is in the bar and has its mark next to its name', async ({ page }) => {
+  await open(page, fifteen(), '/#/week')
+  const went = page.getByRole('region', { name: 'Where your time went' })
+  const items = went.getByRole('listitem')
+  await expect(items.last()).toContainText('Everything else')
+  const at = await went.evaluate((s) => ({
+    bar: [...s.querySelectorAll('.stack i')].map((i) => getComputedStyle(i).position),
+    marks: [...s.querySelectorAll('li')].map((li) => Math.round(li.querySelector('i')!.getBoundingClientRect().left - li.getBoundingClientRect().left)),
+  }))
+  expect(new Set(at.bar)).toEqual(new Set(['static']))
+  expect(new Set(at.marks)).toEqual(new Set([0]))
 })
