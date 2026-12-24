@@ -25,9 +25,11 @@ On any block of the suggestion: not at this time, too long, too short, leave it 
 
 ## Every day
 - One row from 4 am to 3 pm: slept, woke, filled in with the usual times. One tap. After that the menu takes it.
-- Close the day: a missed block offers six reasons; one free line for what happened. Both optional.
+- Close the day: a missed block offers six reasons; a note for what happened, up to 1,000 characters. Both optional.
 - One tip a day, from yesterday first (what went wrong and what to do today), else from sleep, weak blocks, or how to keep a routine. The same tip does not come back within a week, usually two.
-- The tip or a waiting review can be the morning notification, when nothing more urgent is.
+- A reason given on three of the last seven days is a mistake that keeps coming back: a tip names it, with the fix.
+- The tip or a waiting review can be the morning notification, when nothing more urgent is. Until last night is filled in, every morning notification asks for it.
+- Saving last night asks Gemini for the day's tip again, so it can take a short night into account.
 
 ## Gemini
 Reads the notes and answers, which rules cannot. The key stays on the server. Signed-in people only, 20 requests a day. Sent: block names, times, reasons, notes, sleep. Not sent: name, email. Every answer is checked by the same rules; without a good answer the rules' own version is used, so the app works without Gemini.

@@ -78,6 +78,10 @@ export function reviewOf(state: RState, clock: Clock): Review {
   return ready && days.length >= REVIEW_DAYS ? { state: 'due', why: 'days', ...out } : { state: 'learning', ...out }
 }
 
+/** Tips or reviews are wanted: worth asking for your sleep */
+export const coachOn = (state: RState) => !(coachOf(state).tips === false && coachOf(state).routine === false)
+export const asksSleep = (state: RState, date: string) => coachOn(state) && !state.days?.[date]?.sleep
+
 // ---------- sleep ----------
 export const sleepMinutes = (s: Sleep) => (minOf(s.wake) - minOf(s.bed) + 1440) % 1440
 
@@ -374,7 +378,7 @@ export function coachFacts(state: RState, clock: Clock, kind: 'routine' | 'tip')
   const areas = (state.settings?.lifeAreas ?? []).filter((a) => !a.hidden)
   const ranges = rangesOn(state.settings, clock.date, 'weekday')
   const notes = Object.keys(state.days ?? {})
-    .filter((k) => k <= clock.date && k > addDays(clock.date, kind === 'tip' ? -7 : -REVIEW_DAYS * 2))
+    .filter((k) => k <= clock.date && k > addDays(clock.date, kind === 'tip' ? -14 : -REVIEW_DAYS * 2))
     .sort()
     .flatMap((k) => {
       const day = state.days![k]
@@ -387,7 +391,8 @@ export function coachFacts(state: RState, clock: Clock, kind: 'routine' | 'tip')
   if (kind === 'tip') {
     const tomorrow = addDays(clock.date, 1)
     const said = Array.from({ length: 10 }, (_, i) => tipFor(state, addDays(clock.date, -i))?.text).filter(Boolean)
-    return { ...common, tipIsFor: tomorrow, planThatDay: sorted(blocksOf(state, tomorrow)).map((b) => `${b.start}-${b.end} ${b.title}`), alreadySaid: said }
+    const night = state.days?.[tomorrow]?.sleep
+    return { ...common, tipIsFor: tomorrow, ...(night ? { lastNight: `${night.bed}-${night.wake}` } : {}), planThatDay: sorted(blocksOf(state, tomorrow)).map((b) => `${b.start}-${b.end} ${b.title}`), alreadySaid: said }
   }
   const mine = suggestRoutine(state, clock)
   return {
@@ -493,6 +498,22 @@ function* tips(state: RState, date: string): Generator<Tip> {
     yield { key: 'sleep', text: `You slept ${durText(sleepMinutes(slept))}. Put your energy into ${main.title} at ${at(main)}, and be in bed by ${clockText((1440 + wakeOf(tomorrow.length ? tomorrow : today) - 450) % 1440)}.` }
 
   if (y.result === 'missed' && !y.logged && first) yield { key: 'blank', text: `Nothing was ticked yesterday. Today only has to start: ${first.title} at ${at(first)}, one tick.` }
+  const week = Array.from({ length: 7 }, (_, i) => new Set(Object.values(state.days?.[addDays(date, -1 - i)]?.why ?? {})))
+  const often = REASONS.map(([why]) => ({ why, n: week.filter((d) => d.has(why)).length })).filter((x) => x.n >= 3).sort((a, b) => b.n - a.n)
+  for (const { why, n } of often) {
+    const times = `on ${n} of the last 7 days`
+    yield {
+      key: `often:${why}`,
+      text: {
+        late: `You ran late ${times}. The fix is the block before: end each one ten minutes early today.`,
+        tired: `You were too tired ${times}. The fix is tonight: be in bed half an hour earlier.`,
+        time: `A block was at the wrong time ${times}. Move it once in Plan instead of losing it every day.`,
+        forgot: `You forgot a block ${times}. Look at this page each time a block ends, before anything else.`,
+        distracted: `Distractions won ${times}. Today the phone stays in another room for the first block, then for the next.`,
+        came: `Something came up ${times}. Expect it today too: do your most important block before it can.`,
+      }[why],
+    }
+  }
   if (y.logged && !y.off) {
     const missed = blocksOf(state, yesterday)
       .filter((b) => areaOf(state.settings, b.category, yesterday) && (day?.statuses?.[b.id] === 'missed' || (!day?.statuses?.[b.id] && y.closed)))

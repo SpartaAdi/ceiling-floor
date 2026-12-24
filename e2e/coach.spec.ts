@@ -35,6 +35,7 @@ test('a missed block takes a reason, the day takes a note, and tomorrow’s tip 
   await dlg.getByRole('button', { name: 'Gym', exact: true }).click()
   await dlg.getByLabel('Why Gym').selectOption('Too tired')
   await dlg.getByLabel('What happened today?').fill('Late call the night before')
+  await expect(dlg.getByLabel('What happened today?')).toHaveJSProperty('tagName', 'TEXTAREA') // room for the whole story
   await dlg.getByRole('button', { name: 'Save the day' }).click()
   const d = await saved(page)
   expect(d.days[TODAY]).toMatchObject({ note: 'Late call the night before', why: { [blockId(d, TODAY, 'Gym')]: 'tired' } })

@@ -108,7 +108,7 @@ export function closeDay(d: AppData, date: string, { minutes, habits, why, note 
   const reasons = Object.entries(why ?? {}).filter(([id, r]) => r && day.statuses[id] === 'missed') as [string, Reason][]
   if (reasons.length) day.why = Object.fromEntries(reasons)
   else delete day.why
-  const text = note?.trim().slice(0, 400)
+  const text = note?.trim().slice(0, 1000)
   if (text) day.note = text
   else delete day.note
   day.confirmed = true

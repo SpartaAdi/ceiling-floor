@@ -86,7 +86,7 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
         )}
         <label className="what">
           What happened {title === 'Today' ? 'today' : 'that day'}?
-          <input type="text" maxLength={400} placeholder="Optional, helps tomorrow’s tip" value={note ?? ''} onChange={(x) => setTouched((v) => ({ ...v, note: x.target.value }))} />
+          <textarea rows={3} maxLength={1000} placeholder="What got in the way, what helped. Tomorrow’s tip uses it." value={note ?? ''} onChange={(x) => setTouched((v) => ({ ...v, note: x.target.value }))} />
         </label>
       </div>
       <div className="actions">

@@ -42,6 +42,19 @@ describe('asking Gemini', () => {
     expect(facts.tipIsFor).toBe(addDays(clock.date, 1))
     expect(JSON.stringify(q.body)).not.toMatch(/email|user_id|updatedAt/)
   })
+  it('hears two weeks of notes, and last night when you add it in the morning', async () => {
+    const d = state()
+    const s = server(answer({ text: 'x' }), answer({ text: 'x' }))
+    const ask = () => askGemini({ kind: 'tip', state: d, clock: { date: addDays(MON, 11), minutes: 1439 }, key: 'k', model: 'm', fetch: s.fetch })
+    d.days[MON].note = 'n'.repeat(900)
+    await ask()
+    d.days[addDays(MON, 12)] = { date: addDays(MON, 12), blocks: [], statuses: {}, habits: {}, updatedAt: 1, sleep: { bed: '01:10', wake: '07:20' } }
+    await ask()
+    const [night, morning] = s.asked.map((q) => JSON.parse(q.body.input as string))
+    expect(night.days[0]).toMatchObject({ date: MON, note: 'n'.repeat(900) })
+    expect(night).not.toHaveProperty('lastNight')
+    expect(morning.lastNight).toBe('01:10-07:20')
+  })
   it('asks once more when a routine breaks the rules, and gives up after that', async () => {
     const d = state()
     const bad = { ...same(d), bed: '23:59' } // five hours of sleep

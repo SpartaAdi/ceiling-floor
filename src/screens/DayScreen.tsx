@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { AppData, Block, DayResult } from '../types'
-import { reviewOf } from '../../supabase/functions/_shared/coach.ts'
+import { coachOn, reviewOf } from '../../supabase/functions/_shared/coach.ts'
 import { addDays, blocksOf, endMin, evaluate, habitState, PRODUCTIVE_AT, routineOf, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel } from '../lib/areas'
 import { addDayBlock, applyMove, copyBlocks, editDayBlock, hhmm, newId, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, switchRoutine, tickEarlier, toggleHabit } from '../lib/dayLogic'
@@ -23,7 +23,7 @@ import { Menu, Sheet } from '../components/ui'
 
 export type DayDialog = { kind: 'block'; id?: string; at?: Span } | { kind: 'copy' } | { kind: 'verdict' } | null
 
-export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date: string; clock: Clock; dialog: DayDialog; setDialog: (d: DayDialog) => void; onCloseDay: (date: string) => void }) {
+export function DayScreen({ date, clock, dialog, setDialog, onCloseDay, onSlept }: { date: string; clock: Clock; dialog: DayDialog; setDialog: (d: DayDialog) => void; onCloseDay: (date: string) => void; onSlept: () => void }) {
   const { data, change, notify } = useStore()
   const asLine = useMouse()
   // A block being slid on the timeline: counted already, saved when you let go
@@ -93,8 +93,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const y = evaluate(data, yesterday, clock)
   const forgotten = isToday && !y.closed && !y.off && y.result !== 'none' && blocksOf(data, yesterday).length > 0
 
-  const coach = data.settings.coach
-  const coached = !(coach?.tips === false && coach.routine === false)
+  const coached = coachOn(data)
   // Asked from four in the morning to three in the afternoon; after that the menu still takes it
   const wantsSleep = isToday && (askSleep || (!day?.sleep && live && !e.off && clock.minutes >= 240 && clock.minutes < 900 && coached))
 
@@ -135,7 +134,10 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             </div>
           )}
           {card && <NowCard card={card} clock={clock} onCloseDay={() => onCloseDay(date)} />}
-          {wantsSleep && <LastNight clock={clock} onDone={() => setAskSleep(false)} />}
+          {wantsSleep && <LastNight clock={clock} onDone={() => {
+            setAskSleep(false)
+            onSlept()
+          }} />}
           {live && <Tip data={data} date={date} />}
           {live && reviewOf(data, clock).state === 'due' && (
             <div className="late">

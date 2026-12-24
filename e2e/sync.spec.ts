@@ -265,6 +265,19 @@ test('Gemini writes tomorrow’s tip from your note, on both devices; the day st
   await phone.goto('/')
   await phone.reload()
   await expect(phone.getByRole('region', { name: 'Tip for today' })).toContainText('A late call cost you Gym.')
+
+  // Last night belongs in today's tip: saving it brings a new one
+  let slept: unknown
+  cloud.coach.answer = (_q, state) => {
+    slept = state.days[day(1)]?.sleep
+    return { text: 'You slept 5h 30m after a late call. Today, do the first block at half effort.' }
+  }
+  const night = phone.getByRole('region', { name: 'Last night' })
+  await night.getByLabel('Slept at').fill('01:00')
+  await night.getByLabel('Woke at').fill('06:30')
+  await night.getByRole('button', { name: 'Save' }).tap()
+  await expect(phone.getByRole('region', { name: 'Tip for today' })).toContainText('You slept 5h 30m after a late call.')
+  expect(slept).toEqual({ bed: '01:00', wake: '06:30' })
   expect(errors).toEqual([])
 })
 

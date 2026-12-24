@@ -342,6 +342,18 @@ describe('the tip for today', () => {
     expect(tipFor(d, addDays(MON, 5))!.text).toBe('Nothing is planned today. One block at a fixed time is enough to make it count.')
     expect(tipFor(d, addDays(MON, 6))).toBeNull()
   })
+  it('names a mistake that keeps coming back, with the fix', () => {
+    const d = base()
+    const days = weekdays(5)
+    days.slice(0, 4).forEach((k, i) => {
+      good(d, k)
+      const id = idOf(d, k, ['Gym', 'Reading', 'Yoga & Mind', 'Evening Sitting'][i])
+      d.days[k].statuses[id] = 'missed'
+      d.days[k].why = { [id]: i === 1 ? 'came' : 'late' }
+    })
+    expect(tipFor(d, days[3])!.text).not.toMatch(/^You ran late on/) // twice is not a pattern yet
+    expect(tipFor(d, days[4])).toMatchObject({ key: 'often:late', text: 'You ran late on 3 of the last 7 days. The fix is the block before: end each one ten minutes early today.' })
+  })
   it('does not come back within a week, whatever goes wrong each day', () => {
     const d = base()
     const seen: string[] = []

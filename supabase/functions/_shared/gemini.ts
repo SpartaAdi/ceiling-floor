@@ -22,8 +22,9 @@ const VOICE = 'Write plain, kind English to "you". No greeting, no emoji, no exc
 
 const TIP = `You coach one person on keeping their day routine. The input is JSON with their last closed days.
 Write one tip for the day "tipIsFor". They read it that morning, so "yesterday" is the last closed day and "today" is tipIsFor.
-First say in a few words what went wrong on the last closed day and why, using their note and reasons. If nothing did, say what went well.
-Then give one concrete thing to do today about it, naming a block and its time from planThatDay.
+Think like a good coach: honest, warm, on their side, and after one small step that makes today better than yesterday.
+First say in a few words what went wrong on the last closed day and why, using their note and reasons. If the same mistake shows up on several days, name it and how often. If "lastNight" is a short or late sleep, take it into account. If nothing went wrong, say what they did well.
+Then give one concrete thing to do today so that it does not happen again, naming a block and its time from planThatDay.
 Do not repeat or rephrase anything in alreadySaid. Use only facts from the input.
 At most two short sentences and 200 characters. ${VOICE}`
 

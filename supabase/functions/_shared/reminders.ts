@@ -5,7 +5,7 @@
  * One rule behind all of it: send only what can change what happens next, and
  * say something specific to today.
  */
-import { reviewOf, tipFor } from './coach.ts'
+import { asksSleep, reviewOf, tipFor } from './coach.ts'
 import {
   addDays, areaOf, blockLen, blocksOf, clockText, dow, durText as dur, endMin, evaluate, habitState, keepRate, oneThing, startMin, suggestMove, titleKey, weekStartOf, weekSummary, weekTicks,
   type Clock, type DayEval, type RBlock, type RHabit, type RState,
@@ -74,14 +74,15 @@ const untouched = (s: NoteState, date: string) => {
 /** Everything worth saying this morning, most useful first. */
 function mornings(s: NoteState, e: DayEval, minutes: number): Note[] {
   const out: Note[] = []
+  const sleep = asksSleep(s, e.date)
   const yesterday = addDays(e.date, -1)
   const y = evaluate(s, yesterday, { date: e.date, minutes })
   if (!y.closed && !y.off && y.hasPlan && y.result !== 'none')
-    out.push(note('morning', 'yesterday', e.date, 'Yesterday is still open', 'Close it in one tap, then today starts clean.', `/?close=${yesterday}`))
+    out.push(note('morning', 'yesterday', e.date, 'Yesterday is still open', sleep ? 'Close it in one tap, then add last night’s sleep.' : 'Close it in one tap, then today starts clean.', `/?close=${yesterday}`))
   if (reviewOf(s, { date: e.date, minutes }).state === 'due')
     out.push(note('morning', 'review', e.date, 'Your routine review is ready', 'See what to change, and say what will not work for you.', '/#/plan'))
   const tip = tipFor(s, e.date)
-  if (tip) out.push(note('morning', `tip:${tip.key}`, e.date, 'Tip for today', `${tip.text}${s.days?.[e.date]?.sleep ? '' : ' Tap to add last night’s sleep.'}`))
+  if (tip) out.push(note('morning', `tip:${tip.key}`, e.date, 'Tip for today', tip.text))
   const all = blocksOf(s, e.date)
   // Your morning time can be mid-morning: only what is still ahead can change
   const blocks = untouched(s, e.date).filter((b) => startMin(b) >= minutes)
@@ -99,7 +100,10 @@ function mornings(s: NoteState, e: DayEval, minutes: number): Note[] {
     .filter((x) => x.r)
     .sort((x, y) => x.r!.kept / x.r!.of - y.r!.kept / y.r!.of)
   for (const { b, r } of weak) out.push(note('morning', `slip:${titleKey(b.title)}`, e.date, `Protect ${b.title} today`, `Done ${r!.kept} of the last ${r!.of} times. It starts at ${clockText(startMin(b))}.`))
-  return out
+  if (!sleep) return out
+  // Whatever the note is about, it also asks for last night
+  const asking = out.map((n) => (n.url === '/' ? { ...n, body: `${n.body} Tap to add last night’s sleep.` } : n))
+  return [...asking, note('morning', `sleep:${e.date}`, e.date, 'Good morning', 'When did you sleep, and when did you get up? One tap.')]
 }
 
 function slipNote(s: NoteState, b: RBlock, date: string, until = 5): Note | null {

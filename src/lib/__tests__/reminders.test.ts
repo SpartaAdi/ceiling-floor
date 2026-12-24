@@ -371,6 +371,18 @@ describe('the coach in the morning note', () => {
     expect(run(d, TUE, sent)[0].title).toBe('Tip for today')
     expect(run(d, THU)[0].title).toBe('Yesterday is still open')
   })
+  it('asks for last night every morning, whatever else it says, until you have answered', () => {
+    const d = coached()
+    logDay(d, MON)
+    expect(run(d, WED)[0]).toMatchObject({ title: 'Yesterday is still open', body: 'Close it in one tap, then add last night’s sleep.' })
+    d.settings.coach = { tips: false } // no tip to carry the question
+    logDay(d, TUE)
+    expect(run(d, WED)[0]).toMatchObject({ title: 'Good morning', body: 'When did you sleep, and when did you get up? One tap.', url: '/' })
+    logDay(d, WED)
+    expect(run(d, THU, [{ date: WED, kind: 'morning', cause: `sleep:${WED}` }])[0].title).toBe('Good morning')
+    d.days[THU] = { date: THU, blocks: [], statuses: {}, habits: {}, draft: true, updatedAt: 1, sleep: { bed: '22:00', wake: '05:00' } }
+    expect(run(d, THU)).toEqual([])
+  })
   it('questions to Gemini do not use up the four notes of a day', () => {
     const d = coached()
     logDay(d, MON)

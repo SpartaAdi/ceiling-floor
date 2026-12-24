@@ -95,7 +95,7 @@ export default function App() {
   useEffect(() => {
     if (!tipAfter) return
     setTipAfter(null)
-    if (!canAsk || data.settings.coach?.tips === false || tipAfter < addDays(clock.date, -1)) return
+    if (!canAsk || data.settings.coach?.tips === false || tipAfter < addDays(clock.date, -1) || !data.days[tipAfter]?.confirmed) return
     void ask('tip', { date: tipAfter, minutes: 1439 }).then((raw) => {
       const text = checkTip(raw)
       if (text) changeQuietly((d) => d.days[tipAfter]?.confirmed && setNextTip(d, tipAfter, text))
@@ -168,7 +168,7 @@ export default function App() {
         </div>
       </header>
       <main className="wrap" tabIndex={-1}>
-        {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} />}
+        {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} onSlept={() => setTipAfter(addDays(clock.date, -1))} />}
         {view.name === 'week' && <WeekScreen date={view.date} clock={clock} />}
         {view.name === 'plan' && <PlanScreen date={view.date} clock={clock} />}
       </main>
