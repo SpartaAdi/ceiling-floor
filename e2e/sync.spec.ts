@@ -302,6 +302,27 @@ test('a tip that did not arrive at night is asked for once more in the morning',
   expect(cloud.coach.asked).toMatchObject([{ date: TODAY }, { date: TODAY }])
 })
 
+test('a tip Gemini was too busy for after you added your sleep comes the next time you open the app', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  const dlg = await signIn(mac, 'Create account')
+  await expect(dlg.getByRole('status')).toContainText('Synced')
+  cloud.coach.answer = () => undefined
+  await mac.goto('/?close=today')
+  await mac.getByRole('button', { name: 'Save the day' }).click()
+  await expect.poll(() => cloud.coach.asked.length).toBe(1)
+  await mac.clock.setFixedTime(new Date(`${day(1)}T07:00:00+05:30`))
+  await mac.goto('/')
+  await mac.reload()
+  await mac.getByRole('region', { name: 'Last night' }).getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => cloud.coach.asked.length).toBe(2)
+  cloud.coach.answer = () => ({ text: 'You slept well. Today, start the first block on the minute and tick it.' })
+  await mac.reload()
+  await expect(mac.getByRole('region', { name: 'Tip for today' })).toContainText('You slept well.')
+  expect(cloud.coach.asked).toHaveLength(3)
+})
+
 test('Gemini’s routine is used only when it is sound; its own rules step in otherwise', async ({ browser }) => {
   const cloud = fakeSupabase()
   const errors: string[] = []

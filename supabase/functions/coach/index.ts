@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
   const saved = row?.data as RState | undefined
   if (!saved) return json(null)
   try {
-    return json(await askGemini({ kind, state: { ...saved, settings: upgradeSettings(saved.settings ?? {}) }, clock: { date, minutes }, key: env('GEMINI_API_KEY'), model: env('GEMINI_MODEL') || 'gemini-3.8-flash' }))
+    return json(await askGemini({ kind, state: { ...saved, settings: upgradeSettings(saved.settings ?? {}) }, clock: { date, minutes }, key: env('GEMINI_API_KEY'), model: env('GEMINI_MODEL') || 'gemini-3.8-flash', spare: 'gemini-3.6-flash' }))
   } catch (e) {
     console.error('coach', (e as Error).message)
     return json({ error: 'no answer' }, 502)

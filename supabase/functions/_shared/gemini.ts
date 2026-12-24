@@ -8,6 +8,9 @@ import type { Clock, RState } from './rules.ts'
 export const URL_INTERACTIONS = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 /** The app stops waiting after 40 seconds */
 const PATIENCE_MS = 35_000
+/** Google's own advice for these: wait a little, then ask again */
+const BUSY = [429, 500, 502, 503, 504]
+const TRIES = 4
 
 export interface Ask {
   kind: 'routine' | 'tip'
@@ -15,7 +18,10 @@ export interface Ask {
   clock: Clock
   key: string
   model: string
+  /** Asked every second time while the first one is busy */
+  spare?: string
   fetch?: typeof globalThis.fetch
+  pause?: (ms: number) => Promise<unknown>
 }
 
 const VOICE = 'Write plain, kind English to "you". No greeting, no emoji, no exclamation marks, no long dashes, no medical advice. Write times like 6:30 pm.'
@@ -59,16 +65,20 @@ function read(answer: unknown): unknown {
 }
 
 /** Null = no usable answer. Throws when Gemini cannot be reached; the message never holds the key. */
-export async function askGemini({ kind, state, clock, key, model, fetch = globalThis.fetch }: Ask): Promise<unknown> {
+export async function askGemini({ kind, state, clock, key, model, spare = model, fetch = globalThis.fetch, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }: Ask): Promise<unknown> {
   const facts = JSON.stringify(coachFacts(state, clock, kind))
   const until = Date.now() + PATIENCE_MS
-  const once = async (input: string) => {
+  const once = async (input: string, tried = 0): Promise<unknown> => {
     const r = await fetch(URL_INTERACTIONS, {
       method: 'POST',
       headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, input, store: false, system_instruction: kind === 'tip' ? TIP : ROUTINE, response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA[kind] } }),
+      body: JSON.stringify({ model: tried % 2 ? spare : model, input, store: false, system_instruction: kind === 'tip' ? TIP : ROUTINE, response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA[kind] } }),
       signal: AbortSignal.timeout(Math.max(1000, until - Date.now())),
     })
+    if (BUSY.includes(r.status) && tried + 1 < TRIES && until - Date.now() > 12_000) {
+      await pause(1000 * 2 ** tried)
+      return once(input, tried + 1)
+    }
     if (!r.ok) throw new Error(`Gemini answered ${r.status}`)
     return read(await r.json())
   }

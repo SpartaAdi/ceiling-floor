@@ -66,10 +66,26 @@ describe('asking Gemini', () => {
     expect(await askGemini({ kind: 'routine', state: d, clock, key: 'k', model: 'm', fetch: never.fetch })).toBeNull()
     expect(never.asked).toHaveLength(2)
   })
+  it('tries again when Google is busy, on the other model every second time', async () => {
+    const busy = () => new Response('', { status: 503 })
+    const waits: number[] = []
+    const ask = (s: ReturnType<typeof server>) =>
+      askGemini({ kind: 'tip', state: state(), clock, key: 'k', model: 'main', spare: 'other', fetch: s.fetch, pause: async (ms) => void waits.push(ms) })
+    const s = server(busy(), new Response('', { status: 429 }), answer({ text: 'x' }))
+    expect(await ask(s)).toEqual({ text: 'x' })
+    expect(s.asked.map((q) => q.body.model)).toEqual(['main', 'other', 'main'])
+    expect(waits).toEqual([1000, 2000])
+    const never = server(busy(), busy(), busy(), busy(), busy())
+    await expect(ask(never)).rejects.toThrow(/^Gemini answered 503$/)
+    expect(never.asked).toHaveLength(4)
+    const refused = server(new Response('', { status: 403 }), answer({ text: 'x' }))
+    await expect(ask(refused)).rejects.toThrow(/^Gemini answered 403$/) // a wrong key stays wrong
+    expect(refused.asked).toHaveLength(1)
+  })
   it('an error, an empty answer or half an answer is no answer, and the key stays out of the message', async () => {
     const d = state()
     const ask = (a: unknown) => askGemini({ kind: 'tip', state: d, clock, key: 'k-123', model: 'm', fetch: server(a).fetch })
-    await expect(ask(new Response('quota for k-123', { status: 429 }))).rejects.toThrow(/^Gemini answered 429$/)
+    await expect(ask(new Response('no such key k-123', { status: 400 }))).rejects.toThrow(/^Gemini answered 400$/)
     expect(await ask({ status: 'completed', steps: [] })).toBeNull()
     expect(await ask({ steps: [{ type: 'model_output', content: [{ type: 'text', text: '{"text": "cut' }] }] })).toBeNull()
   })

@@ -102,11 +102,11 @@ export default function App() {
     })
   }, [tipAfter, canAsk, ask, data, clock, changeQuietly])
 
-  // No answer last night, when the phone was locked perhaps: once more, if you left a note only Gemini can read
+  // No answer yet, because the phone was locked or Gemini was busy: once more, if there is something only Gemini can read
   useEffect(() => {
     const yesterday = addDays(clock.date, -1)
     const y = data.days[yesterday]
-    if (!ready || !settled || !canAsk || asked.current === yesterday || !y?.confirmed || !y.note || y.next) return
+    if (!ready || !settled || !canAsk || asked.current === yesterday || !y?.confirmed || !(y.note || data.days[clock.date]?.sleep) || y.next) return
     asked.current = yesterday
     setTipAfter(yesterday)
   }, [ready, settled, canAsk, data, clock])
@@ -168,7 +168,10 @@ export default function App() {
         </div>
       </header>
       <main className="wrap" tabIndex={-1}>
-        {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} onSlept={() => setTipAfter(addDays(clock.date, -1))} />}
+        {view.name === 'day' && <DayScreen key={view.date} date={view.date} clock={clock} dialog={dialog} setDialog={setDialog} onCloseDay={setClosing} onSlept={() => {
+          asked.current = addDays(clock.date, -1)
+          setTipAfter(asked.current)
+        }} />}
         {view.name === 'week' && <WeekScreen date={view.date} clock={clock} />}
         {view.name === 'plan' && <PlanScreen date={view.date} clock={clock} />}
       </main>

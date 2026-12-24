@@ -78,4 +78,5 @@ In this order, because the function needs the new table:
 ### Troubleshooting
 - **"Add to Home Screen"** on iPhone: notifications only work in the Home Screen app (iOS 16.4+), not a Safari tab.
 - **No test notification:** iPhone **Settings → Notifications → Ceiling Floor** → Allow; also check Focus mode.
+- **Always the app's own tips:** Supabase → **Edge Functions → coach → Logs**. `Gemini answered 503` or `429`: Google is busy or the free limit is used up, and the app asks again by itself. `400` or `403`: the key is wrong.
 - **Sync error:** confirm both `VITE_SUPABASE_*` variables are set on Vercel and you redeployed; check that you ran `schema.sql`.
