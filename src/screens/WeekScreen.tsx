@@ -1,5 +1,6 @@
 import { usualSleep } from '../../supabase/functions/_shared/coach.ts'
 import { addDays, weekStartOf, type Clock } from '../../supabase/functions/_shared/rules.ts'
+import { Knows } from '../components/Coach'
 import { CEILING, FLOOR, heightOf } from '../components/Room'
 import { colorVars, Mark } from '../components/ui'
 import { areaLabel } from '../lib/areas'
@@ -172,6 +173,7 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
           )}
         </div>
       )}
+      {isNow && <Knows clock={clock} />}
     </>
   )
 }

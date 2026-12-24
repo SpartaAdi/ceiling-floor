@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { feedbackQuestion, sleepMinutes, tipFor, usualSleep } from '../../supabase/functions/_shared/coach.ts'
+import { feedbackQuestion, notTrue, patternsOf, sleepMinutes, tipFor, track, usualSleep } from '../../supabase/functions/_shared/coach.ts'
 import { addDays, blocksOf, endMin, startMin, type Clock } from '../../supabase/functions/_shared/rules.ts'
-import type { AppData, Block } from '../types'
-import { hhmm, setNote, setSleep } from '../lib/dayLogic'
-import { dur } from '../lib/format'
+import type { AppData, Block, Pattern } from '../types'
+import { hhmm, setKnows, setNote, setSleep } from '../lib/dayLogic'
+import { dur, shortDate } from '../lib/format'
 import { toMin } from '../lib/time'
+import { useAskCoach } from '../hooks/useAskCoach'
 import { useStore } from '../store/AppStore'
 
 /** The usual night, or what the plan suggests; never a wake-up that is still to come. */
@@ -107,6 +108,44 @@ export function Feedback({ date, open, toCoach, onSend }: { date: string; open: 
           {toCoach ? 'Send to your coach' : 'Save'}
         </button>
       )}
+    </section>
+  )
+}
+
+const KINDS: [Pattern['kind'], string][] = [['trap', 'What trips you up'], ['helps', 'What helps you'], ['about', 'Good to know']]
+const seenOn = ({ days }: Pattern) => (days.length > 1 ? `Seen on ${days.length} days, last on ${shortDate(days[days.length - 1])}` : `Seen once, on ${shortDate(days[0])}`)
+
+/** Your profile: what the app counted, and what Gemini noticed in your feedback. You have the last word on it. */
+export function Knows({ clock }: { clock: Clock }) {
+  const { data, change } = useStore()
+  const { canAsk } = useAskCoach()
+  const t = track(data, clock)
+  const [onTime, top] = [t.nights - t.lateNights, t.reasons[0]]
+  const patterns = patternsOf(data, clock.date)
+  const counted = [
+    t.nights >= 4 && t.lateNights > 0 && onTime > 0 && `In bed late on ${t.lateNights} of ${t.nights} nights. After those, ${t.productiveAfterLate} of ${t.lateNights} days went well; after the others, ${t.productiveAfterOnTime} of ${onTime}.`,
+    top?.days > 1 && `Most common reason for a missed block: ${top.why.toLowerCase()}, on ${top.days} of ${t.days} days.`,
+  ].filter(Boolean)
+  if (!patterns.length && !counted.length && !(canAsk && data.settings.coach?.tips !== false)) return null
+  return (
+    <section className="knows" aria-labelledby="knows">
+      <h2 id="knows">What your coach knows about you</h2>
+      {counted.map((text) => <p key={String(text)}>{text}</p>)}
+      {!patterns.length && canAsk && <p className="hint">{counted.length ? 'The rest comes' : 'Nothing yet. This comes'} from your feedback: what trips you up, and what helps.</p>}
+      {KINDS.map(([kind, title]) => {
+        const list = patterns.filter((p) => p.kind === kind)
+        return list.length > 0 && (
+          <div key={kind}>
+            <h3>{title}</h3>
+            {list.map((p) => (
+              <div className="row" key={p.id}>
+                <span>{p.text}<small>{seenOn(p)}</small></span>
+                <button type="button" className="link" aria-label={`Not true: ${p.text}`} onClick={() => change((d) => setKnows(d, clock.date, notTrue(d, p.id)), 'Removed. Your coach will not say it again')}>Not true</button>
+              </div>
+            ))}
+          </div>
+        )
+      })}
     </section>
   )
 }

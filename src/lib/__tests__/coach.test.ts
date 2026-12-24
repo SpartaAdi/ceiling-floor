@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { applyAnswer, checkRoutine, coachFacts, feedbackQuestion, reviewOf, sleepMinutes, suggestRoutine, tipFor, usualSleep, withRoutineLog } from '../../../supabase/functions/_shared/coach.ts'
+import { applyAnswer, checkRoutine, coachFacts, feedbackQuestion, learn, likelyReason, notTrue, patternsOf, REASONS, reviewOf, sleepMinutes, suggestRoutine, tipFor, track, usualSleep, withRoutineLog } from '../../../supabase/functions/_shared/coach.ts'
 import { addDays, dayTypeOf, endMin, startMin } from '../../../supabase/functions/_shared/rules.ts'
 import type { AppData } from '../../types'
-import { editDayBlock, removeDayBlock, setDayOff } from '../dayLogic'
+import { editDayBlock, removeDayBlock, setDayOff, setKnows } from '../dayLogic'
 import { fresh, idOf, logDay, MON } from './helpers'
 
 const at = (date: string, minutes = 600) => ({ date, minutes })
@@ -429,5 +429,132 @@ describe('the question above your feedback', () => {
     const d = fresh()
     const id = (title: string) => d.templates.weekday.find((b) => b.title === title)!.id
     expect(feedbackQuestion(d, MON, { [id('Office')]: 390, [id('Reading')]: 0 })).toBe('What made Office run 30m over? Why did Reading not happen?')
+  })
+})
+
+describe('why a block was missed', () => {
+  const day = () => {
+    const d = base()
+    logDay(d, MON, {})
+    return d
+  }
+  it('offers what really happens, and can still read an old answer', () => {
+    expect(REASONS.map(([, t]) => t)).toEqual(['Woke up late', 'Earlier block ran over', 'Busy elsewhere', 'Something urgent', 'Too tired', 'Distracted', 'Wrong time', 'Forgot'])
+    const d = day()
+    logDay(d, MON, { Gym: 0 })
+    d.days[MON].why = { [idOf(d, MON, 'Gym')]: 'late' }
+    expect(coachFacts(d, after([MON]), 'tip').days[0]).toMatchObject({ missed: ['Gym: Ran late'] })
+  })
+  it('sees it itself when you slept through the block or an earlier one ran into it', () => {
+    const d = day()
+    const b = (t: string) => d.days[MON].blocks.find((x) => x.title === t)!
+    expect(likelyReason(d, MON, b('Gym'), {})).toBeUndefined()
+    d.days[MON].sleep = { bed: '01:30', wake: '09:30' }
+    expect(likelyReason(d, MON, b('Gym'), {})).toBe('woke')
+    expect(likelyReason(d, MON, b('Morning Sitting'), {})).toBeUndefined() // it starts at 9:30
+    expect(likelyReason(d, MON, b('Cardio & Dinner'), { [b('Office').id]: 300 })).toBeUndefined() // done as planned
+    expect(likelyReason(d, MON, b('Cardio & Dinner'), { [b('Office').id]: 390 })).toBe('over')
+    expect(likelyReason(d, MON, b('Reading'), { [b('Office').id]: 390 })).toBeUndefined() // too far away
+  })
+  it('has a tip and a better routine for each of them', () => {
+    for (const [why] of REASONS) {
+      const d = base()
+      const days = weekdays(8)
+      for (const k of days) {
+        logDay(d, k, { Gym: 0 })
+        d.days[k].why = { [idOf(d, k, 'Gym')]: why }
+      }
+      const said = weekdays(8).map((k) => tipFor(d, addDays(k, 1))?.text ?? '')
+      expect(said.every((t) => t.length > 20 && !/undefined/.test(t)), why).toBe(true)
+      expect(JSON.stringify(suggestRoutine(d, after(days))), why).not.toMatch(/undefined/)
+    }
+  })
+  it('a block you sleep through moves later in the day, never earlier', () => {
+    const d = base()
+    d.templates.weekday.find((b) => b.title === 'Gym')!.end = '07:15'
+    const days = weekdays(8)
+    for (const k of days) {
+      logDay(d, k, { Gym: 0 })
+      d.days[k].why = { [idOf(d, k, 'Gym')]: 'woke' }
+    }
+    const change = suggestRoutine(d, after(days)).changes.find((c) => c.title === 'Gym')!
+    expect(change.why).toContain('you woke up late')
+    expect(change.to![0] >= '07:15').toBe(true)
+  })
+})
+
+describe('what the coach knows about you', () => {
+  const [mon, tue, wed] = weekdays(3)
+  const told = () => {
+    const d = base()
+    for (const k of [mon, tue, wed]) logDay(d, k, {})
+    return d
+  }
+  const say = (o: object) => ({ text: 'x', patterns: [{ id: '', kind: 'trap', text: 'A film after 11 pm costs you the next Workout', days: [mon], ...o }] })
+  const put = (d: AppData, date: string, raw: unknown) => {
+    const knows = learn(d, date, raw)
+    if (knows) setKnows(d, date, knows)
+    return knows?.patterns
+  }
+
+  it('keeps what Gemini noticed, and counts the days itself', () => {
+    const d = told()
+    expect(put(d, mon, say({}))).toEqual([{ id: 'p1', kind: 'trap', text: 'A film after 11 pm costs you the next Workout', days: [mon] }])
+    // Seen again, in better words; the same day twice, a day that never was and a day to come do not count
+    expect(put(d, wed, say({ id: 'p1', text: 'Late films cost you the next Workout', days: [mon, wed, '2020-01-01', addDays(wed, 7), 'x', 5] }))).toEqual([{ id: 'p1', kind: 'trap', text: 'Late films cost you the next Workout', days: [mon, wed] }])
+    // What is not mentioned stays; the same words are the same thing, whatever the id
+    expect(put(d, wed, { text: 'x', patterns: [{ id: 'zz', kind: 'trap', text: 'late films cost you the next workout', days: [tue] }, { id: '', kind: 'helps', text: 'Gym right after waking', days: [tue] }] })).toMatchObject([{ id: 'p1', days: [mon, tue, wed] }, { id: 'p2', kind: 'helps', days: [tue] }])
+  })
+  it('takes nothing without a day behind it, and no nonsense', () => {
+    const d = told()
+    for (const o of [{ days: [] }, { days: ['2020-01-01'] }, { days: 'x' }, { kind: 'boss' }, { text: '' }, { text: 5 }]) expect(learn(d, wed, say(o))!.patterns, JSON.stringify(o)).toEqual([])
+    for (const raw of [null, {}, { text: 'x' }, { patterns: 'x' }]) expect(learn(d, wed, raw)).toBeNull()
+    expect(learn(d, wed, { patterns: [null, 5] })).toEqual({ patterns: [], notTrue: [] })
+    expect(learn(d, wed, say({ text: 'word '.repeat(60) }))!.patterns[0].text.length).toBeLessThanOrEqual(121)
+  })
+  it('forgets what did not come back: once after two weeks, a pattern after two months', () => {
+    const d = told()
+    setKnows(d, wed, { patterns: [{ id: 'p1', kind: 'trap', text: 'Once', days: [mon] }, { id: 'p2', kind: 'trap', text: 'Twice', days: [mon, tue] }, { id: 'p3', kind: 'about', text: 'Side project', days: [mon] }], notTrue: [] })
+    const left = (n: number) => patternsOf(d, addDays(mon, n)).map((p) => p.text)
+    expect(left(13)).toEqual(['Once', 'Twice', 'Side project'])
+    expect(left(14)).toEqual(['Twice', 'Side project'])
+    expect(left(61)).toEqual([])
+  })
+  it('never grows past twelve, and keeps what shows up most', () => {
+    const d = told()
+    put(d, wed, say({ days: [mon, tue, wed] }))
+    for (let i = 0; i < 20; i++) put(d, wed, say({ text: `Thing number ${i}`, days: [wed] }))
+    expect(patternsOf(d, wed)).toHaveLength(12)
+    expect(patternsOf(d, wed)[0].text).toContain('A film')
+  })
+  it('what you call not true is gone for good, and Gemini is told so', () => {
+    const d = told()
+    put(d, mon, say({}))
+    setKnows(d, tue, notTrue(d, 'p1'))
+    expect(patternsOf(d, tue)).toEqual([])
+    expect(put(d, wed, say({ days: [wed] }))).toEqual([])
+    expect(coachFacts(d, after([mon, tue, wed]), 'tip')).toMatchObject({ profile: [], notTrue: ['A film after 11 pm costs you the next Workout'] })
+  })
+  it('is kept once, with the latest day, and makes no day look logged', () => {
+    const d = told()
+    put(d, mon, say({}))
+    const next = addDays(wed, 7)
+    const counted = track(d, at(addDays(next, 1)))
+    setKnows(d, next, notTrue(d, 'nobody'))
+    expect(Object.keys(d.days).filter((k) => d.days[k].knows)).toEqual([next])
+    expect(patternsOf(d, next)).toHaveLength(1)
+    expect(track(d, at(addDays(next, 1)))).toEqual(counted)
+  })
+  it('counts by itself what late nights do, and why blocks fall out', () => {
+    const d = base()
+    const days = weekdays(6)
+    days.forEach((k, i) => {
+      ;(i < 2 ? bad : good)(d, k)
+      d.days[k].sleep = { bed: i < 3 ? '01:00' : '22:00', wake: '05:00' }
+    })
+    d.days[days[0]].why = { [idOf(d, days[0], 'Gym')]: 'woke', [idOf(d, days[0], 'Reading')]: 'woke' }
+    d.days[days[1]].why = { [idOf(d, days[1], 'Gym')]: 'woke', [idOf(d, days[1], 'Reading')]: 'busy' }
+    // The first Monday follows a Sunday without a plan: no bedtime to hold it against. The sixth is a Monday as well
+    expect(track(d, after(days))).toEqual({ days: 6, productive: 4, nights: 4, lateNights: 2, productiveAfterLate: 1, productiveAfterOnTime: 2, reasons: [{ why: 'Woke up late', days: 2 }, { why: 'Busy elsewhere', days: 1 }] })
   })
 })

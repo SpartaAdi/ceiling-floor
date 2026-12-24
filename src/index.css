@@ -160,7 +160,10 @@ main:focus { outline: 0; }
 .left > section { margin: 0; }
 .habits .head { color: var(--soft); }
 .habits h2 { color: var(--ink); }
-.habits h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 500; color: var(--soft); }
+.habits h3, .knows h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 500; color: var(--soft); }
+.knows { max-width: 720px; margin-top: 40px; }
+.knows > p { margin-top: 8px; }
+.knows .row { min-height: 60px; padding-block: 8px; }
 .late { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fold { display: flex; align-items: center; gap: 8px; min-height: 60px; color: var(--soft); border-bottom: 1px solid var(--line); }
 .fold span { flex: 1; font-weight: 500; }
@@ -356,7 +359,7 @@ dialog.wide[open] { display: flex; flex-direction: column; }
 .check b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .check small { display: block; font-size: 14px; color: var(--soft); }
 .check.off b { color: var(--soft); text-decoration: line-through; }
-.check select { width: auto; max-width: 160px; height: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px; background: var(--fill); font-size: 15px; font-weight: 600; }
+.check select { width: auto; max-width: 200px; field-sizing: content; height: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px; background: var(--fill); font-size: 14px; font-weight: 600; }
 .scroll .chips { padding-top: 16px; }
 
 /* The day as a timeline: one pixel is one minute */

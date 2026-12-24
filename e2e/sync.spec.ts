@@ -281,6 +281,47 @@ test('Gemini writes tomorrow’s tip from your note, on both devices; the day st
   expect(errors).toEqual([])
 })
 
+test('what Gemini learns about you shows in Week on both devices, and one tap takes a wrong line out for good', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  const dlg = await signIn(mac, 'Create account')
+  await expect(dlg.getByRole('status')).toContainText('Synced')
+  await dlg.getByRole('button', { name: 'Close', exact: true }).click()
+  const film = { id: '', kind: 'trap', text: 'A film after 11 pm costs you the next Gym', days: [TODAY, day(-2), '2020-01-01'] }
+  const side = { id: '', kind: 'about', text: 'Your side project takes the evenings', days: [TODAY] }
+  cloud.coach.answer = () => ({ patterns: [film, side], text: 'The film cost you Gym. Today at 9:00 pm, choose one episode and set an alarm for its end.' })
+  await mac.goto('/?close=today')
+  const close = mac.getByRole('dialog', { name: 'Close the day' })
+  await close.getByLabel('Your feedback').fill('Watched a film until 1')
+  await close.getByRole('button', { name: 'Save the day' }).click()
+  await expect.poll(async () => (await saved(mac)).days[TODAY].next?.text).toContain('The film cost you Gym')
+  await expect.poll(() => cloud.row(EMAIL)?.days[TODAY]?.knows?.patterns.length, { timeout: 10_000 }).toBe(2)
+
+  const phone = await device(browser, cloud, errors, IPHONE_15_PRO, null)
+  const p = await signIn(phone, 'Sign in')
+  await expect(p.getByRole('status')).toContainText('Synced')
+  await phone.goto('/#/week')
+  await phone.reload()
+  const knows = phone.getByRole('region', { name: 'What your coach knows about you' })
+  await expect(knows).toContainText('Seen on 2 days, last on 18 Dec') // the day that never was does not count
+  await expect(knows).toContainText('Your side project takes the evenings')
+  await knows.getByRole('button', { name: `Not true: ${film.text}` }).tap()
+  await expect(knows).not.toContainText(film.text)
+
+  // Gemini hears it, and cannot bring it back
+  await expect.poll(() => cloud.row(EMAIL)?.days[TODAY]?.knows?.notTrue, { timeout: 10_000 }).toEqual([film.text])
+  await mac.goto('/')
+  await mac.reload()
+  const box = mac.getByRole('region', { name: 'Your feedback' })
+  await box.getByRole('textbox').fill('One more thing')
+  cloud.coach.answer = () => ({ patterns: [film], text: 'Tomorrow is a new day, and Gym is at 6:30 am. Put your shoes at the door tonight.' })
+  await box.getByRole('button', { name: 'Send to your coach' }).click()
+  await expect.poll(async () => (await saved(mac)).days[TODAY].next?.text).toContain('shoes at the door')
+  expect((await saved(mac)).days[TODAY].knows).toMatchObject({ patterns: [{ text: side.text }], notTrue: [film.text] })
+  expect(errors).toEqual([])
+})
+
 test('feedback during the day rewrites today’s tip; when Gemini is busy it says so and keeps your words', async ({ browser }) => {
   const cloud = fakeSupabase()
   const errors: string[] = []

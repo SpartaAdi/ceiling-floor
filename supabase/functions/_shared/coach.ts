@@ -8,7 +8,7 @@
  */
 import {
   addDays, areaOf, balanceOf, blockLen, blocksOf, clockText, doneMinutes, durText, endMin, evaluate, isLogged, isOff, keepRate, rangesOn, routineOf, startMin, titleKey,
-  type Answer, type Clock, type CoachSettings, type RBlock, type RDay, type Reason, type RoutineEntry, type RSettings, type RState, type Sleep,
+  type Answer, type Clock, type CoachSettings, type Knows, type Pattern, type RBlock, type RDay, type Reason, type RoutineEntry, type RSettings, type RState, type Sleep,
 } from './rules.ts'
 
 export const REVIEW_DAYS = 15
@@ -22,7 +22,11 @@ const MOST_CHANGES = 4
 const MIN_SLEEP = 420
 const MAX_SLEEP = 510
 
-export const REASONS: [Reason, string][] = [['late', 'Ran late'], ['tired', 'Too tired'], ['time', 'Wrong time'], ['forgot', 'Forgot'], ['distracted', 'Distracted'], ['came', 'Something came up']]
+export const REASONS: [Reason, string][] = [
+  ['woke', 'Woke up late'], ['over', 'Earlier block ran over'], ['busy', 'Busy elsewhere'], ['came', 'Something urgent'],
+  ['tired', 'Too tired'], ['distracted', 'Distracted'], ['time', 'Wrong time'], ['forgot', 'Forgot'],
+]
+const ALL_REASONS: [Reason, string][] = [...REASONS, ['late', 'Ran late']]
 export const ANSWERS: [Answer['why'], string][] = [['time', 'Not at this time'], ['long', 'Too long'], ['short', 'Too short'], ['fixed', 'Leave it alone'], ['drop', 'Drop it']]
 
 const hhmm = (min: number) => {
@@ -229,7 +233,7 @@ function freeStart(blocks: RBlock[], len: number, want: number, not: [number, nu
   return best
 }
 
-const BECAUSE: Partial<Record<Reason, string>> = { time: 'the time was wrong', late: 'you ran late', tired: 'you were tired' }
+const BECAUSE: Partial<Record<Reason, string>> = { time: 'the time was wrong', late: 'you ran late', tired: 'you were tired', woke: 'you woke up late', over: 'an earlier block ran over' }
 
 export function suggestRoutine(state: RState, clock: Clock): Suggestion {
   const start = routine(state)
@@ -306,7 +310,7 @@ export function suggestRoutine(state: RState, clock: Clock): Suggestion {
     const [s, len] = [startMin(b), blockLen(b)]
     const often = `Done ${kept} of ${days} times`
     const because = main && BECAUSE[main]
-    const not: [number, number][] = [...ruledOut(b.id), [s, s + len]]
+    const not: [number, number][] = [...ruledOut(b.id), [main === 'woke' ? 0 : s, s + len]]
     if (because && moveAway(b, not, `${often}, mostly because ${because}.`, main === 'tired' ? 720 : undefined)) used++
     else if (!kept && days >= 8 && len <= 30 && attempt(without(b.id), `Not done once in ${days} days.`)) used++
     else if (len > 15 && attempt(put(b.id, s, Math.max(15, Math.floor(len / 30) * 15)), `${often}. Shorter is easier to keep.`)) used++
@@ -371,7 +375,7 @@ export const afterAnswer = (coach: CoachSettings | undefined, date: string): Coa
 
 // ---------- Gemini ----------
 const label = (a: Answer) => a.text ?? ANSWERS.find(([k]) => k === a.why)?.[1] ?? ''
-const reasonText = (r: Reason) => REASONS.find(([k]) => k === r)![1]
+export const reasonText = (r: Reason) => ALL_REASONS.find(([k]) => k === r)?.[1] ?? 'Missed'
 
 /** A plan that ends earlier than this says nothing about bedtime */
 const EVENING = 21 * 60
@@ -428,6 +432,14 @@ function changesOn(state: RState, date: string) {
   })
 }
 
+/** The reason the app can see for itself: you were still asleep, or an earlier block ran into it. `did`: minutes per block. */
+export function likelyReason(state: RState, date: string, b: RBlock, did: Record<string, number>): Reason | undefined {
+  const wake = state.days?.[date]?.sleep?.wake
+  if (wake && startMin(b) < minOf(wake)) return 'woke'
+  const ranInto = (x: RBlock) => startMin(x) < startMin(b) && did[x.id] > blockLen(x) && startMin(x) + did[x.id] > startMin(b)
+  return blocksOf(state, date).some(ranInto) ? 'over' : undefined
+}
+
 /** Asks about what went differently that day, the likely cause first. `marks`: the minutes about to be saved. */
 export function feedbackQuestion(state: RState, date: string, marks?: Record<string, number>) {
   const day = state.days?.[date]
@@ -444,6 +456,80 @@ export function feedbackQuestion(state: RState, date: string, marks?: Record<str
     ...(over ? [`What made ${over.b.title} run ${durText(over.by)} over?`] : []),
     ...(missed.length ? [`Why did ${names} not happen?`] : []),
   ].slice(0, 2).join(' ') || 'What happened, what got in the way, what helped?'
+}
+
+// ---------- what the coach knows about you ----------
+const ONCE_DAYS = 14
+const FADE_DAYS = 60
+const MOST_PATTERNS = 12
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object'
+
+/** Kept with the latest day, so it travels between devices without touching your settings */
+export function knowsOf(state: RState): Knows {
+  const last = Object.keys(state.days ?? {}).filter((k) => state.days![k].knows).sort().pop()
+  return { patterns: [], notTrue: [], ...(last && state.days![last].knows) }
+}
+
+/** Still worth knowing: seen on several days, or lately. What shows once and not again was no pattern. */
+export const patternsOf = (state: RState, date: string) =>
+  knowsOf(state).patterns.filter((p) => p.days[p.days.length - 1] > addDays(date, -(p.days.length > 1 || p.kind === 'about' ? FADE_DAYS : ONCE_DAYS)))
+
+/**
+ * Takes in what Gemini noticed; null when it said nothing about you. It may name and
+ * reword things, but the days behind them are checked and counted here, nothing goes
+ * because it was not mentioned, and what you called not true stays away.
+ */
+export function learn(state: RState, date: string, raw: unknown): Knows | null {
+  const seen = (raw as { patterns?: unknown } | null)?.patterns
+  if (!Array.isArray(seen)) return null
+  const out = structuredClone(patternsOf(state, date))
+  const real = (k: unknown): k is string => {
+    const day = typeof k === 'string' && k <= date ? state.days?.[k] : undefined
+    return !!day && (isLogged(day) || !!day.note || !!day.sleep)
+  }
+  const { notTrue } = knowsOf(state)
+  const wrong = notTrue.map(titleKey)
+  for (const x of seen) {
+    if (!isRecord(x) || !['trap', 'helps', 'about'].includes(x.kind as string)) continue
+    const text = plain(x.text, 120)
+    const days = Array.isArray(x.days) ? x.days.filter(real) : []
+    if (!text || !days.length || wrong.includes(titleKey(text))) continue
+    const old = out.find((p) => titleKey(p.text) === titleKey(text)) ?? out.find((p) => p.id === x.id)
+    if (old) Object.assign(old, { text: titleKey(old.text) === titleKey(text) ? old.text : text, days: [...new Set([...old.days, ...days])].sort().slice(-30) })
+    else {
+      let n = 1
+      while (out.some((p) => p.id === `p${n}`)) n++
+      out.push({ id: `p${n}`, kind: x.kind as Pattern['kind'], text, days: [...new Set(days)].sort() })
+    }
+  }
+  out.sort((a, b) => b.days.length - a.days.length || (a.days[a.days.length - 1] < b.days[b.days.length - 1] ? 1 : -1))
+  return { patterns: out.slice(0, MOST_PATTERNS), notTrue }
+}
+
+/** You say it is not true: it goes, and does not come back */
+export function notTrue(state: RState, id: string): Knows {
+  const knows = knowsOf(state)
+  const p = knows.patterns.find((x) => x.id === id)
+  return p ? { patterns: knows.patterns.filter((x) => x !== p), notTrue: [...knows.notTrue, p.text].slice(-20) } : knows
+}
+
+/** What the app counts by itself over the last weeks, so nobody has to guess */
+export function track(state: RState, clock: Clock) {
+  const days = countedDays(state, clock).filter((d) => d.date > addDays(clock.date, -HISTORY))
+  const nights = days.filter((d) => state.days?.[d.date]?.sleep && eveningEnd(state, addDays(d.date, -1)) >= EVENING)
+  const late = nights.filter((d) => bedLate(state, d.date) >= HALF)
+  const good = (xs: typeof days) => xs.filter((d) => d.good).length
+  return {
+    days: days.length,
+    productive: good(days),
+    nights: nights.length,
+    lateNights: late.length,
+    productiveAfterLate: good(late),
+    productiveAfterOnTime: good(nights) - good(late),
+    reasons: ALL_REASONS.map(([why, text]) => ({ why: text, days: days.filter((d) => Object.values(state.days?.[d.date]?.why ?? {}).includes(why)).length }))
+      .filter((r) => r.days)
+      .sort((a, b) => b.days - a.days),
+  }
 }
 
 /** Everything Gemini gets to see: blocks, times, reasons and your notes. Never who you are. */
@@ -467,6 +553,9 @@ export function coachFacts(state: RState, clock: Clock, kind: 'routine' | 'tip',
   const common = {
     areas: areas.map((a) => ({ id: a.id, name: a.label, ...(ranges[a.id] ? { floorMinutes: ranges[a.id].floor, ceilingMinutes: ranges[a.id].ceiling } : {}) })),
     days: notes,
+    profile: patternsOf(state, clock.date).map(({ id, kind, text, days }) => ({ id, kind, text, seenOn: days.length, last: days[days.length - 1] })),
+    notTrue: knowsOf(state).notTrue,
+    counted: track(state, clock),
     routine: blockStats(state, clock).map(({ block: b, days, kept, starts, minutes, reasons }) => ({
       id: b.id, title: b.title, area: areaOf(state.settings, b.category, clock.date) ?? 'none', start: b.start, end: b.end, days, done: kept,
       ...(starts.length ? { usualStart: hhmm(Math.round(median(starts))) } : {}),
@@ -483,11 +572,14 @@ export function coachFacts(state: RState, clock: Clock, kind: 'routine' | 'tip',
     const day = state.days?.[tomorrow]
     const marked = (status: string) => plan.filter((b) => day?.statuses?.[b.id] === status).map(named(plan))
     const changed = changesOn(state, tomorrow)
+    const next = addDays(tomorrow, 1)
+    const after = isOff(state.days?.[next]) ? undefined : sorted(blocksOf(state, next))[0]
     return {
       ...common,
       tipIsFor: tomorrow,
       ...(night ? { lastNight: { ...night, blocksBeforeWaking: asleep.map(named(plan)) } } : {}),
       ...(now !== undefined || day?.note ? { today: { now: now === undefined ? undefined : hhmm(now), feedback: day?.note, done: marked('completed'), missed: marked('missed'), changed: changed.length ? changed : undefined } } : {}),
+      dayAfter: { date: next, startsWith: after ? `${after.start} ${after.title}` : 'nothing planned' },
       planThatDay: plan.filter((b) => !asleep.includes(b) && !day?.statuses?.[b.id] && endMin(b) > (now ?? 0)).map((b) => `${b.start}-${b.end} ${b.title}`),
       alreadySaid: said,
     }
@@ -591,7 +683,7 @@ function* tips(state: RState, date: string): Generator<Tip> {
 
   if (y.result === 'missed' && !y.logged && first) yield { key: 'blank', text: `Nothing was ticked yesterday. Today only has to start: ${first.title} at ${at(first)}, one tick.` }
   const week = Array.from({ length: 7 }, (_, i) => new Set(Object.values(state.days?.[addDays(date, -1 - i)]?.why ?? {})))
-  const often = REASONS.map(([why]) => ({ why, n: week.filter((d) => d.has(why)).length })).filter((x) => x.n >= 3).sort((a, b) => b.n - a.n)
+  const often = ALL_REASONS.map(([why]) => ({ why, n: week.filter((d) => d.has(why)).length })).filter((x) => x.n >= 3).sort((a, b) => b.n - a.n)
   for (const { why, n } of often) {
     const times = `on ${n} of the last 7 days`
     yield {
@@ -602,7 +694,10 @@ function* tips(state: RState, date: string): Generator<Tip> {
         time: `A block was at the wrong time ${times}. Move it once in Plan instead of losing it every day.`,
         forgot: `You forgot a block ${times}. Look at this page each time a block ends, before anything else.`,
         distracted: `Distractions won ${times}. Today the phone stays in another room for the first block, then for the next.`,
-        came: `Something came up ${times}. Expect it today too: do your most important block before it can.`,
+        came: `Something urgent came up ${times}. Expect it today too: do your most important block before it can.`,
+        woke: `You woke up too late for a block ${times}. Move the first block in Plan to the time you really get up.`,
+        over: `An earlier block ran over ${times}. Give the one that runs over more time in Plan, so the rest can stay.`,
+        busy: `You were busy elsewhere ${times}. Put that work in your plan, so it stops taking the place of other blocks.`,
       }[why],
     }
   }
@@ -623,6 +718,9 @@ function* tips(state: RState, date: string): Generator<Tip> {
         forgot: `You forgot ${t} yesterday. It is at ${when}: set one alarm for it now.`,
         distracted: `${t} lost to distractions yesterday. ${When}, put the phone in another room first.`,
         came: `Something came up instead of ${t} yesterday. It is at ${when}. If that looks risky, do 15 minutes earlier.`,
+        woke: `You slept through ${t} yesterday. If that happens again, do 15 minutes of it later in the day instead of none.`,
+        over: `Another block took the place of ${t} yesterday. ${before ? `${cap(n.day)} leave ${before.title} at ${clockText(startMin(n.b) - 10)}, finished or not.` : `${When}, leave whatever is still open.`}`,
+        busy: `Something else took the place of ${t} yesterday. It is at ${when}: finish or park the other thing before that.`,
         none: `You missed ${t} yesterday. ${When}, start with ten minutes. Starting is the hard part.`,
       }[why ?? 'none']
       yield { key: `${why ?? 'miss'}:${titleKey(t)}`, text }

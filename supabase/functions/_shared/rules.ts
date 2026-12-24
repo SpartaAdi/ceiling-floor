@@ -38,9 +38,16 @@ export interface RDay {
   note?: string
   /** The tip Gemini wrote for the day after this one */
   next?: { text: string }
+  /** What the coach knows about you; only the latest day that has it counts */
+  knows?: Knows
 }
 export interface Sleep { bed: string; wake: string }
-export type Reason = 'late' | 'tired' | 'time' | 'forgot' | 'distracted' | 'came'
+/** 'late' is an old one: it did not say why you were late */
+export type Reason = 'woke' | 'over' | 'busy' | 'came' | 'tired' | 'distracted' | 'time' | 'forgot' | 'late'
+/** Something the coach noticed about you, with the days that showed it */
+export interface Pattern { id: string; kind: 'trap' | 'helps' | 'about'; text: string; days: string[] }
+/** `notTrue`: what it noticed and you said is wrong */
+export interface Knows { patterns: Pattern[]; notTrue: string[] }
 /** What you said about a block of a suggested routine */
 export interface Answer {
   date: string

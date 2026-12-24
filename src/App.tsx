@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Block, Theme } from './types'
-import { checkTip } from '../supabase/functions/_shared/coach.ts'
+import { checkTip, learn } from '../supabase/functions/_shared/coach.ts'
 import { addDays, blockLen, blocksOf, evaluate, type Clock } from '../supabase/functions/_shared/rules.ts'
 import { CloseDay } from './components/CloseDay'
 import { WeekStrip } from './components/WeekStrip'
@@ -8,7 +8,7 @@ import { Sheet } from './components/ui'
 import { useAskCoach } from './hooks/useAskCoach'
 import { useAutoUpdate } from './hooks/useAutoUpdate'
 import { useNow } from './hooks/useNow'
-import { closeDay, closeMarks, setMinutes, setNextTip, toggleHabit } from './lib/dayLogic'
+import { closeDay, closeMarks, setKnows, setMinutes, setNextTip, toggleHabit } from './lib/dayLogic'
 import { dayTitle } from './lib/format'
 import { tabTitle } from './lib/now'
 import { nowMin, toKey } from './lib/time'
@@ -106,8 +106,12 @@ export default function App() {
       if (id !== lastAsk.current) return
       setReading(false)
       const text = checkTip(raw)
-      if (text) changeQuietly((d) => (told || d.days[date]?.confirmed) && setNextTip(d, date, text))
-      else if (told) notify('Feedback saved. Gemini is busy and reads it later')
+      changeQuietly((d) => {
+        const knows = learn(d, clock.date, raw)
+        if (knows) setKnows(d, clock.date, knows)
+        if (text && (told || d.days[date]?.confirmed)) setNextTip(d, date, text)
+      })
+      if (!text && told) notify('Feedback saved. Gemini is busy and reads it later')
     })
   }, [tipAfter, canAsk, ask, data, clock, changeQuietly, notify])
 

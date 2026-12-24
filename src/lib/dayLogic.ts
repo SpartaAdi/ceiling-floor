@@ -1,4 +1,5 @@
-import type { AppData, Block, DayLog, DayResult, Reason, Sleep, TemplateKey } from '../types'
+import type { AppData, Block, DayLog, DayResult, Knows, Reason, Sleep, TemplateKey } from '../types'
+import { likelyReason } from '../../supabase/functions/_shared/coach.ts'
 import { blockLen, blocksOf, endMin, evaluate, habitState, isLogged, routineOf, startMin, takesStart, type Clock, type Move } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel, categoryFor } from './areas'
 import { templateFor } from './time'
@@ -91,10 +92,17 @@ export function closeMarks(d: AppData, date: string, clock: Clock, touched: Touc
     const status = day?.statuses[b.id]
     return status === 'missed' || (!status && closed) ? 0 : (day?.minutes?.[b.id] ?? blockLen(b))
   }
+  const blocks = blocksOf(d, date) as Block[]
+  const minutes = Object.fromEntries(blocks.map((b) => [b.id, touched.minutes[b.id] ?? start(b)]))
+  // Reasons the app can see are filled in, but not once more for a miss you already saved
+  const seen = blocks.filter((b) => !minutes[b.id] && !(closed && day?.statuses[b.id] === 'missed')).flatMap((b) => {
+    const why = likelyReason(d, date, b, minutes)
+    return why ? [[b.id, why] as const] : []
+  })
   return {
-    minutes: Object.fromEntries((blocksOf(d, date) as Block[]).map((b) => [b.id, touched.minutes[b.id] ?? start(b)])),
+    minutes,
     habits: d.habits.filter((h) => touched.habits[h.id] ?? (day?.habits[h.id] || (!closed && habitState(d, h, date) === 'due'))).map((h) => h.id),
-    why: { ...day?.why, ...touched.why },
+    why: { ...Object.fromEntries(seen), ...day?.why, ...touched.why },
     note: touched.note ?? day?.note,
   }
 }
@@ -233,6 +241,12 @@ export function setSleep(d: AppData, date: string, sleep: Sleep) {
 
 export function setNextTip(d: AppData, date: string, text: string) {
   touchDay(d, date).next = { text }
+}
+
+/** What the coach knows about you moves on to this day: it is kept once. */
+export function setKnows(d: AppData, date: string, knows: Knows) {
+  for (const [key, day] of Object.entries(d.days)) if (day.knows && key !== date) delete touchDay(d, key).knows
+  touchDay(d, date).knows = structuredClone(knows)
 }
 
 /** Your own verdict (undefined = back to the automatic one). */

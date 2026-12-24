@@ -3,7 +3,7 @@ import type { AppData, Block, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
 import { addDays, blocksOf } from '../../../supabase/functions/_shared/rules.ts'
-import { addDayBlock, closeDay, copyBlocks, editDayBlock, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, setNextTip, setNote, setSleep, toggleHabit, touchDay } from '../dayLogic'
+import { addDayBlock, closeDay, copyBlocks, editDayBlock, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setKnows, setMinutes, setNextTip, setNote, setSleep, toggleHabit, touchDay } from '../dayLogic'
 import { applyUndo, undoPatch } from '../undo'
 import { normalize } from '../../services/storageService'
 import { MON, TUE, WED, fresh, idOf, logDay } from './helpers'
@@ -194,6 +194,24 @@ describe('the same day on two devices, before they caught up with each other', (
     phone.edit((d) => setDayResult(d, MON, 'unproductive'), 200)
     mac.edit((d) => setNextTip(d, MON, 'Start with ten minutes.'), 300)
     expect(both()).toMatchObject({ result: 'unproductive', next: { text: 'Start with ten minutes.' }, confirmed: true })
+  })
+  it('what the coach learned never takes back a setting or a day, and can be undone alone', () => {
+    const knows = { patterns: [{ id: 'p1', kind: 'trap' as const, text: 'A film after 11 pm costs you the next Workout', days: [MON] }], notTrue: [] }
+    const { mac, phone, both } = pair((d) => closeDay(d, MON, { minutes: {}, habits: [] }))
+    phone.edit((d) => void (d.settings.lifeAreas![0].label = 'Renamed'), 200)
+    phone.edit((d) => setDayResult(d, MON, 'unproductive'), 210)
+    mac.edit((d) => setKnows(d, MON, knows), 300)
+    expect(both()).toMatchObject({ knows, result: 'unproductive', confirmed: true })
+    expect(label(mergeData(mac.data, phone.data), 0)).toBe('Renamed')
+    // Moved on to the next day, then one line taken out and put back
+    mac.edit((d) => setKnows(d, TUE, knows), 400)
+    expect(both()).not.toHaveProperty('knows')
+    const before = structuredClone(mac.data)
+    mac.edit((d) => setKnows(d, TUE, { patterns: [], notTrue: ['A film after 11 pm costs you the next Workout'] }), 500)
+    const patch = undoPatch(before, mac.data)!
+    mac.edit((d) => setNote(d, TUE, 'Office ran late'), 600)
+    mac.edit((d) => applyUndo(d, patch), 700)
+    expect(mac.data.days[TUE]).toMatchObject({ knows, note: 'Office ran late' })
   })
   it('the same block marked on both: the newest wins', () => {
     const { mac, phone, both } = pair()

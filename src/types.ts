@@ -1,6 +1,6 @@
-import type { CoachSettings, DayRanges, RangeEntry, Reason, RoutineEntry, Sleep } from '../supabase/functions/_shared/rules.ts'
+import type { CoachSettings, DayRanges, Knows, RangeEntry, Reason, RoutineEntry, Sleep } from '../supabase/functions/_shared/rules.ts'
 
-export type { Answer, CoachSettings, DayRanges, Range, RangeEntry, Reason, Sleep } from '../supabase/functions/_shared/rules.ts'
+export type { Answer, CoachSettings, DayRanges, Knows, Pattern, Range, RangeEntry, Reason, Sleep } from '../supabase/functions/_shared/rules.ts'
 
 /** How a day went, scored from what you did (you can change it). */
 export type DayResult = 'productive' | 'unproductive' | 'missed'
@@ -63,6 +63,8 @@ export interface DayLog {
   note?: string
   /** The tip Gemini wrote for the next day */
   next?: { text: string }
+  /** What the coach knows about you; only the latest day that has it counts */
+  knows?: Knows
   updatedAt: number
   /** When each tick, each block and the plan as a whole last changed, so two devices can fill in the same day (sync only) */
   edits?: Record<string, number>

@@ -3,7 +3,7 @@ import type { Clock } from '../../supabase/functions/_shared/rules.ts'
 import { useStore } from '../store/AppStore'
 import { useSync } from '../sync/SyncProvider'
 
-const PATIENCE_MS = 40_000
+const PATIENCE_MS = 65_000
 
 /** Gemini, through our own server: it reads the synced copy, so that is brought up to date first. Null = no answer. */
 export function useAskCoach() {

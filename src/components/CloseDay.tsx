@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { AppData, Block, Reason } from '../types'
-import { feedbackQuestion, REASONS } from '../../supabase/functions/_shared/coach.ts'
+import { feedbackQuestion, REASONS, reasonText } from '../../supabase/functions/_shared/coach.ts'
 import { areaOf, blockLen, blocksOf, evaluate, habitState, rangesOn, startMin, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { closeDay, closeMarks, MAX_EXTRA, type Touched } from '../lib/dayLogic'
 import { balanceText, clockLabel, dayTitle, dur, longDate, RESULT_TEXT } from '../lib/format'
@@ -66,6 +66,7 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
                 <select aria-label={`Why ${nameOf(b)}`} value={why?.[b.id] ?? ''} onChange={(x) => setTouched((v) => ({ ...v, why: { ...v.why, [b.id]: (x.target.value || undefined) as Reason | undefined } }))}>
                   <option value="">Why?</option>
                   {REASONS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+                  {why?.[b.id] && !REASONS.some(([id]) => id === why[b.id]) && <option value={why[b.id]}>{reasonText(why[b.id]!)}</option>}
                 </select>
               )}
             </div>

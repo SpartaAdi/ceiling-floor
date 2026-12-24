@@ -45,9 +45,9 @@ const markOf = (d: Marks | undefined, key: string) => {
 
 /**
  * Besides its ticks, a day has a plan (its blocks) and a state (closed, day off, your verdict).
- * Last night's sleep, your feedback and the tip for the next day come at other times, so they merge alone.
+ * Last night's sleep, your feedback, the tip for the next day and what the coach learned come at other times, so they merge alone.
  */
-const ALONE = ['sleep', 'note', 'next'] as const
+const ALONE = ['sleep', 'note', 'next', 'knows'] as const
 const PARTS = ['plan', 'state', ...ALONE] as const
 type Part = (typeof PARTS)[number]
 const PLAN = ['blocks', 'template', 'custom']

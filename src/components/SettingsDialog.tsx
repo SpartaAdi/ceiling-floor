@@ -17,7 +17,7 @@ const backupAge = (at?: number) => {
 const COACH = [
   { id: 'tips', label: 'A tip every day', hint: 'From what went wrong yesterday' },
   { id: 'routine', label: 'Routine reviews', hint: 'After 15 days, or when 5 of 7 go wrong' },
-  { id: 'ai', label: 'Use Gemini', hint: 'Reads your notes and times. Google may use them to improve its products.' },
+  { id: 'ai', label: 'Use Gemini', hint: 'Reads your notes and times, and learns from them. See Week for what it knows. Google may use them to improve its products.' },
 ] as const
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { askGemini, URL_INTERACTIONS } from '../../../supabase/functions/_shared/gemini.ts'
 import { checkTip } from '../../../supabase/functions/_shared/coach.ts'
 import { addDays } from '../../../supabase/functions/_shared/rules.ts'
-import { editDayBlock, setDayOff, setMinutes, setNextTip, setNote } from '../dayLogic'
+import { editDayBlock, setDayOff, setKnows, setMinutes, setNextTip, setNote } from '../dayLogic'
 import { fresh, idOf, logDay, MON } from './helpers'
 
 const state = () => {
@@ -21,6 +21,7 @@ function server(...answers: unknown[]) {
   const fetch = async (url: string | URL | Request, init?: RequestInit) => {
     asked.push({ url: String(url), headers: init!.headers as Record<string, string>, body: JSON.parse(String(init!.body)) })
     const a = answers.shift()
+    if (a instanceof Error || a instanceof DOMException) throw a
     return a instanceof Response ? a : new Response(JSON.stringify(a))
   }
   return { asked, fetch }
@@ -159,6 +160,39 @@ describe('asking Gemini', () => {
     const refused = server(new Response('', { status: 403 }), answer({ text: 'x' }))
     await expect(ask(refused)).rejects.toThrow(/^Gemini answered 403$/) // a wrong key stays wrong
     expect(refused.asked).toHaveLength(1)
+  })
+  it('a slow answer is cut off in time to ask the other model, which thinks less', async () => {
+    const slow = () => new DOMException('Signal timed out.', 'TimeoutError')
+    const ask = (s: ReturnType<typeof server>) => askGemini({ kind: 'tip', state: state(), clock, key: 'k', model: 'main', spare: 'other', fetch: s.fetch, pause: async () => {} })
+    const s = server(slow(), answer({ text: 'x' }))
+    expect(await ask(s)).toEqual({ text: 'x' })
+    expect(s.asked.map((q) => [q.body.model, q.body.generation_config])).toEqual([['main', undefined], ['other', { thinking_level: 'low' }]])
+    await expect(ask(server(slow(), slow(), slow(), slow(), slow()))).rejects.toThrow('timed out')
+    await expect(ask(server(new TypeError('no network'), answer({ text: 'x' })))).rejects.toThrow('no network')
+  })
+  it('knows your profile and what the app counted, and says what it noticed', async () => {
+    const d = state()
+    setKnows(d, clock.date, { patterns: [{ id: 'p1', kind: 'trap', text: 'Late films cost you the next Workout', days: [MON, addDays(MON, 1)] }], notTrue: [] })
+    const s = server(answer({ text: 'x' }), answer(same(d)))
+    for (const kind of ['tip', 'routine'] as const) await askGemini({ kind, state: d, clock, key: 'k', model: 'm', fetch: s.fetch })
+    for (const q of s.asked) {
+      const facts = JSON.parse(q.body.input as string)
+      expect(facts.profile).toEqual([{ id: 'p1', kind: 'trap', text: 'Late films cost you the next Workout', seenOn: 2, last: addDays(MON, 1) }])
+      expect(facts.counted).toMatchObject({ days: 5, reasons: [{ why: 'Ran late', days: 1 }] })
+      expect(q.body.system_instruction).toMatch(/"profile"/)
+    }
+    const { schema } = s.asked[0].body.response_format as { schema: { required: string[]; properties: Record<string, unknown> } }
+    expect(schema.required).toEqual(['patterns', 'text'])
+    expect(s.asked[0].body.system_instruction).toMatch(/seen on one day/)
+    expect(s.asked[0].body.system_instruction).toMatch(/Never write down names, health, money/)
+  })
+  it('knows what the day after holds, so it promises nothing that is not there', async () => {
+    const s = server(answer({ text: 'x' }), answer({ text: 'x' }))
+    for (const date of [addDays(MON, 2), addDays(MON, 3)]) await askGemini({ kind: 'tip', state: state(), clock: { date, minutes: 1439 }, key: 'k', model: 'm', fetch: s.fetch })
+    const [thu, fri] = s.asked.map((q) => JSON.parse(q.body.input as string))
+    expect(thu.dayAfter).toEqual({ date: addDays(MON, 4), startsWith: '05:00 Morning Reset' })
+    expect(fri.dayAfter).toEqual({ date: addDays(MON, 5), startsWith: 'nothing planned' })
+    expect(s.asked[0].body.system_instruction).toMatch(/times of their own plan is not advice/)
   })
   it('an error, an empty answer or half an answer is no answer, and the key stays out of the message', async () => {
     const d = state()

@@ -251,6 +251,17 @@ describe('what happened, in your words', () => {
     closeDay(d, FRI, closeMarks(d, FRI, now, { minutes: {}, habits: {}, why: { [gym]: undefined } }))
     expect(d.days[FRI].why).toBeUndefined()
   })
+  it('fills in the reason it can see, which you can change or take back for good', () => {
+    const d = fresh()
+    setSleep(d, FRI, { bed: '01:30', wake: '09:00' })
+    const gym = blocksOf(d, FRI).find((b) => b.title === 'Gym')!.id
+    expect(closeMarks(d, FRI, now, { minutes: {}, habits: {} }).why).toEqual({}) // nothing missed, nothing to explain
+    expect(closeMarks(d, FRI, now, { minutes: { [gym]: 0 }, habits: {} }).why).toEqual({ [gym]: 'woke' })
+    expect(closeMarks(d, FRI, now, { minutes: { [gym]: 0 }, habits: {}, why: { [gym]: 'tired' } }).why).toEqual({ [gym]: 'tired' })
+    closeDay(d, FRI, closeMarks(d, FRI, now, { minutes: { [gym]: 0 }, habits: {}, why: { [gym]: undefined } }))
+    expect(d.days[FRI].why).toBeUndefined()
+    expect(closeMarks(d, FRI, now, { minutes: {}, habits: {} }).why).toEqual({})
+  })
   it('telling when you slept is not logging the day', () => {
     const d = fresh()
     logDay(d, MON)

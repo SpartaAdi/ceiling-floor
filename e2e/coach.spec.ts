@@ -57,6 +57,22 @@ test('a missed block takes a reason, the day takes a note, and tomorrow’s tip 
   await expect(tip(page)).toBeVisible()
 })
 
+test('the reason it can see is filled in, and there is one for every kind of day', async ({ page }) => {
+  const d = sample()
+  setSleep(d, TODAY, { bed: '01:30', wake: '09:00' })
+  await open(page, d, '/?close=today')
+  const dlg = page.getByRole('dialog', { name: 'Close the day' })
+  await dlg.getByRole('button', { name: 'Gym', exact: true }).click()
+  await expect(dlg.getByLabel('Why Gym')).toHaveValue('woke') // over at 8:30, awake from 9
+  await expect(dlg.getByLabel('Why Gym').getByRole('option')).toHaveText(['Why?', 'Woke up late', 'Earlier block ran over', 'Busy elsewhere', 'Something urgent', 'Too tired', 'Distracted', 'Wrong time', 'Forgot'])
+  await dlg.getByRole('button', { name: 'Bunny Time', exact: true }).click()
+  await expect(dlg.getByLabel('Why Bunny Time')).toHaveValue('')
+  await dlg.getByLabel('Why Bunny Time').selectOption('Busy elsewhere')
+  await dlg.getByRole('button', { name: 'Save the day' }).click()
+  const after = await saved(page)
+  expect(after.days[TODAY].why).toEqual({ [blockId(after, TODAY, 'Gym')]: 'woke', [blockId(after, TODAY, 'Bunny Time')]: 'busy' })
+})
+
 test('feedback has its own box on the day: kept when you leave it, and there when you close the day', async ({ page }) => {
   const errors = await open(page)
   await expect(feedback(page)).toBeVisible()
@@ -173,6 +189,17 @@ test('a routine that fits stays as it is, and the reviews can stop', async ({ pa
   await page.getByRole('switch', { name: 'Routine reviews' }).click()
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByText('Your routine is set')).toBeHidden()
+})
+
+test('the week says what your coach counted, without an account too', async ({ page }) => {
+  const d = sample()
+  const about = (p: Page) => p.getByRole('region', { name: 'What your coach knows about you' })
+  const empty = await page.context().newPage()
+  await open(empty, d, '/#/week')
+  await expect(about(empty)).toHaveCount(0) // nothing to say yet
+  for (const n of [-4, -3, -2]) d.days[day(n)].why = { [blockId(d, day(n), 'Gym')]: 'busy' }
+  await open(page, d, '/#/week')
+  await expect(about(page)).toContainText('Most common reason for a missed block: busy elsewhere, on 3 of')
 })
 
 test('the week compares sleep too', async ({ page }) => {
