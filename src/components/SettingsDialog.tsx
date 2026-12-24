@@ -4,7 +4,8 @@ import { isLogged } from '../../supabase/functions/_shared/rules.ts'
 import { importJSON, shareBackup } from '../services/storageService'
 import { useStore } from '../store/AppStore'
 import { Account } from './Account'
-import { Choice, Sheet } from './ui'
+import { useSync } from '../sync/SyncProvider'
+import { Choice, Sheet, Switch } from './ui'
 
 const loggedDays = (d: AppData) => Object.values(d.days).filter((x) => isLogged(x)).length
 const backupAge = (at?: number) => {
@@ -13,8 +14,15 @@ const backupAge = (at?: number) => {
   return `Last saved ${n < 1 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`}`
 }
 
+const COACH = [
+  { id: 'tips', label: 'A tip every day', hint: 'From what went wrong yesterday' },
+  { id: 'routine', label: 'Routine reviews', hint: 'After 15 days, or when 5 of 7 go wrong' },
+  { id: 'ai', label: 'Use Gemini', hint: 'Reads your notes and times. Google may use them to improve its products.' },
+] as const
+
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { data, change, notify, setTheme, replaceAll, clearAll } = useStore()
+  const { user } = useSync()
   const [file, setFile] = useState<AppData | null>(null)
   const [error, setError] = useState('')
   const [clearing, setClearing] = useState(false)
@@ -37,6 +45,15 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <h3>Look</h3>
           <Choice name="Theme" value={data.settings.theme} onChange={setTheme} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]} />
           <p className="hint with-keys">Press ? on any screen to see the keyboard shortcuts.</p>
+        </section>
+        <section>
+          <h3>Coach</h3>
+          {COACH.filter((c) => c.id !== 'ai' || user).map(({ id, label, hint }) => (
+            <div className="row" key={id}>
+              <span>{label}<small>{hint}</small></span>
+              <Switch label={label} on={data.settings.coach?.[id] !== false} onChange={(on) => change((d) => void (d.settings.coach = { ...d.settings.coach, [id]: on }))} />
+            </div>
+          ))}
         </section>
         <section>
           <h3>Your data</h3>

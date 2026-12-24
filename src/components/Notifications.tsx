@@ -9,7 +9,7 @@ import { toMin } from '../lib/time'
 import { Switch } from './ui'
 
 const KINDS: { id: NoteKind; label: string; hint: string; quiet: string; time?: 'morning' | 'evening' }[] = [
-  { id: 'morning', label: 'Morning plan', hint: 'Only what is different about today', quiet: 'your plan is balanced', time: 'morning' },
+  { id: 'morning', label: 'Morning tip', hint: 'One tip for the day, or a review that is ready', quiet: 'nothing needs a word', time: 'morning' },
   { id: 'slip', label: 'Blocks you tend to skip', hint: 'Silent for the ones you already keep', quiet: 'you keep today’s blocks' },
   { id: 'nudge', label: 'Balance nudge', hint: 'Only while you can still fix the day', quiet: 'today is on plan' },
   { id: 'close', label: 'Close the day', hint: 'Only if the day is not closed yet', quiet: 'today is closed', time: 'evening' },

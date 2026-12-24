@@ -10,6 +10,7 @@ const base = () => {
   const d = fresh()
   d.settings.reminders = { morning: '06:00', evening: '21:30' }
   for (const h of d.habits) delete h.times
+  d.settings.coach = { tips: false, routine: false } // the coach has its own tests
   return d
 }
 const only = (d: AppData, ...kinds: string[]) => {
@@ -339,6 +340,42 @@ describe('the whole week, every five minutes', () => {
     expect(run(only(base()), MON)).toEqual([])
     expect(planNotes(null, [], at(MON, '21:30'))).toEqual([])
     expect(planNotes({}, [], at(MON, '21:30'))).toEqual([])
+  })
+})
+
+describe('the coach in the morning note', () => {
+  const coached = () => {
+    const d = only(base(), 'morning')
+    delete d.settings.coach
+    return d
+  }
+  it('brings the tip of the day, another one each morning, and asks for last night', () => {
+    const d = coached()
+    logDay(d, MON, { Gym: 0 })
+    const [n, ...more] = run(d, TUE)
+    expect(n).toMatchObject({ minutes: 360, title: 'Tip for today', body: 'You missed Gym yesterday. Today at 6:30 am, start with ten minutes. Starting is the hard part. Tap to add last night’s sleep.', url: '/' })
+    expect(more).toEqual([])
+    logDay(d, TUE, { Gym: 0 })
+    d.days[WED] = { date: WED, blocks: [], statuses: {}, habits: {}, draft: true, updatedAt: 1, sleep: { bed: '22:00', wake: '05:00' } }
+    const wed = run(d, WED)[0]
+    expect(wed.body).not.toBe(n.body)
+    expect(wed.body).not.toContain('Tap to add')
+  })
+  it('a review that is ready comes first, once a week at most; a forgotten day before that', () => {
+    const d = coached()
+    d.templates.weekend = []
+    for (let i = 21; i > 0; i--) if (![6, 0].includes((((21 - i) % 7) + 1) % 7)) logDay(d, addDays(MON, -i))
+    const sent: Sent[] = []
+    expect(run(d, MON, sent)).toMatchObject([{ title: 'Your routine review is ready', url: '/#/plan' }])
+    logDay(d, MON)
+    expect(run(d, TUE, sent)[0].title).toBe('Tip for today')
+    expect(run(d, THU)[0].title).toBe('Yesterday is still open')
+  })
+  it('questions to Gemini do not use up the four notes of a day', () => {
+    const d = coached()
+    logDay(d, MON)
+    const asked = Array.from({ length: 6 }, (_, i) => ({ date: TUE, kind: 'ai', cause: String(i) }))
+    expect(run(d, TUE, asked)).toHaveLength(1)
   })
 })
 

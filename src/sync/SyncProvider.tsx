@@ -46,7 +46,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   const dataRef = useRef(data)
   dataRef.current = data
-  const running = useRef(false)
+  const running = useRef<Promise<void> | null>(null)
   const again = useRef(false)
 
   // Load the Supabase client only when sync is configured
@@ -69,13 +69,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [configured])
 
+  /** Resolves once everything up to now is synced, also when a sync was already on its way */
   const syncNow = useCallback(async () => {
     if (!cloud || !user || !ready) return
     if (running.current) {
       again.current = true
-      return
+      return running.current
     }
-    running.current = true
+    let finished = () => {}
+    running.current = new Promise((r) => (finished = r))
     setState('syncing')
     try {
       do {
@@ -91,7 +93,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setError(offline ? null : e instanceof Error ? e.message : 'Sync failed')
       setState(offline ? 'offline' : 'error')
     } finally {
-      running.current = false
+      running.current = null
+      finished()
       setSettled(true)
     }
   }, [cloud, user, ready, applyRemote])

@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Block, Theme } from './types'
+import { checkTip } from '../supabase/functions/_shared/coach.ts'
 import { addDays, blockLen, blocksOf, evaluate, type Clock } from '../supabase/functions/_shared/rules.ts'
 import { CloseDay } from './components/CloseDay'
 import { WeekStrip } from './components/WeekStrip'
 import { Sheet } from './components/ui'
+import { useAskCoach } from './hooks/useAskCoach'
 import { useAutoUpdate } from './hooks/useAutoUpdate'
 import { useNow } from './hooks/useNow'
-import { closeDay, closeMarks, setMinutes, toggleHabit } from './lib/dayLogic'
+import { closeDay, closeMarks, setMinutes, setNextTip, toggleHabit } from './lib/dayLogic'
 import { dayTitle } from './lib/format'
 import { tabTitle } from './lib/now'
 import { nowMin, toKey } from './lib/time'
@@ -52,7 +54,7 @@ function takeLink(clock: Clock): { close?: string; did?: { id: string; on: strin
 }
 
 export default function App() {
-  const { data, ready, change, notify, toast, undo } = useStore()
+  const { data, ready, change, changeQuietly, notify, toast, undo } = useStore()
   const { settled } = useSync()
   const now = useNow()
   const clock = useMemo<Clock>(() => ({ date: toKey(now), minutes: nowMin(now) }), [now])
@@ -65,6 +67,9 @@ export default function App() {
   const [did, setDid] = useState<{ id: string; on: string } | null>(null)
   const [toHabits, setToHabits] = useState<string | null>(null)
   const [keys, setKeys] = useState(false)
+  const { canAsk, ask } = useAskCoach()
+  const asked = useRef<string | null>(null)
+  const [tipAfter, setTipAfter] = useState<string | null>(null)
   useTheme(data.settings.theme)
   useAutoUpdate()
 
@@ -85,6 +90,26 @@ export default function App() {
     document.querySelector('.habits')?.scrollIntoView({ block: 'center' })
     setToHabits(null)
   }, [toHabits, view])
+
+  // Once a day is closed, Gemini reads it and writes the tip for the next one
+  useEffect(() => {
+    if (!tipAfter) return
+    setTipAfter(null)
+    if (!canAsk || data.settings.coach?.tips === false || tipAfter < addDays(clock.date, -1)) return
+    void ask('tip', { date: tipAfter, minutes: 1439 }).then((raw) => {
+      const text = checkTip(raw)
+      if (text) changeQuietly((d) => d.days[tipAfter]?.confirmed && setNextTip(d, tipAfter, text))
+    })
+  }, [tipAfter, canAsk, ask, data, clock, changeQuietly])
+
+  // No answer last night, when the phone was locked perhaps: once more, if you left a note only Gemini can read
+  useEffect(() => {
+    const yesterday = addDays(clock.date, -1)
+    const y = data.days[yesterday]
+    if (!ready || !settled || !canAsk || asked.current === yesterday || !y?.confirmed || !y.note || y.next) return
+    asked.current = yesterday
+    setTipAfter(yesterday)
+  }, [ready, settled, canAsk, data, clock])
 
   // Waits for the latest from your other device, so an older copy never answers for it
   useEffect(() => {
@@ -155,6 +180,8 @@ export default function App() {
           onClose={() => setClosing(null)}
           onSave={(v) => {
             change((d) => closeDay(d, closing, closeMarks(d, closing, clock, v)), 'Day closed')
+            asked.current = closing
+            setTipAfter(closing)
             setClosing(null)
           }}
         />

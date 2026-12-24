@@ -1,4 +1,5 @@
-import { weekStartOf, type Clock } from '../../supabase/functions/_shared/rules.ts'
+import { usualSleep } from '../../supabase/functions/_shared/coach.ts'
+import { addDays, weekStartOf, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { CEILING, FLOOR, heightOf } from '../components/Room'
 import { colorVars, Mark } from '../components/ui'
 import { areaLabel } from '../lib/areas'
@@ -25,6 +26,7 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
   const short = one && one.gap < 0
   const skipped = isNow ? blockSlipping(data, clock) : null
   const went = timeSplit(data, start, clock)
+  const sleep = t.weeks.map((w) => usualSleep(data, addDays(w.start, 6), 7))
 
   return (
     <>
@@ -130,6 +132,12 @@ export function WeekScreen({ date, clock }: { date: string; clock: Clock }) {
                   {t.weeks.map((w) => <td key={w.start}>{w.logged ? `${w[k]} of ${k === 'balanced' ? w.judged : w.counted}` : 'None'}</td>)}
                 </tr>
               ))}
+              {sleep.some(Boolean) && (
+                <tr>
+                  <th scope="row">Sleep a night</th>
+                  {sleep.map((s, i) => <td key={t.weeks[i].start}>{s ? dur(s.minutes) : 'None'}</td>)}
+                </tr>
+              )}
             </tbody>
           </table>
         )}

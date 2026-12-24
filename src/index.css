@@ -115,6 +115,34 @@ main:focus { outline: 0; }
 .gone i { display: block; height: 100%; border-radius: 3px; background: light-dark(var(--c), var(--cd)); transition: width 0.3s; }
 .now-card .menu [role='menu'] { min-width: 150px; }
 
+/* The coach: last night, one tip */
+.first { display: grid; gap: 14px; align-content: start; }
+.first > * { margin: 0; }
+.night { display: flex; align-items: end; gap: 10px; }
+.night label { flex: 1; font-size: 14px; color: var(--soft); }
+.night input.time { display: block; width: 100%; margin-top: 4px; color: var(--ink); }
+.tip { padding-left: 14px; border-left: 3px solid var(--edge); }
+.tip small { display: block; font-size: 14px; color: var(--soft); }
+
+/* The routine review */
+.due { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 24px; padding: 16px 20px; border-radius: 20px; background: var(--fill); }
+.due > div { flex: 1 1 260px; }
+.due p, .coach-line { font-size: 15px; color: var(--soft); }
+.plan-row { border-bottom: 1px solid var(--line); }
+.plan-row .row { border: 0; padding-block: 8px; }
+.plan-row .row > :first-child { flex: none; }
+.plan-row .row > span { flex: 1; }
+.plan-row .row > span small { text-align: left; }
+.plan-row .row:hover span { text-decoration: none; }
+.plan-row .row:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.plan-row b { font-weight: 600; }
+.plan-row .bar { margin-block: 2px; }
+.plan-row:not(.changed) .bar { opacity: 0.35; }
+.plan-row.changed small:first-of-type { color: var(--ink); font-weight: 600; }
+.gone-row b { text-decoration: line-through; }
+.say { padding-bottom: 14px; }
+.scroll .say .chips { padding-top: 4px; }
+
 /* Day */
 .day { grid-template-rows: auto 1fr; row-gap: 24px; }
 .day > .first { grid-column: 2; }
@@ -126,8 +154,7 @@ main:focus { outline: 0; }
 .habits .head { color: var(--soft); }
 .habits h2 { color: var(--ink); }
 .habits h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 500; color: var(--soft); }
-.late { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.late:last-child { margin: 0; }
+.late { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fold { display: flex; align-items: center; gap: 8px; min-height: 60px; color: var(--soft); border-bottom: 1px solid var(--line); }
 .fold span { flex: 1; font-weight: 500; }
 .empty { display: grid; justify-items: center; gap: 8px; }
@@ -321,6 +348,7 @@ dialog.wide[open] { display: flex; flex-direction: column; }
 .check b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .check small { display: block; font-size: 14px; color: var(--soft); }
 .check.off b { color: var(--soft); text-decoration: line-through; }
+.check select { width: auto; max-width: 160px; height: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px; background: var(--fill); font-size: 15px; font-weight: 600; }
 .scroll .chips { padding-top: 16px; }
 
 /* The day as a timeline: one pixel is one minute */
@@ -432,6 +460,9 @@ dialog .choice label, .choice label { margin: 0; position: relative; font-size: 
   .foot .btn { width: 100%; }
   .tools .btn:not(.dots) { padding: 0 12px; }
   .wide > div { padding-inline: 16px; }
+  .actions.three { flex-wrap: wrap; }
+  .actions.three > * { flex: 1; }
+  .actions.three > :first-child { flex-basis: 100%; }
   .check .stepper output { width: 56px; font-size: 14px; }
   .week-days { gap: 4px; margin-bottom: 28px; }
   .week-days a { align-items: center; gap: 8px; min-height: 80px; padding: 10px 0; border-radius: 12px; font-size: 12px; text-align: center; white-space: nowrap; }

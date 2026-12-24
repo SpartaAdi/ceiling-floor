@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppData, Theme } from '../types'
+import { withRoutineLog } from '../../supabase/functions/_shared/coach.ts'
 import { withRangeLog } from '../../supabase/functions/_shared/rules.ts'
 import { createDefaultData } from '../data/defaults'
 import { storage } from '../services/storageService'
@@ -20,6 +21,8 @@ interface Store {
   notify: (text: string) => void
   /** One change to a draft of the data. With a message, it can be undone for a few seconds. */
   change: (fn: (d: AppData) => void, undoMessage?: string) => void
+  /** A change you did not make yourself: whatever you can undo stays undoable */
+  changeQuietly: (fn: (d: AppData) => void) => void
   undo: () => void
   setTheme: (t: Theme) => void
   replaceAll: (d: AppData) => void
@@ -66,15 +69,21 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     timer.current = window.setTimeout(() => setToast(null), TOAST_MS)
   }, [])
 
+  const draft = useCallback((fn: (d: AppData) => void) => {
+    const prev = latest.current
+    const next = structuredClone(prev)
+    fn(next)
+    const today = toKey(new Date())
+    next.settings = withRoutineLog(withRangeLog(next.settings, today), prev.templates.weekday, next.templates.weekday, today)
+    commit(next)
+    return prev
+  }, [commit])
+
   const store = useMemo<Omit<Store, 'data' | 'ready' | 'toast'>>(
     () => ({
       notify: (text) => show(text, false),
       change: (fn, undoMessage) => {
-        const prev = latest.current
-        const next = structuredClone(prev)
-        fn(next)
-        next.settings = withRangeLog(next.settings, toKey(new Date()))
-        commit(next)
+        const prev = draft(fn)
         if (undoMessage) {
           patch.current = undoPatch(prev, latest.current)
           show(undoMessage, true)
@@ -83,6 +92,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           setToast(null)
         }
       },
+      changeQuietly: (fn) => void draft(fn),
       undo: () => {
         if (!patch.current) return
         const next = structuredClone(latest.current)
@@ -97,7 +107,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       clearAll: () => commit({ ...createDefaultData(), meta: latest.current.meta }),
       applyRemote: (incoming) => put(mergeData(latest.current, incoming)),
     }),
-    [commit, put, show],
+    [commit, draft, put, show],
   )
 
   const value = useMemo(() => ({ ...store, data, ready, toast }), [store, data, ready, toast])

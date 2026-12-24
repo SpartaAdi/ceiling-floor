@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { AppData, Block, DayResult } from '../types'
+import { reviewOf } from '../../supabase/functions/_shared/coach.ts'
 import { addDays, blocksOf, endMin, evaluate, habitState, PRODUCTIVE_AT, routineOf, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel } from '../lib/areas'
 import { addDayBlock, applyMove, copyBlocks, editDayBlock, hhmm, newId, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, switchRoutine, tickEarlier, toggleHabit } from '../lib/dayLogic'
@@ -13,6 +14,7 @@ import { useStore } from '../store/AppStore'
 import { BlockDialog } from '../components/BlockDialog'
 import { BlockRow } from '../components/BlockRow'
 import { ClashBar } from '../components/ClashBar'
+import { LastNight, Tip } from '../components/Coach'
 import { CopyDay } from '../components/CopyDay'
 import { DayLine, type Moved } from '../components/DayLine'
 import { NowCard } from '../components/NowCard'
@@ -28,6 +30,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const [sliding, setSliding] = useState<(Moved & Held) | null>(null)
   const room = useRef<HTMLElement>(null)
   const [showAll, setShowAll] = useState(false)
+  const [askSleep, setAskSleep] = useState(false)
   const over = () => (date === clock.date ? (blocksOf(data, date) as Block[]) : []).filter((b) => endMin(b) <= clock.minutes).map((b) => b.id)
   // Decided when the day opens or you come back to it, so a row never vanishes under your finger
   const [folded, setFolded] = useState(over)
@@ -90,6 +93,11 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
   const y = evaluate(data, yesterday, clock)
   const forgotten = isToday && !y.closed && !y.off && y.result !== 'none' && blocksOf(data, yesterday).length > 0
 
+  const coach = data.settings.coach
+  const coached = !(coach?.tips === false && coach.routine === false)
+  // Asked from four in the morning to three in the afternoon; after that the menu still takes it
+  const wantsSleep = isToday && (askSleep || (!day?.sleep && live && !e.off && clock.minutes >= 240 && clock.minutes < 900 && coached))
+
   const setMark = (b: Block) => (minutes: number | null | undefined, swiped?: boolean) =>
     change((d) => setMinutes(d, date, b.id, minutes), swiped ? `${b.title} ${minutes === null ? 'missed' : 'done'}` : undefined)
   const markOf = (b: Block) => ({ status: day?.statuses[b.id], minutes: day?.minutes?.[b.id] })
@@ -127,6 +135,14 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
             </div>
           )}
           {card && <NowCard card={card} clock={clock} onCloseDay={() => onCloseDay(date)} />}
+          {wantsSleep && <LastNight clock={clock} onDone={() => setAskSleep(false)} />}
+          {live && <Tip data={data} date={date} />}
+          {live && reviewOf(data, clock).state === 'due' && (
+            <div className="late">
+              <span>Your routine review is ready</span>
+              <a className="btn quiet" href={linkTo('plan', date, clock.date)} aria-label="See your routine review">See it</a>
+            </div>
+          )}
         </div>
       )}
       <div className="left">
@@ -187,6 +203,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
               items={[
                 ...(canSwitch ? [[`Use the ${other} routine`, () => change((d) => switchRoutine(d, date), `This day uses the ${other} routine`)] as [string, () => void]] : []),
                 ...(day?.blocks.length || day?.custom ? [['Back to routine', () => change((d) => resetDayToRoutine(d, date), 'Back to your routine')] as [string, () => void]] : []),
+                ...(isToday && !wantsSleep && (day?.sleep || coached) ? [[day?.sleep ? 'Change last night' : 'Add last night', () => setAskSleep(true)] as [string, () => void]] : []),
                 e.off ? ['Count this day', () => change((d) => setDayOff(d, date, false))] : ['Day off', () => change((d) => setDayOff(d, date, true), 'Marked as a day off')],
               ]}
             />
@@ -268,7 +285,7 @@ export function DayScreen({ date, clock, dialog, setDialog, onCloseDay }: { date
         )}
         {markable && blocks.length > 0 &&
           (e.closed ? (
-            <p className="hint">Day closed <button type="button" className="link" onClick={() => onCloseDay(date)}>Change it</button></p>
+            <p className="hint">{day?.note ? `“${day.note}” ` : 'Day closed '}<button type="button" className="link" onClick={() => onCloseDay(date)}>Change it</button></p>
           ) : (
             <>
               {card?.kind !== 'close' && (

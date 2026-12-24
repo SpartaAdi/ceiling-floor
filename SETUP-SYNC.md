@@ -58,6 +58,16 @@ come as one). Each one has a reason: what is
 different about today, a block you tend to skip, a day that is losing its balance, a day not closed yet, the week in one
 line. The same thing is not sent again the next day. Switches and times are in **Plan → Phone notifications**.
 
+## 5. The coach with Gemini (3 min, optional)
+Without it, tips and routine reviews come from the app's own rules. With it, Gemini also reads your notes.
+1. [Google AI Studio](https://aistudio.google.com/apikey) → **Create API key**. On the free tier Google may use what it gets to improve its products.
+2. Supabase → **Edge Functions → Secrets** → add `GEMINI_API_KEY`. Never put it in Vercel or in the app: there everyone could read it.
+   `GEMINI_MODEL` is optional.
+3. Deploy the function: `npx supabase functions deploy coach --no-verify-jwt`
+
+It gets block names, times, reasons, notes and sleep; not your name or email. At most 20 questions a day.
+Switch it off in **Plan → Settings → Coach**.
+
 ## Updating from the previous version
 In this order, because the function needs the new table:
 1. **SQL Editor** → run [`supabase/schema.sql`](supabase/schema.sql) again (safe to repeat; it adds `reminder_log`).

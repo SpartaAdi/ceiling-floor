@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import type { AppData, Block } from '../types'
+import type { AppData, Block, Reason } from '../types'
+import { REASONS } from '../../supabase/functions/_shared/coach.ts'
 import { areaOf, blockLen, blocksOf, evaluate, habitState, rangesOn, startMin, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { closeDay, closeMarks, MAX_EXTRA, type Touched } from '../lib/dayLogic'
 import { balanceText, clockLabel, dayTitle, dur, longDate, RESULT_TEXT } from '../lib/format'
@@ -20,7 +21,7 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
   const habits = data.habits.filter((h) => habitState(data, h, date) !== 'rest' || day?.habits[h.id])
   const { settled } = useSync()
   const [touched, setTouched] = useState<Touched>({ minutes: {}, habits: {} })
-  const { minutes, habits: ticked } = useMemo(() => closeMarks(data, date, clock, touched), [data, date, clock, touched])
+  const { minutes, habits: ticked, why, note } = useMemo(() => closeMarks(data, date, clock, touched), [data, date, clock, touched])
 
   const e = useMemo(() => {
     const d = structuredClone(data)
@@ -56,6 +57,12 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
                 </span>
               </button>
               {m > 0 && <Stepper label={[`Less ${b.title}`, `More ${b.title}`]} value={dur(m)} less={m <= 15} more={m >= len + MAX_EXTRA} onLess={() => set({ [b.id]: Math.max(15, m - 15) })} onMore={() => set({ [b.id]: Math.min(len + MAX_EXTRA, m + 15) })} />}
+              {!m && (
+                <select aria-label={`Why ${b.title}`} value={why?.[b.id] ?? ''} onChange={(x) => setTouched((v) => ({ ...v, why: { ...v.why, [b.id]: (x.target.value || undefined) as Reason | undefined } }))}>
+                  <option value="">Why?</option>
+                  {REASONS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+                </select>
+              )}
             </div>
           )
         })}
@@ -77,6 +84,10 @@ export function CloseDay({ data, date, clock, onSave, onClose }: {
             ))}
           </div>
         )}
+        <label className="what">
+          What happened {title === 'Today' ? 'today' : 'that day'}?
+          <input type="text" maxLength={400} placeholder="Optional, helps tomorrow’s tip" value={note ?? ''} onChange={(x) => setTouched((v) => ({ ...v, note: x.target.value }))} />
+        </label>
       </div>
       <div className="actions">
         <button type="button" className="btn" disabled={!settled} onClick={() => onSave(touched)}>{settled ? 'Save the day' : 'Getting the latest'}</button>

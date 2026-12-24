@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import type { AppData } from '../src/types.ts'
 import { createDefaultData } from '../src/data/defaults.ts'
 import { closeDay, setMinutes } from '../src/lib/dayLogic.ts'
-import { addDays } from '../supabase/functions/_shared/rules.ts'
+import { addDays, dayTypeOf } from '../supabase/functions/_shared/rules.ts'
 
 /** Friday 18 December 2026, 5:40 pm in India */
 export const TODAY = '2026-12-18'
@@ -24,6 +24,14 @@ export function sample(): AppData {
   closed(d, day(-4))
   closed(d, day(-3), ['Bunny Time'])
   closed(d, day(-2), ['Gym', 'Evening Sitting'], ['meds', 'triphala', 'brush'])
+  return d
+}
+
+/** Fifteen closed days before today; on weekdays these blocks were missed */
+export const fifteen = (missed: string[] = ['Evening Sitting']) => {
+  const d = sample()
+  d.days = {}
+  for (let n = -15; n < 0; n++) closed(d, day(n), dayTypeOf(day(n)) === 'weekday' ? missed : [])
   return d
 }
 

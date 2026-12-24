@@ -24,7 +24,7 @@ node scripts/qa/contrast-audit.mjs   # contrast and tap sizes, light and dark
 ```
 
 ## Structure
-- `supabase/functions/_shared/`: `rules.ts` (scores), `reminders.ts` (what is worth a notification), `run.ts` (one scheduled run)
+- `supabase/functions/_shared/`: `rules.ts` (scores), `reminders.ts` (what is worth a notification), `run.ts` (one scheduled run), `coach.ts` (sleep, tips, routine reviews), `gemini.ts` (what Gemini is asked)
 - `src/lib/`: day edits, habits, week trend, wording
 - `src/screens/`, `src/components/`: Day, Week, Plan and their dialogs
 - `src/store/`, `src/services/`: local data, backup and restore

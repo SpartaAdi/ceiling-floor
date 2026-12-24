@@ -1,6 +1,6 @@
-import type { DayRanges, RangeEntry } from '../supabase/functions/_shared/rules.ts'
+import type { CoachSettings, DayRanges, RangeEntry, Reason, RoutineEntry, Sleep } from '../supabase/functions/_shared/rules.ts'
 
-export type { DayRanges, Range, RangeEntry } from '../supabase/functions/_shared/rules.ts'
+export type { Answer, CoachSettings, DayRanges, Range, RangeEntry, Reason, Sleep } from '../supabase/functions/_shared/rules.ts'
 
 /** How a day went, scored from what you did (you can change it). */
 export type DayResult = 'productive' | 'unproductive' | 'missed'
@@ -55,6 +55,14 @@ export interface DayLog {
   /** A day that doesn't count: travel, sick, a planned day out */
   off?: 'off'
   template?: TemplateKey
+  /** The night before this day */
+  sleep?: Sleep
+  /** Why a block was missed, by block */
+  why?: Record<string, Reason>
+  /** What happened, in your own words */
+  note?: string
+  /** The tip Gemini wrote for the next day */
+  next?: { text: string }
   updatedAt: number
   /** When each tick, each block and the plan as a whole last changed, so two devices can fill in the same day (sync only) */
   edits?: Record<string, number>
@@ -114,6 +122,10 @@ export interface Settings {
   areasVersion?: number
   /** Floors and ceilings by date, so changing them never rewrites earlier days */
   rangeLog?: RangeEntry[]
+  /** The weekday routine by date, so older days are never held against new times */
+  routineLog?: RoutineEntry[]
+  /** Tips, routine reviews and what you answered */
+  coach?: CoachSettings
   /** Default habits already offered once (so deleting one sticks) */
   addedHabits?: string[]
   /** When you last saved a backup file (ms) */

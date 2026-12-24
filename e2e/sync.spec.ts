@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { IPHONE_15_PRO } from '../playwright.config.ts'
 import { fakeSupabase } from './fakeSupabase.ts'
-import { h1, NOW, open, row, sample, saved, TODAY, unfold } from './fixtures.ts'
+import { blockId, day, fifteen, h1, NOW, open, row, sample, saved, TODAY, unfold } from './fixtures.ts'
 
 // Runs in the "sync" project: the app built with sync on, against an in-memory Supabase.
 const EMAIL = 'me@example.com'
@@ -135,6 +135,7 @@ test('a change from the phone while a block is held on the Mac is kept', async (
   await mac.goto('/')
   await mac.reload()
   const hold = async (title: string) => {
+    await row(mac, title).evaluate((e) => e.scrollIntoView({ block: 'center' })) // near the edge the page scrolls on
     const b = (await row(mac, title).boundingBox())!
     await mac.mouse.move(b.x + 120, b.y + b.height / 2)
     await mac.mouse.down()
@@ -230,5 +231,99 @@ test('ticks made on both devices at the same time all survive, and a tapped habi
   await expect.poll(ticked, { timeout: 10_000 }).toEqual(['completed', 'completed'])
   await expect(mac.getByRole('button', { name: 'Bunny Time done' })).toHaveAttribute('aria-pressed', 'true')
   expect(cloud.row(EMAIL)!.days[TODAY].habits.meds).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('Gemini writes tomorrow’s tip from your note, on both devices; the day stays closed and undo still works', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  const dlg = await signIn(mac, 'Create account')
+  await expect(dlg.getByRole('status')).toContainText('Synced')
+  await expect(dlg.getByRole('switch', { name: 'Use Gemini' })).toBeChecked()
+  await dlg.getByRole('button', { name: 'Close', exact: true }).click()
+  let note: string | undefined
+  cloud.coach.answer = (q, state) => {
+    note = state.days[q.date]?.note // it has the note already: synced before asking
+    return { text: 'A late call cost you Gym. Today at 6:30 am, leave before you open mail.' }
+  }
+  await mac.goto('/?close=today')
+  const close = mac.getByRole('dialog', { name: 'Close the day' })
+  await close.getByRole('button', { name: 'Gym', exact: true }).click()
+  await close.getByLabel('What happened today?').fill('Late call')
+  await close.getByRole('button', { name: 'Save the day' }).click()
+  await expect.poll(async () => (await saved(mac)).days[TODAY].next?.text).toContain('A late call cost you Gym')
+  expect(note).toBe('Late call')
+  expect(cloud.coach.asked).toMatchObject([{ kind: 'tip', date: TODAY }])
+  await expect(mac.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await expect.poll(() => cloud.row(EMAIL)?.days[TODAY]?.next?.text, { timeout: 10_000 }).toContain('A late call')
+
+  const phone = await device(browser, cloud, errors, IPHONE_15_PRO, null)
+  const p = await signIn(phone, 'Sign in')
+  await expect(p.getByRole('status')).toContainText('Synced')
+  await phone.clock.setFixedTime(new Date(`${day(1)}T07:00:00+05:30`))
+  await phone.goto('/')
+  await phone.reload()
+  await expect(phone.getByRole('region', { name: 'Tip for today' })).toContainText('A late call cost you Gym.')
+  expect(errors).toEqual([])
+})
+
+test('a tip that did not arrive at night is asked for once more in the morning', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, sample())
+  const dlg = await signIn(mac, 'Create account')
+  await expect(dlg.getByRole('status')).toContainText('Synced')
+  cloud.coach.answer = () => undefined // the phone was locked, or Gemini was busy
+  await mac.goto('/?close=today')
+  await mac.getByLabel('What happened today?').fill('Late call')
+  await mac.getByRole('button', { name: 'Save the day' }).click()
+  await expect.poll(() => cloud.coach.asked.length).toBe(1)
+  cloud.coach.answer = () => ({ text: 'A late call cost you the evening. Today, end the last call at 6:00 pm.' })
+  await mac.clock.setFixedTime(new Date(`${day(1)}T07:00:00+05:30`))
+  await mac.goto('/')
+  await mac.reload()
+  await expect(mac.getByRole('region', { name: 'Tip for today' })).toContainText('A late call cost you the evening.')
+  await mac.reload()
+  await expect(mac.getByRole('region', { name: 'Tip for today' })).toContainText('A late call cost you the evening.')
+  expect(cloud.coach.asked).toMatchObject([{ date: TODAY }, { date: TODAY }])
+})
+
+test('Gemini’s routine is used only when it is sound; its own rules step in otherwise', async ({ browser }) => {
+  const cloud = fakeSupabase()
+  const errors: string[] = []
+  const mac = await device(browser, cloud, errors, MAC, fifteen())
+  const dlg = await signIn(mac, 'Create account')
+  await expect(dlg.getByRole('status')).toContainText('Synced')
+  await dlg.getByRole('button', { name: 'Close', exact: true }).click()
+  const answer = (end: string) => (_q: unknown, state: ReturnType<typeof sample>) => ({
+    wake: '05:00', bed: '22:00',
+    blocks: state.templates.weekday.map((b) => ({ id: b.id, title: b.title, area: '', start: b.start, end: b.title === 'Evening Sitting' ? end : b.end, why: b.title === 'Evening Sitting' ? 'You wrote that evenings are for family.' : '' })),
+  })
+  const review = mac.getByRole('dialog', { name: 'Routine review' })
+  cloud.coach.answer = answer('20:00')
+  await mac.getByRole('button', { name: 'See the review' }).click()
+  await expect(review).toContainText('You wrote that evenings are for family.')
+  await expect(review).toContainText('Written by Gemini')
+
+  // Your answer reaches it before it is asked again; an overlap in its next version is refused
+  let heard: unknown
+  cloud.coach.answer = (q, state) => {
+    heard = state.settings.coach?.answers?.map((a) => a.text)
+    return answer('21:20')(q, state)
+  }
+  await review.getByRole('button', { name: /^Evening Sitting/ }).click()
+  await review.getByLabel('In your own words').fill('Mondays are full')
+  await review.getByRole('button', { name: 'Another version' }).click()
+  await expect(review).toContainText('Shorter is easier to keep.')
+  await expect(review).toContainText('it did not answer this time')
+  expect(heard).toEqual(['Mondays are full'])
+
+  // Not reachable at all: the review still opens
+  await review.getByRole('button', { name: 'Close', exact: true }).click()
+  cloud.coach.answer = () => undefined
+  await mac.getByRole('button', { name: 'See the review' }).click()
+  await expect(review.getByRole('button', { name: 'Use this routine' })).toBeVisible()
+  expect(blockId(await saved(mac), day(-1), 'Gym')).toBeTruthy()
   expect(errors).toEqual([])
 })

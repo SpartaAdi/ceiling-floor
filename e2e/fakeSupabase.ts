@@ -1,4 +1,5 @@
 import type { BrowserContext, Route } from '@playwright/test'
+import type { AppData } from '../src/types.ts'
 
 /**
  * Minimal in-memory stand-in for the Supabase endpoints the app uses
@@ -9,6 +10,8 @@ export function fakeSupabase() {
   const users = new Map<string, { id: string; email: string; password: string }>()
   const rows = new Map<string, { data: unknown; updated_at: string }>() // user_id → app_state
   const pushes: unknown[] = []
+  /** What Gemini would say, and what it was asked */
+  const coach: { answer: (body: { kind: string; date: string }, state: AppData) => unknown; asked: { kind: string; date: string }[] } = { answer: () => null, asked: [] }
   let writes = 0
 
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -87,6 +90,12 @@ export function fakeSupabase() {
       if (method === 'POST') pushes.push(body)
       return method === 'GET' ? reply(route, 200, []) : reply(route, method === 'POST' ? 201 : 204)
     }
+    if (url.pathname === '/functions/v1/coach') {
+      if (!u) return reply(route, 401, { error: 'unauthorized' })
+      coach.asked.push(body)
+      const answer = coach.answer(body, rows.get(u.id)?.data as AppData)
+      return answer === undefined ? reply(route, 502, { error: 'no answer' }) : reply(route, 200, answer)
+    }
     return reply(route, 404, { message: `fake supabase: no route for ${method} ${url.pathname}` })
   }
 
@@ -104,5 +113,6 @@ export function fakeSupabase() {
       return writes
     },
     pushes,
+    coach,
   }
 }

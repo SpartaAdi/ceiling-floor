@@ -101,6 +101,12 @@ export function createCloud(url: string, anonKey: string) {
       const { error } = await client.from('push_subscriptions').delete().eq('endpoint', endpoint)
       if (error) throw error
     },
+    /** The coach's answer as Gemini gave it. Check it before use. */
+    async coach(body: { kind: 'routine' | 'tip'; date: string; minutes: number }) {
+      const { data, error } = await client.functions.invoke('coach', { body })
+      if (error) throw error
+      return data as unknown
+    },
     /** Ask the server to send a test notification to this account's devices. */
     async sendTest() {
       const { data, error } = await client.functions.invoke('send-reminders', { body: { test: true } })

@@ -5,8 +5,9 @@
  * One rule behind all of it: send only what can change what happens next, and
  * say something specific to today.
  */
+import { reviewOf, tipFor } from './coach.ts'
 import {
-  addDays, areaOf, blockLen, blocksOf, dow, endMin, evaluate, habitState, keepRate, oneThing, startMin, suggestMove, titleKey, weekStartOf, weekSummary, weekTicks,
+  addDays, areaOf, blockLen, blocksOf, clockText, dow, durText as dur, endMin, evaluate, habitState, keepRate, oneThing, startMin, suggestMove, titleKey, weekStartOf, weekSummary, weekTicks,
   type Clock, type DayEval, type RBlock, type RHabit, type RState,
 } from './rules.ts'
 
@@ -58,8 +59,6 @@ const toMin = (hhmm: string | undefined, fallback: number) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? '')
   return m ? Number(m[1]) * 60 + Number(m[2]) : fallback
 }
-const clockText = (m: number) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m % 1440 < 720 ? 'am' : 'pm'}`
-const dur = (m: number) => (m < 60 ? `${m}m` : m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`)
 const areaName = (s: NoteState, id: string) => s.settings?.lifeAreas?.find((a) => a.id === id)?.label ?? 'One area'
 const note = (kind: Note['kind'], cause: string, date: string, title: string, body: string, url = '/'): Note => ({ kind, cause, title, body, tag: `${kind}-${date}-${cause}`, url })
 
@@ -79,6 +78,10 @@ function mornings(s: NoteState, e: DayEval, minutes: number): Note[] {
   const y = evaluate(s, yesterday, { date: e.date, minutes })
   if (!y.closed && !y.off && y.hasPlan && y.result !== 'none')
     out.push(note('morning', 'yesterday', e.date, 'Yesterday is still open', 'Close it in one tap, then today starts clean.', `/?close=${yesterday}`))
+  if (reviewOf(s, { date: e.date, minutes }).state === 'due')
+    out.push(note('morning', 'review', e.date, 'Your routine review is ready', 'See what to change, and say what will not work for you.', '/#/plan'))
+  const tip = tipFor(s, e.date)
+  if (tip) out.push(note('morning', `tip:${tip.key}`, e.date, 'Tip for today', `${tip.text}${s.days?.[e.date]?.sleep ? '' : ' Tap to add last night’s sleep.'}`))
   const all = blocksOf(s, e.date)
   // Your morning time can be mid-morning: only what is still ahead can change
   const blocks = untouched(s, e.date).filter((b) => startMin(b) >= minutes)
@@ -156,6 +159,8 @@ function weekNote(s: NoteState, clock: Clock): Note | null {
     one ? `${areaName(s, one.id)} was ${dur(Math.abs(one.gap))} a day ${one.gap < 0 ? 'short' : 'over'}. Open the week to fix one block.` : 'Every area is in range. Keep the same routine.', '/#/week')
 }
 
+/** Habits you set, and questions to Gemini, are not among the day's four */
+const counts = (x: Sent) => x.kind !== 'habit' && x.kind !== 'ai'
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0])
 
 /** Times you set yourself. Outside the cap and the quiet hours. Habits with the same time come as one. */
@@ -220,7 +225,7 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
 
   // The first two kinds always keep a place in the day's four
   const kept = (['nudge', 'close', ...(sunday ? ['week'] : [])] as Kind[]).filter((k) => on(k) && !did(k) && !smart.some((n) => n.kind === k)).length
-  const room = () => today.filter((x) => x.kind !== 'habit').length + smart.length + kept < DAY_CAP
+  const room = () => today.filter((x) => counts(x)).length + smart.length + kept < DAY_CAP
   if (on('slip') && !e.closed)
     for (const b of untouched(state, date)) {
       const until = startMin(b) - minutes
@@ -232,7 +237,7 @@ export function planNotes(state: NoteState | null, sent: Sent[], clock: Clock): 
     const n = mornings(state, e, minutes).find((x) => !since('morning', x.cause, x.cause === 'yesterday' ? 3 : 6))
     if (n) smart.push(n)
   }
-  const left = Math.max(0, DAY_CAP - today.filter((x) => x.kind !== 'habit').length)
+  const left = Math.max(0, DAY_CAP - today.filter((x) => counts(x)).length)
   return [...out, ...smart.slice(0, left)]
 }
 

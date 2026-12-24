@@ -75,6 +75,7 @@ test('free time shows between blocks, and a click fills it', async ({ page }) =>
   expect(Math.round((await box(page, 'Walk')).height)).toBe(60)
   await expect(line(page).getByRole('button', { name: /free/ })).toHaveCount(0)
   // Empty time after the last block works too
+  await line(page).locator('..').evaluate((e) => e.scrollIntoView({ block: 'end' }))
   const read = await box(page, 'Reading')
   await page.mouse.click(read.x + 100, read.y + read.height + 35)
   await expect(dlg.getByLabel('Start')).toHaveValue('22:30')
@@ -162,7 +163,7 @@ test('right click and control click do not pick a block up', async ({ page }) =>
 test('in a narrow window the panel above keeps its height, so the block stays under the pointer', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 1100 })
   await open(page)
-  await row(page, 'Bunny Time').scrollIntoViewIfNeeded()
+  await row(page, 'Bunny Time').evaluate((e) => e.scrollIntoView({ block: 'center' })) // clear of the tab bar
   const room = page.locator('.room')
   const b = await box(page, 'Bunny Time')
   const height = (await room.boundingBox())!.height

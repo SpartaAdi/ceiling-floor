@@ -1,4 +1,4 @@
-import type { AppData, Block, DayLog, DayResult, TemplateKey } from '../types'
+import type { AppData, Block, DayLog, DayResult, Reason, Sleep, TemplateKey } from '../types'
 import { blockLen, blocksOf, endMin, evaluate, habitState, isLogged, routineOf, startMin, takesStart, type Clock, type Move } from '../../supabase/functions/_shared/rules.ts'
 import { areaLabel, categoryFor } from './areas'
 import { templateFor } from './time'
@@ -68,6 +68,15 @@ export function toggleHabit(d: AppData, date: string, id: string) {
 export interface Touched {
   minutes: Record<string, number>
   habits: Record<string, boolean>
+  /** undefined = taken back */
+  why?: Record<string, Reason | undefined>
+  note?: string
+}
+export interface Closing {
+  minutes: Record<string, number>
+  habits: string[]
+  why?: Record<string, Reason | undefined>
+  note?: string
 }
 
 /**
@@ -75,7 +84,7 @@ export interface Touched {
  * already closed starts as it is. Worked out from the live day each time, so what
  * another device logged meanwhile is never overwritten.
  */
-export function closeMarks(d: AppData, date: string, clock: Clock, touched: Touched): { minutes: Record<string, number>; habits: string[] } {
+export function closeMarks(d: AppData, date: string, clock: Clock, touched: Touched): Closing {
   const day = d.days[date]
   const { closed } = evaluate(d, date, clock)
   const start = (b: Block) => {
@@ -85,15 +94,23 @@ export function closeMarks(d: AppData, date: string, clock: Clock, touched: Touc
   return {
     minutes: Object.fromEntries((blocksOf(d, date) as Block[]).map((b) => [b.id, touched.minutes[b.id] ?? start(b)])),
     habits: d.habits.filter((h) => touched.habits[h.id] ?? (day?.habits[h.id] || (!closed && habitState(d, h, date) === 'due'))).map((h) => h.id),
+    why: { ...day?.why, ...touched.why },
+    note: touched.note ?? day?.note,
   }
 }
 
 /** Everything is done except what `minutes` says (0 = missed). The day is then final. */
-export function closeDay(d: AppData, date: string, { minutes, habits }: { minutes: Record<string, number>; habits: string[] }) {
+export function closeDay(d: AppData, date: string, { minutes, habits, why, note }: Closing) {
   const day = ensureSnapshot(d, date)
   for (const b of day.blocks) mark(day, b, minutes[b.id] ?? blockLen(b))
   for (const h of d.habits) delete day.habits[h.id]
   for (const id of habits) day.habits[id] = true
+  const reasons = Object.entries(why ?? {}).filter(([id, r]) => r && day.statuses[id] === 'missed') as [string, Reason][]
+  if (reasons.length) day.why = Object.fromEntries(reasons)
+  else delete day.why
+  const text = note?.trim().slice(0, 400)
+  if (text) day.note = text
+  else delete day.note
   day.confirmed = true
   delete day.draft
 }
@@ -201,6 +218,15 @@ export function switchRoutine(d: AppData, date: string) {
   const kept = day.blocks.filter((b) => day.statuses[b.id] || b.adhoc)
   day.blocks = byStart([...kept, ...structuredClone(d.templates[day.template]).filter((b) => !kept.some((k) => k.id === b.id || overlap(k, b)))])
   day.custom = true
+}
+
+/** Last night, asked in the morning. It says nothing about how the day goes. */
+export function setSleep(d: AppData, date: string, sleep: Sleep) {
+  touchDay(d, date).sleep = sleep
+}
+
+export function setNextTip(d: AppData, date: string, text: string) {
+  touchDay(d, date).next = { text }
 }
 
 /** Your own verdict (undefined = back to the automatic one). */

@@ -3,7 +3,7 @@ import type { AppData, Block, DayLog } from '../../types'
 import { mergeData, sameSynced, stampChanges } from '../../sync/merge'
 import { syncOnce, type RemoteStore } from '../../sync/engine'
 import { addDays, blocksOf } from '../../../supabase/functions/_shared/rules.ts'
-import { addDayBlock, closeDay, copyBlocks, editDayBlock, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit, touchDay } from '../dayLogic'
+import { addDayBlock, closeDay, copyBlocks, editDayBlock, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, setNextTip, setSleep, toggleHabit, touchDay } from '../dayLogic'
 import { applyUndo, undoPatch } from '../undo'
 import { normalize } from '../../services/storageService'
 import { MON, TUE, WED, fresh, idOf, logDay } from './helpers'
@@ -172,6 +172,20 @@ describe('the same day on two devices, before they caught up with each other', (
     expect(day.blocks.map((b) => b.title)).not.toContain('Reading')
     expect(day.statuses).toEqual({})
     expect(day.minutes).toBeUndefined()
+  })
+  it('last night on the phone and closing on the Mac do not undo each other, whichever came last', () => {
+    for (const [a, b] of [[200, 300], [300, 200]]) {
+      const { mac, phone, both } = pair()
+      phone.edit((d) => setSleep(d, MON, { bed: '23:00', wake: '06:30' }), a)
+      mac.edit((d) => closeDay(d, MON, { minutes: { [id('Gym')]: 0 }, habits: [], why: { [id('Gym')]: 'tired' }, note: 'Long call' }), b)
+      expect(both()).toMatchObject({ sleep: { bed: '23:00', wake: '06:30' }, confirmed: true, why: { [id('Gym')]: 'tired' }, note: 'Long call' })
+    }
+  })
+  it('a tip that arrives later never reopens the day or takes back a verdict', () => {
+    const { mac, phone, both } = pair((d) => closeDay(d, MON, { minutes: {}, habits: [] }))
+    phone.edit((d) => setDayResult(d, MON, 'unproductive'), 200)
+    mac.edit((d) => setNextTip(d, MON, 'Start with ten minutes.'), 300)
+    expect(both()).toMatchObject({ result: 'unproductive', next: { text: 'Start with ten minutes.' }, confirmed: true })
   })
   it('the same block marked on both: the newest wins', () => {
     const { mac, phone, both } = pair()

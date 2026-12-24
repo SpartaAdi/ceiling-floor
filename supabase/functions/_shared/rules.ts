@@ -30,7 +30,45 @@ export interface RDay {
   water?: number
   energy?: number
   reflection?: unknown
+  /** The night before this day */
+  sleep?: Sleep
+  /** Why a block was missed */
+  why?: Record<string, Reason>
+  /** What happened, in your own words */
+  note?: string
+  /** The tip Gemini wrote for the day after this one */
+  next?: { text: string }
 }
+export interface Sleep { bed: string; wake: string }
+export type Reason = 'late' | 'tired' | 'time' | 'forgot' | 'distracted' | 'came'
+/** What you said about a block of a suggested routine */
+export interface Answer {
+  date: string
+  id: string
+  title: string
+  why: 'time' | 'long' | 'short' | 'fixed' | 'drop' | 'text'
+  /** Where the block was when you said it */
+  start: string
+  end: string
+  text?: string
+}
+export interface CoachSettings {
+  /** false = switched off */
+  tips?: boolean
+  routine?: boolean
+  ai?: boolean
+  /** Reviews count the days after your last answer */
+  since?: string
+  /** Not before this day */
+  wait?: string
+  /** You said the routine fits */
+  fixed?: string
+  answers?: Answer[]
+  /** Wake and bed time of the routine you took over */
+  target?: Sleep
+}
+/** The weekday routine as it was from a date on: id, start, end */
+export interface RoutineEntry { from: string; blocks: [string, string, string][] }
 /** Ranges as they were from a date on ('' = from the start) */
 export interface RangeEntry { from: string; ranges: Record<string, DayRanges> }
 export interface RSettings {
@@ -38,6 +76,8 @@ export interface RSettings {
   categories?: { id: string; label: string; color: string; facet?: string }[]
   areasVersion?: number
   rangeLog?: RangeEntry[]
+  routineLog?: RoutineEntry[]
+  coach?: CoachSettings
 }
 export interface RState {
   templates?: Record<string, RBlock[]>
@@ -74,6 +114,12 @@ export const endMin = (b: { start: string; end: string }) => {
   return e <= startMin(b) ? e + 1440 : e
 }
 export const blockLen = (b: { start: string; end: string }) => endMin(b) - startMin(b)
+
+// ---------- words ----------
+/** 450 → "7:30 am" */
+export const clockText = (m: number) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m % 1440 < 720 ? 'am' : 'pm'}`
+/** 105 → "1h 45m" */
+export const durText = (m: number) => (m < 60 ? `${m}m` : m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`)
 
 // ---------- life areas and their healthy ranges ----------
 const range = (a: number, b: number, c: number, d: number): DayRanges => ({ weekday: { floor: a, ceiling: b }, weekend: { floor: c, ceiling: d } })

@@ -43,12 +43,16 @@ const markOf = (d: Marks | undefined, key: string) => {
   return key[0] === 'h' ? !!d?.habits?.[id] : `${d?.statuses?.[id]} ${d?.minutes?.[id]}`
 }
 
-/** Besides its ticks, a day has a plan (its blocks) and a state (closed, day off, your verdict). */
-const PARTS = ['plan', 'state'] as const
+/**
+ * Besides its ticks, a day has a plan (its blocks) and a state (closed, day off, your verdict,
+ * what happened). Last night's sleep and the tip for the next day come at other times, so they merge alone.
+ */
+const PARTS = ['plan', 'state', 'sleep', 'next'] as const
 type Part = (typeof PARTS)[number]
 const PLAN = ['blocks', 'template', 'custom']
 const NEITHER = ['statuses', 'minutes', 'habits', 'updatedAt', 'edits']
-const fieldsOf = (d: DayLog, part: Part) => Object.entries(d).filter(([k]) => !NEITHER.includes(k) && PLAN.includes(k) === (part === 'plan'))
+const partFor = (field: string): Part => (PLAN.includes(field) ? 'plan' : field === 'sleep' || field === 'next' ? field : 'state')
+const fieldsOf = (d: DayLog, part: Part) => Object.entries(d).filter(([k]) => !NEITHER.includes(k) && partFor(k) === part)
 const partOf = (d: DayLog, part: Part) => stableStringify(Object.fromEntries(fieldsOf(d, part).filter(([k]) => k !== 'date' && k !== 'draft')))
 
 function partChanged(p: DayLog | undefined, day: DayLog, part: Part) {
@@ -74,9 +78,10 @@ function blocksChanged(p: DayLog | undefined, day: DayLog, routine: Block[]): st
 
 /** Takes over one part or one tick of another copy of the day. */
 function copyEdit(from: DayLog, to: DayLog, key: string) {
-  if (key === 'plan' || key === 'state') {
-    for (const [k] of fieldsOf(to, key)) delete to[k as keyof DayLog]
-    Object.assign(to, structuredClone(Object.fromEntries(fieldsOf(from, key))))
+  const part = PARTS.find((p) => p === key)
+  if (part) {
+    for (const [k] of fieldsOf(to, part)) delete to[k as keyof DayLog]
+    Object.assign(to, structuredClone(Object.fromEntries(fieldsOf(from, part))))
     return
   }
   const id = key.slice(2)
@@ -91,7 +96,7 @@ function copyEdit(from: DayLog, to: DayLog, key: string) {
 function stampDay(p: DayLog | undefined, day: DayLog, routine: Block[]) {
   const edits = { ...(p ?? day).edits }
   for (const key of new Set([...markKeys(p), ...markKeys(day)])) if (markOf(p, key) !== markOf(day, key)) edits[key] = day.updatedAt
-  if (partChanged(p, day, 'state')) edits.state = day.updatedAt
+  for (const part of PARTS) if (part !== 'plan' && partChanged(p, day, part)) edits[part] = day.updatedAt
   if (partChanged(p, day, 'plan')) {
     const ids = blocksChanged(p, day, routine)
     for (const key of ids?.length ? ids.map((id) => `b:${id}`) : ['plan']) edits[key] = day.updatedAt

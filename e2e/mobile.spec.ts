@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { day, h1, noSideScroll, nowCard, open, row, sample, saved, TODAY } from './fixtures.ts'
+import { day, fifteen, h1, noSideScroll, nowCard, open, row, sample, saved, TODAY } from './fixtures.ts'
 
 /** A real finger: touch events through the browser, in steps. */
 async function swipe(page: Page, on: Locator, dx: number, dy = 0) {
@@ -156,4 +156,18 @@ test('a second finger does not move the block', async ({ page }) => {
   await expect(dlg.getByLabel('Start')).toHaveValue('21:00')
   await touch('touchEnd', [])
   await expect(dlg.getByLabel('End')).toHaveValue('22:30')
+})
+
+test('the review and last night fit a phone, every button big enough', async ({ page }) => {
+  await open(page, fifteen(), '/', `${TODAY}T07:10:00+05:30`)
+  await page.getByRole('region', { name: 'Last night' }).getByRole('button', { name: 'Save' }).tap()
+  await expect(page.getByRole('region', { name: 'Last night' })).toBeHidden()
+  await page.getByRole('link', { name: 'See your routine review' }).tap()
+  await page.getByRole('button', { name: 'See the review' }).tap()
+  const dlg = page.getByRole('dialog', { name: 'Routine review' })
+  await dlg.getByRole('button', { name: /^Evening Sitting/ }).tap()
+  await noSideScroll(page)
+  const small = await dlg.evaluate((d) => [...d.querySelectorAll('button')].map((b) => ({ name: b.textContent, h: Math.round(b.getBoundingClientRect().height) })).filter((b) => b.h < 44))
+  expect(small).toEqual([])
+  await expect(dlg.getByRole('button', { name: 'Use this routine' })).toBeInViewport({ ratio: 1 })
 })

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
 import type { AppData, Block, Habit, LifeArea, TemplateKey } from '../types'
+import { REVIEW_DAYS, reviewOf } from '../../supabase/functions/_shared/coach.ts'
 import { addDays, dayTypeOf, evaluate, startMin, suggestMove, type Clock } from '../../supabase/functions/_shared/rules.ts'
 import { AREA_COLORS, areaLabel, areaList, MAX_AREAS } from '../lib/areas'
 import { applyRoutineMove, hhmm, newId } from '../lib/dayLogic'
 import { firstClash, freeSlot, gaps } from '../lib/now'
 import type { Span } from '../lib/slide'
-import { balanceText, clockLabel, dur, spanLabel } from '../lib/format'
+import { balanceText, clockLabel, dur, longDate, spanLabel } from '../lib/format'
 import { freqLabel } from '../lib/habits'
 import { useMouse } from '../hooks/useMouse'
 import { useStore } from '../store/AppStore'
@@ -17,12 +18,13 @@ import { DayLine, type Moved } from '../components/DayLine'
 import { HabitDialog } from '../components/HabitDialog'
 import { Notifications } from '../components/Notifications'
 import { Cause, Follow, type Held, holdRoom, Room } from '../components/Room'
+import { RoutineReview } from '../components/RoutineReview'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { Choice, colorVars, Stepper } from '../components/ui'
 
 const STEP = 15
 const MOST = 16 * 60
-type Dialog = { kind: 'area'; id?: string } | { kind: 'block'; id?: string; at?: Span } | { kind: 'habit'; id?: string } | { kind: 'settings' } | null
+type Dialog = { kind: 'area'; id?: string } | { kind: 'block'; id?: string; at?: Span } | { kind: 'habit'; id?: string } | { kind: 'settings' } | { kind: 'review' } | null
 
 /** The routine as if you did all of it, judged like a real day of that type. */
 function preview(data: AppData, type: TemplateKey, today: string) {
@@ -67,6 +69,11 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
   const habit = dialog?.kind === 'habit' ? data.habits.find((h) => h.id === dialog.id) : undefined
   const blankHabit: Habit = { id: '', label: '', kind: 'daily' }
 
+  const coach = data.settings.coach
+  const review = reviewOf(data, clock)
+  const waiting = coach?.wait && coach.wait > clock.date ? coach.wait : null
+  const target = type === 'weekday' && blocks.length ? coach?.target : undefined
+
   return (
     <>
       {sliding?.away && e.balance && <Follow data={data} title={balanceText(e.balance)} balance={e.balance} />}
@@ -74,6 +81,15 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
         <Choice name="Routine" value={type} onChange={setType} options={[['weekday', 'Weekday'], ['weekend', 'Weekend']]} />
         <button type="button" className="btn quiet" onClick={() => setDialog({ kind: 'settings' })}>Settings</button>
       </div>
+      {review.state === 'due' && (
+        <section className="due" aria-label="Routine review">
+          <div>
+            <h2>Your routine review is ready</h2>
+            <p>{review.why === 'week' ? `${review.bad} of your last 7 days went wrong. A lighter routine may help.` : `From your last ${review.counted} days. Nothing changes until you say so.`}</p>
+          </div>
+          <button type="button" className="btn" onClick={() => setDialog({ kind: 'review' })}>See the review</button>
+        </section>
+      )}
       <div className="two plain">
         <div className="left">
           <Room
@@ -138,6 +154,13 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
               <h2>{type === 'weekday' ? 'Weekday' : 'Weekend'} routine</h2>
               <button type="button" className="btn quiet" onClick={() => setDialog({ kind: 'block' })}>Add a block</button>
             </div>
+            {target && <p className="coach-line">Up at {clockLabel(target.wake)}, in bed by {clockLabel(target.bed)}</p>}
+            {type === 'weekday' && review.state === 'learning' && (
+              <p className="coach-line">{waiting ? `Next routine review on ${longDate(waiting)}` : `Day ${review.counted} of ${REVIEW_DAYS} before your ${coach?.since ? 'next' : 'first'} routine review`}</p>
+            )}
+            {type === 'weekday' && review.state === 'settled' && (
+              <p className="coach-line">Your routine is set. From here on, only tips. <button type="button" className="link" onClick={() => setDialog({ kind: 'review' })}>Review it anyway</button></p>
+            )}
             {asLine && blocks.length > 0 && (
               <>
                 <DayLine
@@ -188,6 +211,9 @@ export function PlanScreen({ date, clock }: { date: string; clock: Clock }) {
         </div>
       </div>
 
+      {dialog?.kind === 'review' && (
+        <RoutineReview clock={clock} balanceOf={(b) => preview({ ...data, templates: { ...data.templates, weekday: b } }, 'weekday', clock.date).e.balance} onClose={close} />
+      )}
       {dialog?.kind === 'settings' && <SettingsDialog onClose={close} />}
       {dialog?.kind === 'area' && (
         <AreaDialog

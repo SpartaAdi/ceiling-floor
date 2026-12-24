@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { evaluate, suggestMove } from '../../../supabase/functions/_shared/rules.ts'
-import { addDayBlock, applyMove, closeDay, closeMarks, copyBlocks, editDayBlock, ensureSnapshot, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, toggleHabit } from '../dayLogic'
+import { blocksOf, evaluate, isLogged, suggestMove } from '../../../supabase/functions/_shared/rules.ts'
+import { addDayBlock, applyMove, closeDay, closeMarks, copyBlocks, editDayBlock, ensureSnapshot, removeDayBlock, resetDayToRoutine, setDayOff, setDayResult, setMinutes, setSleep, toggleHabit } from '../dayLogic'
 import { FRI, MON, SAT, TUE, fresh, idOf, logDay } from './helpers'
 
 const clock = (date: string, minutes = 720) => ({ date, minutes })
@@ -228,4 +228,35 @@ it('back to routine opens a closed day again', () => {
   logDay(d, FRI)
   resetDayToRoutine(d, FRI)
   expect(evaluate(d, FRI, { date: FRI, minutes: 600 })).toMatchObject({ closed: false, result: 'open' })
+})
+
+describe('what happened, in your words', () => {
+  const now = { date: FRI, minutes: 1300 }
+  it('a reason belongs to a missed block, and goes when the block was done after all', () => {
+    const d = fresh()
+    const [gym, reading] = ['Gym', 'Reading'].map((t) => blocksOf(d, FRI).find((b) => b.title === t)!.id)
+    closeDay(d, FRI, closeMarks(d, FRI, now, { minutes: { [gym]: 0 }, habits: {}, why: { [gym]: 'late', [reading]: 'tired' }, note: '  Client call ran over  ' }))
+    expect(d.days[FRI]).toMatchObject({ why: { [gym]: 'late' }, note: 'Client call ran over' })
+    // Opened again: both are still there until you change them
+    const again = closeMarks(d, FRI, now, { minutes: {}, habits: {} })
+    expect(again).toMatchObject({ why: { [gym]: 'late' }, note: 'Client call ran over' })
+    closeDay(d, FRI, closeMarks(d, FRI, now, { minutes: { [gym]: 60 }, habits: {}, note: '' }))
+    expect(d.days[FRI].why).toBeUndefined()
+    expect(d.days[FRI].note).toBeUndefined()
+  })
+  it('a reason can be taken back', () => {
+    const d = fresh()
+    const gym = blocksOf(d, FRI).find((b) => b.title === 'Gym')!.id
+    closeDay(d, FRI, { minutes: { [gym]: 0 }, habits: [], why: { [gym]: 'late' } })
+    closeDay(d, FRI, closeMarks(d, FRI, now, { minutes: {}, habits: {}, why: { [gym]: undefined } }))
+    expect(d.days[FRI].why).toBeUndefined()
+  })
+  it('telling when you slept is not logging the day', () => {
+    const d = fresh()
+    logDay(d, MON)
+    setSleep(d, TUE, { bed: '23:10', wake: '06:40' })
+    expect(isLogged(d.days[TUE])).toBe(false)
+    expect(evaluate(d, TUE, { date: FRI, minutes: 600 }).result).toBe('missed')
+    expect(evaluate(d, TUE, { date: TUE, minutes: 600 })).toMatchObject({ result: 'open', hasPlan: true })
+  })
 })
