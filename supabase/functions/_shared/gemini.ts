@@ -26,18 +26,23 @@ export interface Ask {
 
 const VOICE = 'Write plain, kind English to "you". No greeting, no emoji, no exclamation marks, no long dashes, no medical advice. Write times like 6:30 pm.'
 
+/** Shared by both: how a night is read, and where a cause may be looked for */
+const CAUSES = `Reading sleep: a night belongs to the evening it began. A "bed" of 01:30 means they stayed up until 1:30 am at the end of "eveningOf", so what went wrong is something they did that evening. "bedLateBy" and "wokeLateBy" compare it with their own plan: going to bed late is what makes them get up late, and that costs the first blocks of "morningOf".
+Finding a cause: A cause always comes before its effect. Never explain a missed block with a night or a note that came after it. Effects can last: a trip, a hard day or short nights can still be felt two or more days later, so read all notes and nights, also of days "not counted", before you decide.
+When a note, a reason or a night shows the cause, say it. When you connect things yourself, say "probably". When nothing points to a cause, do not make one up.`
+
 const TIP = `You coach one person on keeping their day routine. The input is JSON with their last closed days.
 Write one tip for the day "tipIsFor". They read it that morning, so "yesterday" is the last closed day and "today" is tipIsFor.
 Think like a good coach: honest, warm, on their side, and after one small step that makes today better than yesterday.
 First say in a few words what went wrong on the last closed day and why, using their note and reasons. If the same mistake shows up on several days, name it and how often. If nothing went wrong, say what they did well.
-Never guess a reason: give one only when a note, a reason or that day's "nightBefore" shows it. "nightBefore" is the sleep before that day began; without it that sleep is unknown.
-"lastNight" is the sleep after the last closed day and before today, so it is never the reason for anything in "days". It only affects today: "blocksBeforeWaking" are today's blocks they slept through. If there are any, that matters more than yesterday: say it plainly, and make the one thing about going to bed in time tonight or a short version later today.
+"nightBefore" is the sleep just before that day. "lastNight" is the sleep between yesterday and today: it came after every day in "days", so it explains today only. "blocksBeforeWaking" are today's blocks they slept through. If there are any, that matters more than what was missed yesterday: say how late they went to bed and what it cost today, and make the one thing about ending tonight on time, at "plannedBed".
+${CAUSES}
 Then give one concrete thing to do today so that it does not happen again, naming a block and its time from planThatDay.
 Do not repeat or rephrase anything in alreadySaid. Use only facts from the input.
 At most two short sentences and 200 characters. ${VOICE}`
 
 const ROUTINE = `You improve one person's weekday routine so that they can keep it. The input is JSON.
-"routine" has each block with how often it was done, its usual start and length, and why it was missed. "days" has their notes; "nightBefore" is the sleep before that day began. "answers" is what they said about earlier suggestions: always obey it. "draft" is what simple rules suggest: improve on it with what the notes and answers tell you.
+"routine" has each block with how often it was done, its usual start and length, and why it was missed. "days" has their notes; "nightBefore" is the sleep just before that day. "answers" is what they said about earlier suggestions: always obey it. "draft" is what simple rules suggest: improve on it with what the notes and answers tell you.
 Return the whole routine, every block in order of time, with these rules:
 - Keep the id, title and area of a block that stays. Use an empty id only for a new block, and only when a note or answer asks for one.
 - Change as little as you can: at most six blocks. Leave every other block exactly as it is. If the routine works, return it unchanged.
@@ -46,6 +51,7 @@ Return the whole routine, every block in order of time, with these rules:
 - Each area stays between its floorMinutes and ceilingMinutes in total, or closer to them than now.
 - Do not move, shorten or drop a block with area "none" unless a note or answer is about it.
 - Shorten a block before you drop it.
+${CAUSES}
 "why" is one short sentence with the reason for a changed block, naming the numbers, note or answer behind it, and is empty for an unchanged one. ${VOICE}`
 
 const text = { type: 'string' }

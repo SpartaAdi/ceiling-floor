@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { askGemini, URL_INTERACTIONS } from '../../../supabase/functions/_shared/gemini.ts'
 import { checkTip } from '../../../supabase/functions/_shared/coach.ts'
 import { addDays } from '../../../supabase/functions/_shared/rules.ts'
+import { setDayOff } from '../dayLogic'
 import { fresh, idOf, logDay, MON } from './helpers'
 
 const state = () => {
@@ -55,25 +56,43 @@ describe('asking Gemini', () => {
     expect(night).not.toHaveProperty('lastNight')
     expect(morning).toHaveProperty('lastNight')
   })
-  it('last night belongs to today: it never explains what was missed the day before', async () => {
+  it('a late night belongs to the evening before, and is measured against your own plan', async () => {
     const d = state()
-    const today = addDays(MON, 4)
+    const [wed, thu, fri] = [2, 3, 4].map((n) => addDays(MON, n))
     const s = server(answer({ text: 'x' }))
-    delete d.days[today]
-    d.days[addDays(MON, 3)].sleep = { bed: '23:00', wake: '05:30' }
-    d.days[today] = { date: today, blocks: [], statuses: {}, habits: {}, updatedAt: 1, sleep: { bed: '01:30', wake: '09:00' } }
-    await askGemini({ kind: 'tip', state: d, clock: { date: addDays(MON, 3), minutes: 1439 }, key: 'k', model: 'm', fetch: s.fetch })
+    delete d.days[fri]
+    d.days[thu].sleep = { bed: '22:00', wake: '05:00' }
+    d.days[fri] = { date: fri, blocks: [], statuses: {}, habits: {}, updatedAt: 1, sleep: { bed: '01:30', wake: '09:00' } }
+    await askGemini({ kind: 'tip', state: d, clock: { date: thu, minutes: 1439 }, key: 'k', model: 'm', fetch: s.fetch })
     const facts = JSON.parse(s.asked[0].body.input as string)
-    // Gym at 6:15 was over before getting up at 9: lost today, and no longer something to ask for
-    expect(facts.lastNight).toMatchObject({ betweenDays: [addDays(MON, 3), today], bed: '01:30', wake: '09:00' })
+    // The plan ends at 10 pm and starts at 5 am. Gym at 6:15 was over before 9: lost today, and no longer something to ask for
+    expect(facts.lastNight).toMatchObject({ eveningOf: thu, morningOf: fri, bed: '01:30', plannedBed: '22:00', bedLateBy: '3h 30m', wake: '09:00', plannedWake: '05:00', wokeLateBy: '4h' })
     expect(facts.lastNight.blocksBeforeWaking).toContain('Gym')
     expect(facts.planThatDay.join()).not.toContain('Gym')
     expect(facts.planThatDay.join()).toContain('Reading')
-    // Each earlier day carries its own night, and an unknown one stays unknown
-    expect(facts.days[3].nightBefore).toBe('23:00-05:30')
+    // Each earlier day carries its own night; one on time is not late, and an unknown one stays unknown
+    expect(facts.days[3].nightBefore).toMatchObject({ eveningOf: wed, bed: '22:00', wake: '05:00' })
+    expect(facts.days[3].nightBefore).not.toHaveProperty('bedLateBy')
+    expect(facts.days[3].nightBefore).not.toHaveProperty('wokeLateBy')
     expect(facts.days[2]).not.toHaveProperty('nightBefore')
-    expect(s.asked[0].body.system_instruction).toMatch(/lastNight.*never the reason for anything in "days"/)
-    expect(s.asked[0].body.system_instruction).toMatch(/Never guess a reason/)
+  })
+  it('may look further back for a cause, also at days that do not count, but never forward', async () => {
+    const d = state()
+    const [tue, thu] = [1, 3].map((n) => addDays(MON, n))
+    d.days[tue].note = 'Travelled all day'
+    setDayOff(d, tue, true)
+    d.days[addDays(MON, -1)] = { date: addDays(MON, -1), blocks: [], statuses: {}, habits: {}, updatedAt: 1, sleep: { bed: '02:00', wake: '06:00' } }
+    const s = server(answer({ text: 'x' }), answer(same(d)))
+    for (const kind of ['tip', 'routine'] as const) await askGemini({ kind, state: d, clock: { date: thu, minutes: 1439 }, key: 'k', model: 'm', fetch: s.fetch })
+    for (const q of s.asked) {
+      const { days } = JSON.parse(q.body.input as string)
+      expect(days.find((x: { date: string }) => x.date === tue)).toEqual({ date: tue, result: 'not counted', note: 'Travelled all day' })
+      expect(days[0]).toMatchObject({ date: addDays(MON, -1), result: 'not closed', nightBefore: { bed: '02:00' } })
+      expect(days[0]).not.toHaveProperty('missed')
+      expect(q.body.system_instruction).toMatch(/A cause always comes before its effect/)
+      expect(q.body.system_instruction).toMatch(/two or more days later/)
+      expect(q.body.system_instruction).toMatch(/say "probably"/)
+    }
   })
   it('asks once more when a routine breaks the rules, and gives up after that', async () => {
     const d = state()

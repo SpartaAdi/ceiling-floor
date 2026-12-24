@@ -373,6 +373,28 @@ export const afterAnswer = (coach: CoachSettings | undefined, date: string): Coa
 const label = (a: Answer) => a.text ?? ANSWERS.find(([k]) => k === a.why)?.[1] ?? ''
 const reasonText = (r: Reason) => REASONS.find(([k]) => k === r)![1]
 
+/** A plan that ends earlier than this says nothing about bedtime */
+const EVENING = 21 * 60
+
+/** The night before `date`, held against your own plan. A bedtime after midnight belongs to the evening before. */
+function nightFacts(state: RState, date: string) {
+  const s = state.days?.[date]?.sleep
+  if (!s) return undefined
+  const eve = addDays(date, -1)
+  const end = isOff(state.days?.[eve]) ? 0 : lastEnd(blocksOf(state, eve))
+  const own = isOff(state.days?.[date]) ? [] : blocksOf(state, date)
+  const [bed, wake] = [minOf(s.bed) + (minOf(s.bed) < 720 ? 1440 : 0), minOf(s.wake)]
+  const late = (min: number) => (min >= 5 ? durText(min) : undefined)
+  return {
+    eveningOf: eve,
+    morningOf: date,
+    bed: s.bed,
+    ...(end >= EVENING ? { plannedBed: hhmm(end), bedLateBy: late(bed - end) } : {}),
+    wake: s.wake,
+    ...(own.length ? { plannedWake: hhmm(wakeOf(own)), wokeLateBy: late(wake - wakeOf(own)) } : {}),
+  }
+}
+
 /** Everything Gemini gets to see: blocks, times, reasons and your notes. Never who you are. */
 export function coachFacts(state: RState, clock: Clock, kind: 'routine' | 'tip') {
   const areas = (state.settings?.lifeAreas ?? []).filter((a) => !a.hidden)
@@ -383,19 +405,20 @@ export function coachFacts(state: RState, clock: Clock, kind: 'routine' | 'tip')
     .flatMap((k) => {
       const day = state.days![k]
       const e = evaluate(state, k, clock)
-      if (!e.closed || e.off) return []
+      const about = { nightBefore: nightFacts(state, k), note: day.note }
+      // Nothing to judge, but a trip or a short night can still explain the days after it
+      if (!e.closed || e.off) return about.note || about.nightBefore ? [{ date: k, result: e.off ? 'not counted' : 'not closed', ...about }] : []
       const missed = blocksOf(state, k).filter((b) => day.statuses?.[b.id] !== 'completed').map((b) => (day.why?.[b.id] ? `${b.title}: ${reasonText(day.why[b.id])}` : b.title))
-      return [{ date: k, result: e.result, unbalancedBy: e.balance && !e.balance.ok ? e.balance.pct : 0, missed, ...(day.sleep ? { nightBefore: `${day.sleep.bed}-${day.sleep.wake}` } : {}), ...(day.note ? { note: day.note } : {}) }]
+      return [{ date: k, result: e.result, unbalancedBy: e.balance && !e.balance.ok ? e.balance.pct : 0, missed, ...about }]
     })
   const common = { areas: areas.map((a) => ({ id: a.id, name: a.label, ...(ranges[a.id] ? { floorMinutes: ranges[a.id].floor, ceilingMinutes: ranges[a.id].ceiling } : {}) })), days: notes }
   if (kind === 'tip') {
     const tomorrow = addDays(clock.date, 1)
     const said = Array.from({ length: 10 }, (_, i) => tipFor(state, addDays(clock.date, -i))?.text).filter(Boolean)
-    const night = state.days?.[tomorrow]?.sleep
+    const night = nightFacts(state, tomorrow)
     const plan = sorted(blocksOf(state, tomorrow))
-    // This night came after every day above: it explains what is lost today, never what was missed before it
     const asleep = plan.filter((b) => night && startMin(b) < minOf(night.wake))
-    const lastNight = night && { betweenDays: [clock.date, tomorrow], ...night, blocksBeforeWaking: asleep.map((b) => b.title) }
+    const lastNight = night && { ...night, blocksBeforeWaking: asleep.map((b) => b.title) }
     return { ...common, tipIsFor: tomorrow, ...(lastNight ? { lastNight } : {}), planThatDay: plan.filter((b) => !asleep.includes(b)).map((b) => `${b.start}-${b.end} ${b.title}`), alreadySaid: said }
   }
   const mine = suggestRoutine(state, clock)
